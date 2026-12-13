@@ -1,8 +1,16 @@
 name: Native Bazel benchmarks
 
 on:
-  workflow_call:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Measurement host
+        type: choice
+        options:
+          - linux-amd64-hwbench
+          - linux-amd64-bench
+          - build-only
+        default: linux-amd64-hwbench
   push:
     branches: [main]
   schedule:
@@ -12,25 +20,37 @@ permissions:
   contents: read
 
 concurrency:
-  group: trufflestar-linux-amd64-hwbench
+  group: trufflestar-linux-amd64-benchmarks
   cancel-in-progress: false
 
-env:
-  ARTIFACT: bazel-ee-pgo-linux-amd64-hwbench
-
 jobs:
-  measure:
-    # A reusable workflow inherits its caller's event. Never run PR code here.
+  build:
+    # Only trusted main commits run on the organization's own hosts.
     if: >-
       github.repository_owner == 'elide-dev' && !github.event.repository.fork &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on:
-      # The organization must grant this repository access to the runner group.
-      group: Components hardware benchmarks
-      labels: linux-amd64-hwbench
+    runs-on: linux-amd64-cipool-xl
     timeout-minutes: 180
+    outputs:
+      runner: ${{ steps.target.outputs.runner }}
+      group: ${{ steps.target.outputs.group }}
     steps:
+      - name: Choose an explicitly enabled measurement host
+        id: target
+        env:
+          TARGET: ${{ inputs.runner || vars.TRUFFLESTAR_BENCH_RUNNER || 'build-only' }}
+        run: |
+          case "$TARGET" in
+            linux-amd64-hwbench) group="Components hardware benchmarks" ;;
+            linux-amd64-bench) group=Benchmarks ;;
+            build-only) exit 0 ;;
+            *) echo "Unknown benchmark host" >&2; exit 1 ;;
+          esac
+          echo "runner=$TARGET" >> "$GITHUB_OUTPUT"
+          echo "group=$group" >> "$GITHUB_OUTPUT"
+
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -43,7 +63,6 @@ jobs:
           lscpu
           free -h
           df -h "$RUNNER_TEMP"
-          cat /proc/sys/kernel/perf_event_paranoid || true
           mkdir -p "$RUNNER_TEMP/bin"
           cd "$RUNNER_TEMP"
           curl --fail --location --retry 3 --output bin/bazel \
@@ -83,6 +102,50 @@ jobs:
           integration/native/build-bazel --bazel-archive "$RUNNER_TEMP/bazel.tar.gz" \
             --output dist/bazel-native --ee --pgo --optimize-client
 
+      - name: Package verified executables
+        run: |
+          cp dist/bazel-native "$RUNNER_TEMP/bin/"
+          cd "$RUNNER_TEMP/bin"
+          sha256sum bazel bazel-native > SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-bazel-linux-amd64
+          path: ${{ runner.temp }}/bin
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  measure:
+    needs: build
+    if: needs.build.outputs.runner != ''
+    runs-on:
+      group: ${{ needs.build.outputs.group }}
+      labels: ${{ needs.build.outputs.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: verified-bazel-linux-amd64
+          path: ${{ runner.temp }}/bin
+      - name: Verify executable digests and record measurement host
+        run: |
+          test "$(uname -sm)" = "Linux x86_64"
+          lscpu
+          uname -r
+          cc --version
+          cat /proc/sys/kernel/perf_event_paranoid || true
+          cd "$RUNNER_TEMP/bin"
+          sha256sum --check SHA256SUMS
+          chmod +x bazel bazel-native
+          mkdir -p "$RUNNER_TEMP/home"
+          echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$RUNNER_TEMP/home/.cache" >> "$GITHUB_ENV"
+
       - name: Measure five cold and unchanged builds per configuration
         shell: bash
         env:
@@ -92,19 +155,21 @@ jobs:
           if [[ "$REQUIRE_METRICS" == true ]]; then
             options+=(--require-metrics)
           fi
-          tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native dist/bazel-native \
+          tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
             --runs 5 --json "$RUNNER_TEMP/build.json" "${options[@]}"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ env.ARTIFACT }}
+          name: bazel-ee-pgo-${{ needs.build.outputs.runner }}
           path: ${{ runner.temp }}/build.json
           if-no-files-found: error
           overwrite: true
           retention-days: 90
 
   report:
-    needs: measure
+    needs: [build, measure]
+    env:
+      ARTIFACT: bazel-ee-pgo-${{ needs.build.outputs.runner }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -116,7 +181,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: ${{ env.ARTIFACT }}
+          name: bazel-ee-pgo-${{ needs.build.outputs.runner }}
           path: ${{ runner.temp }}/current
       - name: Compare with the last successful main push
         shell: bash

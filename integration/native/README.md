@@ -45,7 +45,7 @@ integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz \
   --ee --pgo --optimize-client --output dist/bazel-native-opt
 ```
 
-* The server baseline is `-O2`. Native Image targets `apple-m1` on Apple silicon and `haswell` on Linux x86-64. Older x86 CPUs may lack required instructions. Linux arm64 uses the builder's default target.
+* The server baseline is `-O2`. A user-supplied PGO profile enables level 3 in the EE builder. Native Image targets `apple-m1` on Apple silicon and `haswell` on Linux x86-64. Older x86 CPUs may lack required instructions. Linux arm64 uses the builder's default target.
 * Bazel uses virtual threads for work including repository operations and certain execution paths. The [Elide continuation support](https://github.com/elide-dev/graal/blob/856aeb4f6033419b26bcedd46af850c8f65eee8d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L118) permits Shenandoah with lazy deoptimization and runtime compilation. The build requests continuations explicitly, so incompatible combinations fail during image generation. Bazel still controls scheduling and parallelism.
 * `--ee` selects `//:elide_ee_jdk` and enables [advanced symbol obfuscation](https://www.graalvm.org/jdk25/security-guide/native-image/obfuscation/) and constant blinding. The symbol map stays in the temporary build directory. Use `--no-obfuscate` for debugging or to isolate the cost. Code that depends on names can require extra reflection registrations.
 * `--pgo` implies EE. It builds a temporary instrumented server, runs a [C++ project](../../tools/bench_sample.py) through cold, unchanged and edited builds plus query and info, and waits for shutdown to write the [profile](https://www.graalvm.org/jdk25/reference-manual/native-image/optimizations-and-performance/PGO/). The final build uses the profile for ahead-of-time compilation. Neither the profile nor the sample workspace ships in the executable. The timing workload uses the same project shape as training, so treat the result as an in-workload measurement.
@@ -62,11 +62,20 @@ tools/report-bench dist/perf.json
 
 The [benchmark](../../tools/bench-build) creates a fresh standalone `rules_cc` project with a C++ library and a binary. Each trial rotates configuration order. Cold starts a new server with an empty output base. Installation, repository downloads and OS caches are primed. Warm repeats the unchanged build on the same PID. Each pair must compile and link on cold, run no actions on warm and produce the right executable output both times. The untimed preflight also requires a Tier 2 compilation for the sample BUILD. An unchanged Skyframe cache hit can skip evaluation.
 
-Omit `--baseline-native` for one native distribution. Omit `--daemons` to include batch processes, which reuse on-disk state only. Use `--native-only` to skip the stock JVM controls. The script resolves Bazelisk's pinned binary or accepts a direct executable via `--stock`. A wrapper that forks can invalidate process measurements.
+Repeat `--baseline-native` to compare multiple TruffleStar distributions in the same rotation. Omit it for one native distribution. Omit `--daemons` to include batch processes, which reuse on-disk state only. Use `--native-only` to skip the stock JVM controls. The script resolves Bazelisk's pinned binary or accepts a direct executable via `--stock`. A wrapper that forks can invalidate process measurements.
 
 Wall time covers client launch through exit, including build actions. [Counters](../../tools/bench_metrics.py) cover the client and daemon separately, excluding compiler subprocesses. Batch reports the single process in the server column. RSS is sampled about every 10 ms, so short peaks can be missed. macOS uses task instruction deltas. Linux counts user instructions via `perf_event_open` from attachment, which can miss early startup. The Linux runner needs kernel 5.13+ and permission to read hardware counters. Unavailable measurements are null with diagnostic notes. Use `--require-metrics` to fail on missing counters. Avoid comparing instructions across operating systems.
 
-The [Actions workflow](../../.github/workflows/benchmarks.yml) runs on trusted main pushes, a weekly schedule or manual dispatch. The repository needs access to the `Components hardware benchmarks` runner group and its `linux-amd64-hwbench` label. It downloads pinned LLVM unless the repository variable `ELIDE_TOOLCHAIN` points to an installation. Set `TRUFFLESTAR_REQUIRE_METRICS=true` to require counters. Each run saves JSON for 90 days and reports median changes from the previous successful main push on a matching OS, architecture and CPU model. For a local comparison use `tools/report-bench dist/perf.json --baseline dist/previous.json`.
+The [Actions workflow](../../.github/workflows/benchmarks.yml) uses the Linux CI pool for compilation and verification. It downloads [Elide LLVM 2026.12.2](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.2) unless the repository variable `ELIDE_TOOLCHAIN` points to a local installation. The benchmark job verifies checksums of both executables before timing them on a separate host.
+
+Use manual dispatch on `main` to choose a runner. For main pushes and the weekly schedule, set the repository variable `TRUFFLESTAR_BENCH_RUNNER`. Its default is `build-only`. The workflow never switches machines automatically.
+
+| Runner label | Requirements |
+| --- | --- |
+| `linux-amd64-hwbench` | The repository needs access to the `Components hardware benchmarks` runner group and the host administrator must admit the workflow in the pre-job hook. |
+| `linux-amd64-bench` | The separate `Benchmarks` runner group provides the wall-time host. Counter availability depends on the host. |
+
+Set `TRUFFLESTAR_REQUIRE_METRICS=true` to require counters. The workflow keeps verified binaries for seven days and measured JSON for 90 days. It reports median changes against the previous successful main push if an artifact exists for the same runner label, OS, architecture and CPU model. For local comparison use `tools/report-bench dist/perf.json --baseline dist/previous.json`.
 
 ## How the build works
 

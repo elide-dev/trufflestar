@@ -109,10 +109,13 @@ def benchmark(work, args):
         variants["Stock, daemon"] = [stock]
         if not args.daemons:
             variants["Stock, batch"] = [stock, "--batch"]
-    if args.baseline_native:
-        previous = args.baseline_native.resolve()
-        binaries["baseline"] = previous
-        variants["Baseline TruffleStar JIT, daemon"] = [previous, SELECT]
+    for index, path in enumerate(args.baseline_native, 1):
+        previous = path.resolve()
+        binaries[f"baseline-{index}"] = previous
+        label = (
+            "Baseline" if len(args.baseline_native) == 1 else f"{index}. {path.name}"
+        )
+        variants[f"{label} TruffleStar JIT, daemon"] = [previous, SELECT]
     if not args.daemons:
         variants["Native built-in, batch"] = [native, "--batch"]
         variants["Native TruffleStar JIT, batch"] = [native, "--batch", SELECT]
@@ -273,7 +276,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--baseline-native",
         type=Path,
-        help="also measure an earlier TruffleStar JIT daemon",
+        action="append",
+        default=[],
+        help="also measure this TruffleStar JIT daemon (repeatable)",
     )
     parser.add_argument("--daemons", action="store_true", help="skip batch variants")
     parser.add_argument(
