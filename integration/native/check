@@ -24,16 +24,18 @@ def verify(binary, workspace):
             raise SystemExit("Invalid native Bazel archive layout")
         if any(
             name.startswith("embedded_tools/jdk/")
-            or Path(name).name in ("A-server.jar", "libjvm.dylib", "libjvm.so")
+            or name.endswith((".jar", ".class"))
+            or Path(name).name in ("libjvm.dylib", "libjvm.so")
             for name in names
         ):
-            raise SystemExit("Unexpected JVM or server JAR in native distribution")
+            raise SystemExit("Unexpected JVM or Java bytecode in native distribution")
     (workspace / "MODULE.bazel").write_text('module(name = "native_check")\n')
 
     def invoke(*args):
         result = subprocess.run(
             [
                 binary,
+                "--batch",
                 "--ignore_all_rc_files",
                 f"--output_user_root={workspace}/cache",
                 *args,
@@ -66,6 +68,7 @@ def main():
     binary = parser.parse_args().binary.resolve()
     with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
         verify(binary, Path(tmp))
+    subprocess.run([ROOT / "integration/native/check-daemon", binary], check=True)
     subprocess.run([ROOT / "tools/check-jit", "--native-bazel", binary], check=True)
     subprocess.run(
         [

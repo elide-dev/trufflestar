@@ -11,7 +11,7 @@ import java.util.Map;
     name = "TruffleStar",
     version = "0.2",
     characterMimeTypes = "application/x-starlark",
-    contextPolicy = TruffleLanguage.ContextPolicy.EXCLUSIVE)
+    contextPolicy = TruffleLanguage.ContextPolicy.SHARED)
 public final class StarLanguage extends TruffleLanguage<Execution> {
   record Module(Map<String, Integer> exports, MaterializedFrame globals) {}
 

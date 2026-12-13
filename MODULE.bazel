@@ -28,7 +28,7 @@ mx_suite.archive(
 )
 use_repo(mx_suite, "graalpython")
 
-ELIDE_VERSION = "25.7.0-elide.1"
+ELIDE_VERSION = "25.7.0-elide.2"
 
 ELIDE_REPO = "https://maven.elide.dev/gvm-elide/" + ELIDE_VERSION
 
@@ -63,20 +63,44 @@ ELIDE_CE = ELIDE_REPO + "/dist/graalvm-ce-" + ELIDE_VERSION + "-"
 http_file(
     name = "graal_macos_aarch64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "2b40119a9944511ac313633a4e210fe3a17a5c42c2069b5ceece6454d1025d8f",
+    sha256 = "7cfaf04f4fe379326810e718b4e5c075740fd22069ce18ef671127adff92667c",
     urls = [ELIDE_CE + "macos-aarch64.tar.gz"],
 )
 
 http_file(
     name = "graal_linux_amd64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "4b01fee8a13ca3b52022bd0c4fc674d1be2e4ed1b68f7572bcc5dc1d0a40b184",
+    sha256 = "39533c31f280775ec36ea9dc0dee961774f0647ca936545bf5eb5dc62ffd86ea",
     urls = [ELIDE_CE + "linux-amd64.tar.gz"],
 )
 
 http_file(
     name = "graal_linux_aarch64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "2dd43823dfdfad3d47c41b7c5bbe00de782d6ab3c4d48071e0838ed0ce7c4c7e",
+    sha256 = "e8c682b268fc4340870f2d81a5d7cc048f38e4c1bd64c89cf0d883b017206e9f",
     urls = [ELIDE_CE + "linux-aarch64.tar.gz"],
+)
+
+# Optional Oracle GraalVM editions of the same Elide release, for --ee builds.
+ELIDE_EE = ELIDE_REPO + "/dist/graalvm-ee-" + ELIDE_VERSION + "-"
+
+http_file(
+    name = "graal_ee_macos_aarch64",
+    downloaded_file_path = "graalvm-ee.tar.gz",
+    sha256 = "e059b59f29406c8023bcdbbbe4757d201437fe6c182278086d28e8c074f849ef",
+    urls = [ELIDE_EE + "macos-aarch64.tar.gz"],
+)
+
+http_file(
+    name = "graal_ee_linux_amd64",
+    downloaded_file_path = "graalvm-ee.tar.gz",
+    sha256 = "5301cc7b35a4cb67d9a6f9620a522e1f4d50cb8e6f96085656498aacda5918a8",
+    urls = [ELIDE_EE + "linux-amd64.tar.gz"],
+)
+
+http_file(
+    name = "graal_ee_linux_aarch64",
+    downloaded_file_path = "graalvm-ee.tar.gz",
+    sha256 = "36a54804eab2ea42efc15361141856eb1b1eaf4d1c216a7f532589fe66f6faee",
+    urls = [ELIDE_EE + "linux-aarch64.tar.gz"],
 )

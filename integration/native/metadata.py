@@ -6,12 +6,38 @@ import re
 from zipfile import ZipFile
 
 
-def supplement(server: Path, output: Path):
+def service_names(jars):
+    # ServiceLoader locates resources by interface name. EE can rename that
+    # interface while leaving the original META-INF/services entry unchanged.
+    prefix = "META-INF/services/"
+    for path in jars:
+        with ZipFile(path) as jar:
+            for entry in jar.namelist():
+                if entry.startswith(prefix) and not entry.endswith("/"):
+                    yield entry.removeprefix(prefix)
+                    for line in jar.read(entry).decode().splitlines():
+                        provider = line.partition("#")[0].strip()
+                        if provider:
+                            yield provider
+
+
+def supplement(server: Path, output: Path, jars=()):
     # The agent only sees members accessed by the training commands. Include
     # the options, events and rule implementations for other packages too.
     metadata = json.loads(output.read_text())
     reflection = metadata["reflection"]
     reflection.append({"type": {"proxy": ["java.lang.reflect.TypeVariable"]}})
+    # The JIT trace identifies a BUILD compilation by the Java root class.
+    # Keep both names stable in EE images with advanced obfuscation.
+    names = set(service_names([server, *jars]))
+    names.update(
+        [
+            "dev.trufflestar.StarLanguage",
+            "dev.trufflestar.Statement",
+            "dev.trufflestar.Statement$FileRoot",
+        ]
+    )
+    reflection.extend({"type": name} for name in sorted(names))
     with ZipFile(server) as jar:
         classes = {entry[:-6] for entry in jar.namelist() if entry.endswith(".class")}
     messages = {c.removesuffix("OrBuilder") for c in classes if c.endswith("OrBuilder")}
@@ -114,7 +140,10 @@ def supplement(server: Path, output: Path):
             "macos/libasyncProfiler.so",
             "com/google/devtools/build/lib/bazel/rules/builtins_bzl.zip",
             "build-data.properties",
-            "com/google/devtools/build/lib/runtime/commands/**",
+            # Only the command documentation is read as data. A recursive glob
+            # would also copy Bazel's .class files into the image as resources.
+            "com/google/devtools/build/lib/runtime/commands/*.txt",
+            "com/google/devtools/build/lib/runtime/commands/license/LICENSE",
             "scripts/**",
         )
     )

@@ -1,25 +1,33 @@
 # Native Bazel with the Truffle JIT
 
-This build produces one executable for the host. Bazel's C++ client extracts an ahead-of-time compiled Bazel server and the usual embedded tools, then runs the server in batch mode. The server enters Bazel's real `Bazel.main`. It includes Shenandoah and the Graal compiler that Truffle uses to generate machine code at runtime. The package omits the server JAR and the embedded JDK. Individual build actions can still require Java or other toolchains.
+This build produces one executable for the host. Bazel's C++ client extracts an ahead-of-time compiled Bazel server and the usual embedded tools. It starts the server once per output base and sends commands over Bazel's normal gRPC connection. The server enters `Bazel.main` and includes Shenandoah and the Graal compiler that Truffle uses to generate machine code at runtime. The package omits the server JAR and the embedded JDK. Individual build actions can still require Java or other toolchains.
 
 ## Build and run
 
-Use the [Bazel 9.3.3 source archive and checksum](../../README.md#try-it-inside-bazel). Build on a machine with Bazelisk or Bazel 9.3.3, Python 3.9+, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 10 GiB of Java heap and seven compiler threads. The build downloads the pinned Elide distribution through `//:elide_jdk`.
+Use the [Bazel 9.3.3 source archive and checksum](../../README.md#try-it-inside-bazel). Build on a machine with Bazelisk or Bazel 9.3.3, Python 3.9+, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`.
 
 ```sh
 integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz --output dist/bazel-native
-./dist/bazel-native --host_jvm_args=-XX:+PrintGC version
-./dist/bazel-native --host_jvm_args=-Dtrufflestar.package=//examples/catalog \
-  query --output=build //examples/catalog:all
+./dist/bazel-native --batch --host_jvm_args=-XX:+PrintGC version
+pkg=--host_jvm_args=-Dtrufflestar.package=//examples/catalog
+./dist/bazel-native "$pkg" info server_pid
+./dist/bazel-native "$pkg" build //examples/catalog:all
+./dist/bazel-native "$pkg" build //examples/catalog:all
+./dist/bazel-native "$pkg" info server_pid
+./dist/bazel-native "$pkg" shutdown
 ```
 
-The script writes the destination only after verification. Use a separate `--output_base` to keep this batch client independent of an existing Bazel daemon in the same workspace.
+The script writes the destination only after verification. Keep the startup options the same to reuse the server. Changing the selected package or switching installations can restart it. Use a separate `--output_base` to run multiple servers in one workspace. Set `--max_idle_secs` to control idle shutdown or use `--batch` for one command.
+
+Skyframe can reuse an unchanged package without executing its BUILD file. When a dependency changes, TruffleStar can evaluate the same compiled BUILD root again. The [code cache](../../src/main/java/dev/trufflestar/StarlarkEngine.java) retains one source and shares a Truffle engine. Each evaluation enters a new context and receives the current Bazel host, loaded symbols and package builder. A changed file gets a new source. A change in the set of predeclared names bypasses the cache.
+
+Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown.
 
 ## Trace compilation
 
 ```sh
 tools/check-jit --native-bazel dist/bazel-native
-./dist/bazel-native --host_jvm_args=-Dtrufflestar.package=//examples/catalog \
+./dist/bazel-native --batch --host_jvm_args=-Dtrufflestar.package=//examples/catalog \
   --host_jvm_args=-Dpolyglot.engine.TraceCompilationDetails=true \
   --host_jvm_args=-Dpolyglot.log.file="$PWD/dist/catalog-jit.log" \
   query //examples/catalog:all
@@ -29,27 +37,48 @@ Look for `opt done`, `Statement.FileRoot`, `Tier 2`, a positive `CodeSize` and t
 
 [NativeBazel](NativeBazel.java) enables synchronous compilation on the first invocation of an opted-in BUILD root. This makes the compiler observable even when Skyframe evaluates a file once. It can cost more than interpretation for small packages. Pass `--host_jvm_args=-Dpolyglot.engine.CompileImmediately=false` to use Truffle's usual thresholds. The [package selection and evaluation contract](../bazel/README.md) applies to both distributions. Bazel still evaluates loaded `.bzl` modules itself and owns analysis and execution. Omit `-Dtrufflestar.package` to use Bazel's evaluator for all packages.
 
+## Optimized build
+
+```sh
+export ELIDE_TOOLCHAIN=/path/to/elide-toolchain
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz \
+  --ee --pgo --optimize-client --output dist/bazel-native-opt
+```
+
+* The server baseline is `-O2`. Native Image targets `apple-m1` on Apple silicon and `haswell` on Linux x86-64. Older x86 CPUs may lack required instructions. Linux arm64 uses the builder's default target.
+* Bazel uses virtual threads for work including repository operations and certain execution paths. The [Elide continuation support](https://github.com/elide-dev/graal/blob/856aeb4f6033419b26bcedd46af850c8f65eee8d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L118) permits Shenandoah with lazy deoptimization and runtime compilation. The build requests continuations explicitly, so incompatible combinations fail during image generation. Bazel still controls scheduling and parallelism.
+* `--ee` selects `//:elide_ee_jdk` and enables [advanced symbol obfuscation](https://www.graalvm.org/jdk25/security-guide/native-image/obfuscation/) and constant blinding. The symbol map stays in the temporary build directory. Use `--no-obfuscate` for debugging or to isolate the cost. Code that depends on names can require extra reflection registrations.
+* `--pgo` implies EE. It builds a temporary instrumented server, runs a [C++ project](../../tools/bench_sample.py) through cold, unchanged and edited builds plus query and info, and waits for shutdown to write the [profile](https://www.graalvm.org/jdk25/reference-manual/native-image/optimizations-and-performance/PGO/). The final build uses the profile for ahead-of-time compilation. Neither the profile nor the sample workspace ships in the executable. The timing workload uses the same project shape as training, so treat the result as an in-workload measurement.
+* `--profile-heap` adds one image build. An optimized daemon records which compressed resources and heap chunks the sample touches. [Elide GraalVM](https://github.com/elide-dev/graal/blob/856aeb4f6033419b26bcedd46af850c8f65eee8d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/compress/HeapBlobProfile.java) stores matching chunks uncompressed to save startup work. The builder ignores changed chunks whose hashes differ. This can increase installed size.
+* `--optimize-client` builds the C++ client with Clang, `-O3`, ThinLTO and the matching CPU target. Set `ELIDE_TOOLCHAIN` or pass `--toolchain` pointing at an extracted [Elide LLVM](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.2) prefix containing `bin/clang`. The fallback is Xcode on macOS or Clang with LLD and llvm-ar on Linux. ThinLTO applies to C++ compilation and linking. Graal compiles the server and the Truffle JIT handles guest code.
+
 ## Compare cold and warm builds
 
 ```sh
-tools/bench-build --runs 5 --json dist/build-times.json
+tools/bench-build --native dist/bazel-native-opt --baseline-native dist/bazel-native \
+  --daemons --runs 5 --json dist/perf.json
+tools/report-bench dist/perf.json
 ```
 
-The [benchmark](../../tools/bench-build) generates a standalone `rules_cc` project with a C++ library and a binary. It compares stock Bazel with and without its daemon, native Bazel with the built-in evaluator, and native Bazel with TruffleStar in interpreter and JIT modes. Use `--stock /path/to/bazel` to time the release binary directly if your `bazel` command runs through Bazelisk.
+The [benchmark](../../tools/bench-build) creates a fresh standalone `rules_cc` project with a C++ library and a binary. Each trial rotates configuration order. Cold starts a new server with an empty output base. Installation, repository downloads and OS caches are primed. Warm repeats the unchanged build on the same PID. Each pair must compile and link on cold, run no actions on warm and produce the right executable output both times. The untimed preflight also requires a Tier 2 compilation for the sample BUILD. An unchanged Skyframe cache hit can skip evaluation.
 
-Cold starts with a fresh output base. The installations, dependency downloads and OS caches are shared. Warm repeats the same build without changing the sources. Only the daemon keeps its in-memory state. The benchmark rotates the order each round and reports median process wall time. It checks the compiler and linker actions, runs the resulting executable outside the timer and verifies tier 2 compilation in an untimed build.
+Omit `--baseline-native` for one native distribution. Omit `--daemons` to include batch processes, which reuse on-disk state only. Use `--native-only` to skip the stock JVM controls. The script resolves Bazelisk's pinned binary or accepts a direct executable via `--stock`. A wrapper that forks can invalidate process measurements.
+
+Wall time covers client launch through exit, including build actions. [Counters](../../tools/bench_metrics.py) cover the client and daemon separately, excluding compiler subprocesses. Batch reports the single process in the server column. RSS is sampled about every 10 ms, so short peaks can be missed. macOS uses task instruction deltas. Linux counts user instructions via `perf_event_open` from attachment, which can miss early startup. The Linux runner needs kernel 5.13+ and permission to read hardware counters. Unavailable measurements are null with diagnostic notes. Use `--require-metrics` to fail on missing counters. Avoid comparing instructions across operating systems.
+
+The [Actions workflow](../../.github/workflows/benchmarks.yml) runs on trusted main pushes, a weekly schedule or manual dispatch. The repository needs access to the `Components hardware benchmarks` runner group and its `linux-amd64-hwbench` label. It downloads pinned LLVM unless the repository variable `ELIDE_TOOLCHAIN` points to an installation. Set `TRUFFLESTAR_REQUIRE_METRICS=true` to require counters. Each run saves JSON for 90 days and reports median changes from the previous successful main push on a matching OS, architecture and CPU model. For a local comparison use `tools/report-bench dist/perf.json --baseline dist/previous.json`.
 
 ## How the build works
 
 1. [build-bazel](build-bazel) checks the installed Bazel version and patches a temporary copy of the matching source tree. It compiles the modified Java classes and the [adapter](../bazel/BazelBuildEvaluator.java) against Bazel's release `A-server.jar`. These classes precede that archive on the Native Image classpath. Keeping the Truffle runtime JARs separate preserves their module descriptors.
-2. The Native Image agent observes stock Bazel running `query`, `build`, `info` and `version` in a disposable workspace. [Additional registrations](metadata.py) cover reflection, protobuf messages, JNI and resources. The [server patch](server.patch) handles an absent `java.home` and lets Native Image register the tar reader's charset while generating its private marker at runtime.
-3. Native Image compiles the combined server with `--gc=shenandoah` and `-H:-SupportCompileInIsolates`. The [client patch](client.patch) launches the extracted server directly. The build compiles `//src/main/cpp:client` and appends a ZIP with an installation key derived from its contents.
+2. At build time the Native Image agent observes stock JVM Bazel running `version` in batch mode and `query`, `build`, `info` and `shutdown` through its daemon. This collects reflection metadata for gRPC and Netty. [Additional registrations](metadata.py) cover protobuf messages, JNI and resources. The [server patch](server.patch) handles an absent `java.home` and lets Native Image register the tar reader's charset while generating its private marker at runtime.
+3. Native Image compiles the combined server with `--gc=shenandoah` and `-H:-SupportCompileInIsolates`. Runtime Java class loading is explicitly disabled with `-H:-RuntimeClassLoading`. Truffle compiles guest code using the compiler included in the image. The [client patch](client.patch) launches the extracted server directly. The build compiles `//src/main/cpp:client` and appends a ZIP with an installation key derived from its contents.
 4. [check](check) inspects that ZIP, runs the binary with a missing `JAVA_HOME`, checks the GC log and JIT, compares queries against stock Bazel, builds the examples and runs a configurable `genrule`. It also checks that an evaluation error after registering a rule carries the original location. Run it again with `integration/native/check dist/bazel-native`.
 
 The Native Image work draws on [Bazel PR 30282](https://github.com/bazelbuild/bazel/pull/30282), its [9.3 port](https://github.com/wayvz-io/bazel/pull/1) and the upstream discussions of [charset registration](https://github.com/bazelbuild/bazel/pull/30284) and [Java runtime discovery](https://github.com/bazelbuild/bazel/pull/30286).
 
 ## Current limits
 
-* Tested on macOS arm64. The packaged client forces batch mode. There is no persistent Skyframe cache or cross-command JIT warmup.
-* `--host_jvm_args` accepts Native Image runtime properties and memory options. JVM debugging, a replacement server JDK and extra classpath entries are unsupported. The client rejects VM-shaped command arguments, including after `run --`, because the runtime can consume them before Bazel sees them.
+* Tested on macOS arm64. Each daemon retains its own state until shutdown. The experimental TruffleStar evaluator handles one explicitly selected BUILD package.
+* `--host_jvm_args` accepts Native Image runtime properties and memory options. JVM debugging, a replacement server JDK and extra classpath entries are unsupported. The batch client rejects VM-shaped command arguments, including after `run --`, because the runtime can consume them before Bazel sees them.
 * This is an experimental build. The agent trace covers a small set of commands. Other rules, plugins, repository fetches and remote services can require more metadata. Check the [language limits](../../README.md#limits) before opting a package in.

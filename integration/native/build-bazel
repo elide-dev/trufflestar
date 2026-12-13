@@ -5,12 +5,14 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
 import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
+from client_build import compile_client
 from metadata import supplement
 
 HERE = Path(__file__).resolve().parent
@@ -41,19 +43,23 @@ def extract(archive, fork):
         run("patch", "-p1", "-i", patch, cwd=fork)
 
 
-def dependencies(work):
-    run("bazel", "build", "//:trufflestar", "//:elide_jdk")
+def dependencies(work, ee=False):
+    target = "//:elide_ee_jdk" if ee else "//:elide_jdk"
+    run("bazel", "build", "//:trufflestar", target)
     install = bazel_path("info", "install_base")
     if (install / "build-label.txt").read_text().strip() != VERSION:
         sys.exit(f"Expected Bazel {VERSION} to supply the server classes")
     archive = bazel_path("info", "execution_root") / bazel_path(
-        "cquery", "//:elide_jdk", "--output=files"
+        "cquery", target, "--output=files"
     )
     jdk = work / "jdk"
     jdk.mkdir()
     run("tar", "-xzf", archive, "--strip-components=1", "-C", jdk)
     if (jdk / "Contents/Home").is_dir():
         jdk /= "Contents/Home"
+
+    if ee and not (jdk / "lib/svm/builder/svm-enterprise.jar").is_file():
+        sys.exit("The selected distribution has no Enterprise Native Image builder")
 
     # Singlejar removes module descriptors from a deploy jar. Keep the GraalVM
     # modules separate and let Native Image put them on the correct module path.
@@ -79,28 +85,56 @@ def train(work, jdk):
     )
     config = work / "config"
     targets = ["//examples/catalog:all", "//examples/package:all", "//generated:all"]
-    for command in (
-        ["query", "--output=build", " + ".join(targets)],
-        ["build", *targets],
-        ["info"],
-        ["version"],
-    ):
-        run(
-            "bazel",
-            "--batch",
-            "--ignore_all_rc_files",
-            f"--server_javabase={jdk}",
-            f"--output_base={work}/training-output",
-            f"--host_jvm_args=-agentlib:native-image-agent=config-merge-dir={config}",
-            *command,
-            cwd=fixture,
-        )
+    startup = [
+        "bazel",
+        "--ignore_all_rc_files",
+        f"--server_javabase={jdk}",
+        f"--output_base={work}/training-output",
+        f"--host_jvm_args=-agentlib:native-image-agent=config-merge-dir={config}",
+    ]
+    # Train both entry points. The persistent server exercises gRPC and Netty,
+    # including reflective access to the JDK clock and transport internals.
+    run(*startup, "--batch", "version", cwd=fixture)
+    try:
+        run(*startup, "query", "--output=build", " + ".join(targets), cwd=fixture)
+        run(*startup, "build", *targets, cwd=fixture)
+        run(*startup, "info", cwd=fixture)
+    finally:
+        # Wait for the agent to write its metadata before compiling the server.
+        run(*startup, "shutdown", cwd=fixture)
     return config
 
 
-def compile_server(work, fork, install, jdk, jars, config):
+def image_options(*, instrument=False, profile=None, obfuscate=False):
+    # Target a portable CPU floor even on newer developers' machines.
+    # Elide's ContinuationsFeature supports Shenandoah with the JIT. Request
+    # continuations explicitly so an incompatible builder fails instead of
+    # quietly binding every virtual thread to a platform thread.
+    flags = [
+        "-O2",
+        "-H:+VMContinuations",
+        "-H:+VMContinuationsWithRuntimeCompilation",
+        "-H:+LazyDeoptimization",
+    ]
+    cpu = platform.machine().lower()
+    if sys.platform == "darwin" and cpu in ("aarch64", "arm64"):
+        flags.append("-march=apple-m1")
+    elif sys.platform == "linux" and cpu in ("amd64", "x86_64"):
+        flags.append("-march=haswell")
+    if instrument:
+        flags.append("--pgo-instrument")
+    elif profile:
+        flags.extend([f"--pgo={profile}", "-H:+PGOPrintProfileQuality"])
+    if obfuscate and not instrument:
+        # Never package the symbol map. Reflection registrations protect names
+        # used by the Bazel registry and the native libraries.
+        flags.extend(["-H:AdvancedObfuscation=export-mapping", "-H:+BlindConstants"])
+    return flags
+
+
+def compile_server(work, fork, install, jdk, jars, config, flags):
     server = install / "A-server.jar"
-    supplement(server, config / "reachability-metadata.json")
+    work.mkdir(exist_ok=True)
     classes = work / "classes"
     classes.mkdir()
     classpath = os.pathsep.join(map(str, [classes, server, *jars]))
@@ -134,9 +168,11 @@ def compile_server(work, fork, install, jdk, jars, config):
         jdk / "bin/native-image",
         "--gc=shenandoah",
         "--color=never",
-        "-Ob",
-        "--parallelism=7",
-        "-J-Xmx10g",
+        "--parallelism=9",
+        # The build JVM needs old-generation space for the instrumented
+        # image heap and reachability graph at the end of code generation.
+        "-J-Xmx18g",
+        "-J-XX:NewRatio=4",
         "-J--sun-misc-unsafe-memory-access=allow",
         "--initialize-at-build-time=dev.trufflestar,io.netty.util.internal.shaded.org.jctools,"
         + charset,
@@ -144,6 +180,8 @@ def compile_server(work, fork, install, jdk, jars, config):
         "-Dfile.encoding=ISO-8859-1",
         "-Dnative.encoding=UTF-8",
         "-H:+UnlockExperimentalVMOptions",
+        *flags,
+        "-H:-RuntimeClassLoading",
         "-H:-SupportCompileInIsolates",
         "-H:DefaultCharset=ISO-8859-1",
         "-H:+AddAllCharsets",
@@ -166,21 +204,48 @@ def compile_server(work, fork, install, jdk, jars, config):
     return image
 
 
-def compile_client(work, fork):
-    run(
-        "bazel",
-        "--batch",
-        f"--output_base={work}/client-output",
-        "build",
-        "--jobs=6",
-        "--repo_env=ANDROID_HOME=",
-        "--symlink_prefix=bazel-",
-        "--stamp",
-        f"--embed_label={LABEL}",
-        "//src/main/cpp:client",
-        cwd=fork,
-    )
-    return fork / "bazel-bin/src/main/cpp/client"
+def collect_profile(work, binary, *, heap=False):
+    # Train in a disposable workspace. The final server has no dependency on
+    # the workspace, output base or instrumented executable.
+    sys.path.insert(0, str(ROOT / "tools"))
+    from bench_sample import SELECT, build_options, sample
+
+    workspace = work / "pgo-workspace"
+    sample(workspace)
+    env, flags = build_options()
+    profile = work / ("blobs.txt" if heap else "server.iprof")
+    runtime_option = "RecordHeapBlobProfile" if heap else "ProfilesDumpFile"
+    startup = [
+        binary,
+        "--ignore_all_rc_files",
+        f"--output_user_root={work}/pgo-root",
+        SELECT,
+        f"--host_jvm_args=-XX:{runtime_option}={profile}",
+    ]
+
+    def invoke(*command):
+        subprocess.run([*startup, *command], cwd=workspace, env=env, check=True)
+
+    try:
+        invoke(*flags)
+        invoke(*flags)
+        invoke("query", "//app:all")
+        invoke("info", "output_base")
+        source = workspace / "app/BUILD.bazel"
+        source.write_text(source.read_text() + '\nfilegroup(name = "extra")\n')
+        invoke(*flags)
+        if (
+            subprocess.check_output([workspace / "bazel-bin/app/hello"])
+            != b"Hello, Bazel!\n"
+        ):
+            sys.exit("Incorrect training program output")
+    finally:
+        # The runtime flushes the profile at daemon exit.
+        invoke("shutdown")
+    if not profile.is_file() or not profile.stat().st_size:
+        sys.exit(f"Instrumented server did not write {profile.name}")
+    print(f"Collected {profile.stat().st_size:,} bytes in {profile.name}", flush=True)
+    return profile
 
 
 def package(client, image, install, output):
@@ -226,16 +291,77 @@ def main():
         help="trusted single-root Bazel 9.3.3 source tarball",
     )
     parser.add_argument("--output", type=Path, default=ROOT / "dist/bazel-native")
+    parser.add_argument(
+        "--ee",
+        action="store_true",
+        help="use the pinned Elide EE builder, including advanced obfuscation",
+    )
+    parser.add_argument(
+        "--no-obfuscate",
+        action="store_true",
+        help="disable symbol obfuscation and constant blinding in EE",
+    )
+    parser.add_argument(
+        "--pgo",
+        action="store_true",
+        help="train a temporary native daemon and rebuild with its profile (implies --ee)",
+    )
+    parser.add_argument(
+        "--profile-heap",
+        action="store_true",
+        help="train Elide's lazy heap decompression on a separate pass through the optimized server",
+    )
+    parser.add_argument(
+        "--optimize-client",
+        action="store_true",
+        help="build Bazel's C++ client with Clang, -O3 and ThinLTO",
+    )
+    parser.add_argument(
+        "--toolchain",
+        type=Path,
+        help="Elide LLVM prefix for --optimize-client (default ELIDE_TOOLCHAIN or system Clang)",
+    )
     args = parser.parse_args()
+    if args.toolchain and not args.optimize_client:
+        parser.error("--toolchain requires --optimize-client")
+    ee = args.ee or args.pgo
     os.environ["USE_BAZEL_VERSION"] = VERSION
     with tempfile.TemporaryDirectory(prefix="trufflestar-native-") as tmp:
         work = Path(tmp)
         fork = work / "fork"
         extract(args.bazel_archive.resolve(), fork)
-        install, jdk, jars = dependencies(work)
+        install, jdk, jars = dependencies(work, ee=ee)
         config = train(work, jdk)
-        image = compile_server(work, fork, install, jdk, jars, config)
-        client = compile_client(work, fork)
+        supplement(
+            install / "A-server.jar", config / "reachability-metadata.json", jars
+        )
+        client = compile_client(
+            work,
+            fork,
+            LABEL,
+            optimize=args.optimize_client,
+            toolchain=args.toolchain.resolve() if args.toolchain else None,
+        )
+        inputs = fork, install, jdk, jars, config
+        profile = None
+        if args.pgo:
+            instrumented = compile_server(
+                work / "instrument", *inputs, image_options(instrument=True)
+            )
+            trainer = work / "trainer"
+            package(client, instrumented, install, trainer)
+            profile = collect_profile(work, trainer)
+        flags = image_options(profile=profile, obfuscate=ee and not args.no_obfuscate)
+        if args.profile_heap:
+            # Chunks are identified by a content hash. Record on an optimized
+            # build so the layout and compiled code match the final image.
+            heap = work / "heap"
+            recording = compile_server(heap, *inputs, [*flags, "-H:+HeapBlobProfiling"])
+            trainer = heap / "trainer"
+            package(client, recording, install, trainer)
+            blobs = collect_profile(heap, trainer, heap=True)
+            flags.append(f"-H:HeapBlobProfile={blobs}")
+        image = compile_server(work, *inputs, flags)
         binary = work / "bazel-native"
         package(client, image, install, binary)
         run(HERE / "check", binary)

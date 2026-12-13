@@ -56,7 +56,7 @@
  
    // We put all directories on java.library.path that contain .so/.dll files.
    set<string> java_library_paths;
-@@ -448,45 +431,19 @@
+@@ -448,32 +431,18 @@
    // TODO: Drop this when protobuf uses VarHandle.
    result.push_back("-Dsun.misc.unsafe.memory.access=allow");
  
@@ -95,24 +95,10 @@
  
 -  // TODO(b/152047869): Test that whatever the list constructed after this
 -  // line is actually a list of parseable startup options.
--  if (!startup_options.batch) {
--    result.push_back("--max_idle_secs=" +
--                     blaze_util::ToString(startup_options.max_idle_secs));
--    if (startup_options.shutdown_on_low_sys_mem) {
--      result.push_back("--shutdown_on_low_sys_mem");
--    } else {
--      result.push_back("--noshutdown_on_low_sys_mem");
--    }
--  } else {
--    // --batch must come first in the arguments to Java main() because
--    // the code expects it to be at args[0] if it's been set.
--    result.push_back("--batch");
--  }
-+  result.push_back("--batch");
- 
-   if (startup_options.command_port != 0) {
-     result.push_back("--command_port=" +
-@@ -512,9 +469,6 @@
+   if (!startup_options.batch) {
+     result.push_back("--max_idle_secs=" +
+                      blaze_util::ToString(startup_options.max_idle_secs));
+@@ -512,9 +481,6 @@
                     startup_options.output_base.AsCommandLineArgument());
    result.push_back("--workspace_directory=" +
                     blaze_util::ConvertPath(workspace));
@@ -122,7 +108,7 @@
  
    if (!startup_options.server_jvm_out.IsEmpty()) {
      result.push_back("--server_jvm_out=" +
-@@ -575,24 +529,9 @@
+@@ -575,24 +541,9 @@
      result.push_back("--client_debug=false");
    }
  
@@ -150,7 +136,7 @@
    }
  
    // Pass in invocation policy as a startup argument for batch mode only.
-@@ -793,6 +732,12 @@
+@@ -793,6 +744,12 @@
                     &jvm_args_vector);
    }
  
@@ -163,7 +149,7 @@
    jvm_args_vector.insert(jvm_args_vector.end(), command_arguments.begin(),
                           command_arguments.end());
  
-@@ -1549,33 +1494,10 @@
+@@ -1549,33 +1506,10 @@
  
    EnsureCorrectRunningVersion(startup_options, logging_info, blaze_server);
  
@@ -200,12 +186,10 @@
  
    if (KillRunningServerIfDifferentStartupOptions(
            startup_options, server_exe_args, logging_info, blaze_server) &&
-@@ -1663,6 +1585,15 @@
+@@ -1663,6 +1597,13 @@
    const string workspace = workspace_layout->GetWorkspace(cwd);
    ParseOptionsOrDie(cwd, workspace, *option_processor, argc, argv);
    StartupOptions *startup_options = option_processor->GetParsedStartupOptions();
-+  // The embedded server is a Native Image, launched once per invocation.
-+  startup_options->batch = true;
 +  if (!startup_options->GetExplicitServerJavabase().IsEmpty() ||
 +      startup_options->host_jvm_debug ||
 +      !startup_options->extra_classpath.empty()) {

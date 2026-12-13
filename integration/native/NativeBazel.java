@@ -1,10 +1,11 @@
 package dev.trufflestar.bazel;
 
 import com.google.devtools.build.lib.bazel.Bazel;
+import dev.trufflestar.StarlarkEngine;
 import java.io.IOException;
 import java.util.logging.LogManager;
 
-/** Restore the C++ client's per-invocation logging configuration before Bazel initializes. */
+/** Native entry point for the Bazel daemon and batch processes. */
 public final class NativeBazel {
   private NativeBazel() {}
 
@@ -18,6 +19,12 @@ public final class NativeBazel {
       options.putIfAbsent("polyglot.engine.AllowExperimentalOptions", "true");
       options.putIfAbsent("polyglot.engine.CompileImmediately", "true");
       options.putIfAbsent("polyglot.engine.BackgroundCompilation", "false");
+      if (args.length == 0 || !args[0].equals("--batch")) {
+        // Bazel.main calls System.exit on shutdown, bypassing finally blocks.
+        var cache = new StarlarkEngine.BuildCache();
+        Runtime.getRuntime().addShutdownHook(new Thread(cache::close, "trufflestar-close"));
+        BazelBuildEvaluator.buildCache = cache;
+      }
     }
     Bazel.main(args);
   }

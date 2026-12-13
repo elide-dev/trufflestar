@@ -1,0 +1,230 @@
+"""Measure one Bazel invocation without running a profiler in the target.
+
+The client execs the server in batch mode, so they share one process measurement.
+In daemon mode the server row covers just that process, including background work
+during the RPC. Neither row includes workers or compiler subprocesses. Use the
+actual Bazel binary, since a wrapper that forks will be measured in its place.
+
+RSS peaks are sampled, not lifetime high-water marks carried into a warm run.
+Darwin reports task instructions since process creation or the preceding snapshot.
+Linux counts user instructions from attachment and can miss early startup. Never
+compare instruction counts across these two collection methods.
+"""
+
+import ctypes
+import os
+from pathlib import Path
+import select
+import struct
+import subprocess
+import sys
+import time
+
+
+_LIBC = ctypes.CDLL(None, use_errno=True)
+_INTERVAL = 0.010
+
+
+def _darwin(pid):
+    # sys/resource.h, rusage_info_v4: a 16-byte UUID and 35 uint64_t fields.
+    # ri_resident_size is in bytes. ri_instructions excludes ri_child_* usage.
+    usage = (ctypes.c_uint64 * 37)()
+    if _LIBC.proc_pid_rusage(pid, 4, ctypes.byref(usage)) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+    return usage[8], usage[31]
+
+
+def _linux_rss(pid):
+    with open(f"/proc/{pid}/status", "rb") as status:
+        for line in status:
+            if line.startswith(b"VmRSS:"):
+                return int(line.split()[1]) * 1024
+    return None  # A terminated process no longer has an address space.
+
+
+def _linux_counters(pid, fds):
+    # linux/perf_event.h. Open one event per existing thread. inherit_thread
+    # (Linux 5.13+) covers newly created threads but excludes forked build actions.
+    syscall = {"x86_64": 298, "aarch64": 241}.get(os.uname().machine)
+    if syscall is None:
+        raise OSError("unsupported perf_event_open architecture")
+    attr = ctypes.create_string_buffer(128)
+    flags = (1 << 1) | (1 << 5) | (1 << 6) | (1 << 35)
+    # PERF_TYPE_HARDWARE, PERF_COUNT_HW_INSTRUCTIONS, enabled/running times.
+    struct.pack_into("=IIQQQQQ", attr, 0, 0, len(attr), 1, 0, 0, 3, flags)
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        fd = _LIBC.syscall(syscall, ctypes.byref(attr), int(tid), -1, -1, 8)
+        if fd < 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error))
+        fds.append(fd)
+
+
+def _linux_total(fds):
+    total = 0
+    for fd in fds:
+        count, enabled, running = struct.unpack("=QQQ", os.read(fd, 24))
+        if enabled != running:
+            raise OSError("perf counter was multiplexed or unscheduled")
+        total += count
+    return total
+
+
+class _Task:
+    def __init__(self, name, notes):
+        self.name = name
+        self.notes = notes
+        self.pid = None
+        self.fds = []
+        self.start = self.peak = self.end = self.instructions = None
+        self.previous = None
+        self.reused = False
+
+    def note(self, reason):
+        message = f"{sys.platform} {self.name}: {reason}"
+        if message not in self.notes:
+            self.notes.append(message)
+
+    def attach(self, pid, reused=False):
+        self.pid = pid
+        self.reused = reused
+        if sys.platform == "linux":
+            try:
+                _linux_counters(pid, self.fds)
+            except OSError as exc:
+                self.close()
+                self.note(f"perf_event_open unavailable ({exc})")
+        self.sample()
+        if reused:
+            self.start = self.rss
+            self.previous = self.count
+
+    def sample(self):
+        self.rss = self.count = None
+        try:
+            if sys.platform == "darwin":
+                self.rss, self.count = _darwin(self.pid)
+            elif sys.platform == "linux":
+                self.rss = _linux_rss(self.pid)
+            else:
+                self.note("no process counters on this platform")
+        except (AttributeError, OSError) as exc:
+            self.note(f"cannot sample process ({exc})")
+        if self.rss:
+            self.peak = max(self.peak or 0, self.rss)
+
+    def finish(self, persistent):
+        if self.pid is None:
+            self.note("no server PID")
+            return
+        if persistent or sys.platform == "darwin":
+            self.sample()
+        if persistent:
+            self.end = self.rss or None
+        if self.fds:
+            try:
+                self.instructions = _linux_total(self.fds)
+            except (OSError, struct.error) as exc:
+                self.note(f"cannot read perf counters ({exc})")
+        elif self.count is not None:
+            if not self.reused:
+                self.instructions = self.count
+            elif self.previous is not None:
+                self.instructions = self.count - self.previous
+        if self.instructions is not None and self.instructions <= 0:
+            self.note("retired instruction counter unavailable or reset")
+            self.instructions = None
+
+    def close(self):
+        for fd in self.fds:
+            os.close(fd)
+        self.fds.clear()
+
+    def report(self):
+        return dict(
+            pid=self.pid,
+            instructions=self.instructions,
+            peak_rss_bytes=self.peak,
+            rss_start_bytes=self.start,
+            rss_end_bytes=self.end,
+        )
+
+
+def _pid(path):
+    try:
+        value = int(path.read_text())
+        return value if value > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def measure(command, *, cwd, env, output_base, daemon):
+    """Return (CompletedProcess with merged text output, JSON-ready metrics).
+
+    Use a fresh output_base for cold, then reuse it without restarting the
+    daemon for warm. Missing observations are None, including a batch client
+    row and endpoint RSS for processes that no longer exist.
+    """
+    notes = []
+    server = _Task("server", notes)
+    client = _Task("client", notes) if daemon else server
+    pidfile = Path(output_base) / "server/server.pid.txt"
+    data = bytearray()
+    try:
+        if daemon and (pid := _pid(pidfile)):
+            server.attach(pid, reused=True)
+        started = time.perf_counter()
+        with subprocess.Popen(
+            command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+        ) as proc:
+            client.attach(proc.pid)
+            # Drain output while waiting for the command. Sample in this thread
+            # so there is no helper process or sampler thread startup per build.
+            next_sample = started
+            while True:
+                now = time.perf_counter()
+                if now >= next_sample:
+                    client.sample()
+                    if daemon:
+                        if server.pid:
+                            server.sample()
+                        elif pid := _pid(pidfile):
+                            server.attach(pid)
+                    # Bazel publishes the PID just before exec. Check early on
+                    # Linux, where the hardware counter has to be attached live.
+                    discovering = not server.pid and sys.platform == "linux"
+                    next_sample = now + (0.001 if discovering else _INTERVAL)
+                if select.select([proc.stdout], [], [], max(0, next_sample - now))[0]:
+                    chunk = os.read(proc.stdout.fileno(), 65536)
+                    if not chunk:
+                        break
+                    data.extend(chunk)
+            # Darwin keeps the final task counters until the child is reaped.
+            os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+            seconds = time.perf_counter() - started
+            if daemon:
+                pid = _pid(pidfile)
+                if pid and not server.pid:
+                    server.attach(pid)
+                if pid == server.pid:
+                    server.finish(persistent=True)
+                else:
+                    server.note("server stopped or restarted during invocation")
+            client.finish(persistent=False)
+            status = proc.wait()
+    finally:
+        client.close()
+        server.close()
+    result = subprocess.CompletedProcess(command, status, data.decode(errors="replace"))
+    return result, dict(
+        seconds=seconds,
+        server=server.report(),
+        client=client.report() if daemon else None,
+        instruction_source={
+            "darwin": "proc_pid_rusage.v4",
+            "linux": "perf_event_open instructions:u from attachment",
+        }.get(sys.platform),
+        rss_sample_ms=int(1000 * _INTERVAL),
+        notes=notes,
+    )

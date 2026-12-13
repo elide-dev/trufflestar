@@ -3,7 +3,9 @@ package dev.trufflestar;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Source;
 
@@ -109,20 +111,64 @@ public final class StarlarkEngine {
     }
   }
 
+  /**
+   * Retain code for one BUILD file across package invalidations. The host supplies the complete set
+   * of predeclared names used for resolution. Values and modules are local to each evaluation.
+   */
+  public static final class BuildCache implements AutoCloseable {
+    private final Engine engine =
+        Engine.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build();
+    private Set<String> names;
+    private Source last;
+
+    private synchronized Source program(String file, String text, Set<String> predeclared) {
+      if (names == null) names = Set.copyOf(predeclared);
+      // Lowering consults Host.isPredeclared, so a different namespace must bypass the cache.
+      if (!names.equals(predeclared)) {
+        return Source.newBuilder("starlark", text, file).cached(false).buildLiteral();
+      }
+      // The engine keys its code cache by source and holds weak references to the sources.
+      if (last == null
+          || !last.getName().equals(file)
+          || !text.contentEquals(last.getCharacters())) {
+        last = Source.newBuilder("starlark", text, file).cached(true).buildLiteral();
+      }
+      return last;
+    }
+
+    public void execute(String file, String text, Set<String> predeclared, Host host)
+        throws EvaluationException, InterruptedException {
+      evaluate(
+          Context.newBuilder("starlark").engine(engine), program(file, text, predeclared), host);
+    }
+
+    @Override
+    public void close() {
+      engine.close();
+    }
+  }
+
   /** Execute one file in a fresh context with no ambient file or process access. */
   public static void execute(String file, String source, Host host)
       throws EvaluationException, InterruptedException {
+    evaluate(
+        Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false"),
+        Source.newBuilder("starlark", source, file).cached(false).buildLiteral(),
+        host);
+  }
+
+  private static void evaluate(Context.Builder builder, Source program, Host host)
+      throws EvaluationException, InterruptedException {
     Objects.requireNonNull(host);
     if (Thread.interrupted()) throw new InterruptedException();
-    try (Context context =
-        Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build()) {
+    try (Context context = builder.build()) {
       context.initialize("starlark");
       context.enter();
       try {
         var state = StarLanguage.MODULES.get(null);
         state.host = host;
         try {
-          context.eval(Source.newBuilder("starlark", source, file).cached(false).buildLiteral());
+          context.eval(program);
         } catch (PolyglotException ex) {
           if (state.interruption != null) throw state.interruption;
           if (ex.isInterrupted()) throw new InterruptedException(ex.getMessage());
@@ -130,7 +176,7 @@ public final class StarlarkEngine {
           var at = ex.getSourceLocation();
           var location =
               at == null
-                  ? new Location(file, 1, 1)
+                  ? new Location(program.getName(), 1, 1)
                   : new Location(at.getSource().getName(), at.getStartLine(), at.getStartColumn());
           throw new EvaluationException(
               ex.getMessage(), location, ex.isSyntaxError(), state.hostFailure);

@@ -26,6 +26,9 @@ import net.starlark.java.syntax.TokenKind;
 
 /** Experimental BUILD execution hook. Bazel owns the package, thread and resolved .bzl modules. */
 public final class BazelBuildEvaluator implements StarlarkEngine.Host {
+  // Installed by the native daemon before Bazel starts any package loading threads.
+  static StarlarkEngine.BuildCache buildCache;
+
   private final Module module;
   private final StarlarkThread thread;
   private final Map<String, Module> loaded;
@@ -41,7 +44,12 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
       String file, String source, Module module, StarlarkThread thread, Map<String, Module> loaded)
       throws EvalException, InterruptedException {
     try {
-      StarlarkEngine.execute(file, source, new BazelBuildEvaluator(module, thread, loaded));
+      var host = new BazelBuildEvaluator(module, thread, loaded);
+      if (buildCache == null) {
+        StarlarkEngine.execute(file, source, host);
+      } else {
+        buildCache.execute(file, source, module.getPredeclaredBindings().keySet(), host);
+      }
     } catch (StarlarkEngine.EvaluationException error) {
       if (error.getCause() instanceof HostException host
           && host.getCause() instanceof EvalException original) {

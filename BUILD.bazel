@@ -180,6 +180,17 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+filegroup(
+    name = "elide_ee_jdk",
+    srcs = select({
+        ":macos_aarch64": ["@graal_ee_macos_aarch64//file"],
+        ":linux_aarch64": ["@graal_ee_linux_aarch64//file"],
+        ":linux_amd64": ["@graal_ee_linux_amd64//file"],
+    }),
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
 native_cli(
     name = "trufflestar_native",
     cli = ":trufflestar",

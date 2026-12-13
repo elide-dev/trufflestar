@@ -24,7 +24,7 @@ From the TruffleStar root, load the [catalog](examples/catalog/BUILD.bazel) and 
 tools/check-jit --native-bazel dist/bazel-native
 ```
 
-Look for `TruffleStar evaluating` and four filegroups. The native executable runs in batch mode with Shenandoah. The client forwards `-D` properties using Bazel's existing startup flag. The separate [JVM distribution](integration/bazel/README.md) supports the usual server process and has a faster development workflow.
+Look for `TruffleStar evaluating` and four filegroups. The native executable starts a persistent Bazel server with Shenandoah. Pass `--batch` to run a single command in a fresh process. The client forwards `-D` properties using Bazel's existing startup flag. Keep startup options consistent across commands to reuse the server. The separate [JVM distribution](integration/bazel/README.md) supports a faster development workflow.
 
 ## Run standalone
 
@@ -53,9 +53,9 @@ bazel-bin/trufflestar_native --package . examples/catalog
 tools/check-jit bazel-bin/trufflestar_native
 ```
 
-[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM CE 25.7.0-elide.1 release](https://github.com/elide-dev/graal/actions/runs/49046580203), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/3f5740cbcf84c04af1b523a6acc5e5242d1aff46). The optional `//:elide_jdk` target selects a checksummed distribution for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. Only macOS arm64 has been tested here.
+[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.2 release](https://github.com/elide-dev/graal/actions/runs/49150627906), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/3f5740cbcf84c04af1b523a6acc5e5242d1aff46). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. Only macOS arm64 has been tested here.
 
-Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. The native Bazel server asks Truffle to compile a selected BUILD file on its first call because Bazel generally evaluates it once. See the [native guide](integration/native/README.md) for tracing and tuning.
+Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. The native Bazel server asks Truffle to compile a selected BUILD file on its first call because Bazel generally evaluates it once. See the [native guide](integration/native/README.md) for tracing, [EE, PGO and ThinLTO builds](integration/native/README.md#optimized-build) and [cold and warm measurements](integration/native/README.md#compare-cold-and-warm-builds).
 
 ## Embed the engine
 

@@ -1,0 +1,136 @@
+name: Native Bazel benchmarks
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trufflestar-linux-amd64-hwbench
+  cancel-in-progress: false
+
+env:
+  ARTIFACT: bazel-ee-pgo-linux-amd64-hwbench
+
+jobs:
+  measure:
+    # A reusable workflow inherits its caller's event. Never run PR code here.
+    if: >-
+      github.repository_owner == 'elide-dev' && !github.event.repository.fork &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on:
+      # The organization must grant this repository access to the runner group.
+      group: Components hardware benchmarks
+      labels: linux-amd64-hwbench
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify the host and fetch stock Bazel and matching sources
+        shell: bash
+        run: |
+          test "$(uname -sm)" = "Linux x86_64"
+          test "$(cat .bazelversion)" = 9.3.3
+          lscpu
+          free -h
+          df -h "$RUNNER_TEMP"
+          cat /proc/sys/kernel/perf_event_paranoid || true
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --output bin/bazel \
+            https://releases.bazel.build/9.3.3/release/bazel-9.3.3-linux-x86_64
+          curl --fail --location --retry 3 --output bazel.tar.gz \
+            https://codeload.github.com/elide-dev/bazel/tar.gz/b592da4fc035ac04d163aa8700b594793edadba5
+          sha256sum --check <<'EOF'
+          24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334  bin/bazel
+          bf6bb33fe428ca1e146f6a3fb531a27c27d8a30306eaa3d9fc0fd3b628a0b5c3  bazel.tar.gz
+          EOF
+          chmod +x bin/bazel
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/home"
+          echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$RUNNER_TEMP/home/.cache" >> "$GITHUB_ENV"
+
+      - name: Select Elide LLVM for the native client
+        shell: bash
+        env:
+          LLVM_PREFIX: ${{ vars.ELIDE_TOOLCHAIN }}
+        run: |
+          cd "$RUNNER_TEMP"
+          if [[ -z "$LLVM_PREFIX" ]]; then
+            curl --fail --location --retry 3 --output llvm.tar.xz \
+              https://github.com/elide-dev/toolchain/releases/download/v2026.12.2/elide-toolchain-2026.12.2-linux-amd64.tar.xz
+            echo '0bd933db8c151df18629508f4a3281284ff5db5134c47dc2954292a3cea76289  llvm.tar.xz' | sha256sum --check
+            tar -xJf llvm.tar.xz
+            LLVM_PREFIX="$RUNNER_TEMP/elide-toolchain"
+          fi
+          "$LLVM_PREFIX/bin/clang" --version
+          echo "ELIDE_TOOLCHAIN=$LLVM_PREFIX" >> "$GITHUB_ENV"
+
+      - name: Build and profile the EE server and optimize the client
+        shell: bash
+        run: |
+          trap 'bazel shutdown' EXIT
+          integration/native/build-bazel --bazel-archive "$RUNNER_TEMP/bazel.tar.gz" \
+            --output dist/bazel-native --ee --pgo --optimize-client
+
+      - name: Measure five cold and unchanged builds per configuration
+        shell: bash
+        env:
+          REQUIRE_METRICS: ${{ vars.TRUFFLESTAR_REQUIRE_METRICS }}
+        run: |
+          options=()
+          if [[ "$REQUIRE_METRICS" == true ]]; then
+            options+=(--require-metrics)
+          fi
+          tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native dist/bazel-native \
+            --runs 5 --json "$RUNNER_TEMP/build.json" "${options[@]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ${{ runner.temp }}/build.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+
+  report:
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ${{ runner.temp }}/current
+      - name: Compare with the last successful main push
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          baseline=()
+          previous=$(gh run list --workflow "$GITHUB_WORKFLOW" --branch main --event push \
+            --status success --limit 10 --json databaseId | \
+            jq -r --argjson current "$GITHUB_RUN_ID" '[.[].databaseId | select(. < $current)][0] // empty')
+          if [[ -n "$previous" ]] && gh run download "$previous" --name "$ARTIFACT" --dir "$RUNNER_TEMP/prior"; then
+            baseline=(--baseline "$RUNNER_TEMP/prior/build.json")
+            echo "[Baseline run $previous]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$previous)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No previous main benchmark artifact was available." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          tools/report-bench "$RUNNER_TEMP/current/build.json" "${baseline[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

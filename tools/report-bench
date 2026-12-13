@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Render tools/bench-build JSON and optional changes from a prior run as Markdown."""
+
+import argparse
+import json
+import math
+from pathlib import Path
+from statistics import median
+
+
+METRICS = (
+    ("s", "Wall time (ms)", 1000),
+    ("instructions", "Server instructions (M)", 1e-6),
+    ("rss_bytes", "Server peak RSS (MiB)", 2**-20),
+    ("client_instructions", "Client instructions (M)", 1e-6),
+    ("client_rss_bytes", "Client peak RSS (MiB)", 2**-20),
+)
+
+
+def read(path):
+    data = json.loads(path.read_text())
+    columns = data["columns"]
+    if len(set(columns)) != len(columns) or not {"cold_s", "warm_s"} <= set(columns):
+        raise ValueError(f"Invalid benchmark columns in {path}")
+    samples = data["samples"]
+    counts = {len(rows) for rows in samples.values()}
+    if len(counts) != 1 or 0 in counts:
+        raise ValueError(f"Expected equal, nonempty trial counts in {path}")
+    results = {}
+    for name, rows in samples.items():
+        if any(len(row) != len(columns) for row in rows):
+            raise ValueError(f"Invalid sample width for {name}")
+        results[name] = {}
+        for column, values in zip(columns, zip(*rows)):
+            if column not in ("cold_s", "warm_s") and None in values:
+                continue  # Avoid comparing medians from incomplete counter samples.
+            if not all(
+                type(v) in (float, int) and math.isfinite(v) and v >= 0 for v in values
+            ):
+                raise ValueError(f"Invalid measurement for {name} {column}")
+            results[name][column] = median(values)
+    metadata = data.get("metadata", {})
+    host = tuple(metadata.get(key) for key in ("os", "arch", "cpu"))
+    return host, counts.pop(), results
+
+
+def cell(value, prior, scale):
+    if value is None:
+        return "—"
+    text = f"{value * scale:,.2f}"
+    if prior:
+        text += f" ({value / prior - 1:+.1%})"
+    return text
+
+
+def report(current, baseline):
+    host, runs, rows = read(current)
+    print("## Native Bazel benchmarks")
+    if any(host):
+        print("\n" + " · ".join(str(field) for field in host if field))
+    print(f"\nMedians from {runs} trials. A dash marks missing or incomplete counters.")
+    print("Batch mode reports its single process under Server. RSS peaks are sampled.")
+    if str(host[0]).lower() == "linux":
+        print("Linux counts user instructions from counter attachment.")
+    prior = {}
+    if baseline:
+        old_host, _, previous = read(baseline)
+        if old_host == host and all(host):
+            prior = previous
+            print("Percentages show changes from the baseline. Lower is better.")
+        else:
+            print("Host details differ or are incomplete. Changes are omitted.")
+    for phase, title in (("cold", "Cold build"), ("warm", "Unchanged build")):
+        print(f"\n### {title}\n")
+        print("| Configuration | " + " | ".join(m[1] for m in METRICS) + " |")
+        print("| --- |" + " ---: |" * len(METRICS))
+        for name, values in rows.items():
+            cells = [name.replace("|", r"\|")]
+            for metric, _, scale in METRICS:
+                key = f"{phase}_{metric}"
+                cells.append(cell(values.get(key), prior.get(name, {}).get(key), scale))
+            print("| " + " | ".join(cells) + " |")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("current", type=Path)
+    parser.add_argument("--baseline", type=Path)
+    args = parser.parse_args()
+    report(args.current, args.baseline)

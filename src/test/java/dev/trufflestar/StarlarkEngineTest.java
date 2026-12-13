@@ -11,16 +11,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.Test;
 
 public final class StarlarkEngineTest {
   private static class Host implements StarlarkEngine.Host {
     final List<List<Object>> calls = new ArrayList<>();
     long steps;
+    int resolutions;
     final Map<String, String> sources = new java.util.HashMap<>();
 
     @Override
     public boolean isPredeclared(String name) {
+      resolutions++;
       return name.equals("record");
     }
 
@@ -44,6 +47,40 @@ public final class StarlarkEngineTest {
 
     void run(String source) throws Exception {
       StarlarkEngine.execute("test.star", source, this);
+    }
+  }
+
+  @Test
+  public void cachedBuildUsesFreshHostsAndModulesAndChecksTheNamespace() throws Exception {
+    try (var cache = new StarlarkEngine.BuildCache()) {
+      String code = "load(\":v.bzl\", \"V\")\nrecord(V)";
+      var names = Set.of("record");
+      var first = new Host();
+      first.sources.put(":v.bzl", "V = 'old'");
+      cache.execute("BUILD", code, names, first);
+      var next = new Host();
+      next.sources.put(":v.bzl", "V = 'new'");
+      cache.execute("BUILD", code, names, next);
+      assertEquals(List.of(List.of("old")), first.calls);
+      assertEquals(List.of(List.of("new")), next.calls);
+      assertTrue(first.resolutions > 0);
+      assertEquals("the unchanged BUILD should reuse its call target", 0, next.resolutions);
+      assertEquals(first.steps, next.steps);
+      var restricted =
+          new Host() {
+            @Override
+            public boolean isPredeclared(String name) {
+              return false;
+            }
+          };
+      var error =
+          assertThrows(
+              EvaluationException.class, () -> cache.execute("BUILD", code, Set.of(), restricted));
+      assertTrue(error.getMessage(), error.getMessage().contains("undefined name: record"));
+      assertTrue(restricted.calls.isEmpty());
+      cache.execute("BUILD", "record('edit')", names, next);
+      assertTrue(next.resolutions > 0);
+      assertEquals(List.of(List.of("new"), List.of("edit")), next.calls);
     }
   }
 

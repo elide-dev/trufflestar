@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Exercise persistent native Bazel through its normal client and server RPCs."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+
+def check(binary, work):
+    workspace = work / "workspace"
+    package = workspace / "sample"
+    package.mkdir(parents=True)
+    (workspace / "MODULE.bazel").write_text('module(name = "daemon_check")\n')
+    trace = work / "truffle.log"
+    output = work / "output"
+    startup = [
+        binary,
+        "--ignore_all_rc_files",
+        f"--output_base={output}",
+        "--max_idle_secs=60",
+        "--host_jvm_args=-Dtrufflestar.package=//sample",
+        "--host_jvm_args=-Dpolyglot.engine.TraceCompilationDetails=true",
+        f"--host_jvm_args=-Dpolyglot.log.file={trace}",
+        "--host_jvm_args=-XX:+PrintGC",
+    ]
+
+    def run(*args):
+        result = subprocess.run(
+            [*startup, *args],
+            cwd=workspace,
+            env=dict(os.environ, JAVA_HOME=str(work / "missing-jdk")),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode:
+            raise SystemExit(result.stderr + result.stdout)
+        return result
+
+    def build(value, *, changed):
+        result = run("build", "--subcommands", "--disk_cache=", "//sample:emit")
+        log = result.stderr + result.stdout
+        executed = any(line.startswith("SUBCOMMAND:") for line in log.splitlines())
+        if executed != changed:
+            raise SystemExit(f"Expected action execution = {changed}\n{log}")
+        # Skyframe can replay saved package events on an unchanged build.
+        if changed and not any(
+            "TruffleStar evaluating " in line and "/sample/BUILD.bazel" in line
+            for line in log.splitlines()
+        ):
+            raise SystemExit(f"Missing TruffleStar evaluation\n{log}")
+        if (workspace / "bazel-bin/sample/result.txt").read_text() != value + "\n":
+            raise SystemExit(f"Expected genrule output {value!r}\n{log}")
+        if run("info", "server_pid").stdout.strip() != pid:
+            raise SystemExit(f"Server PID changed from {pid}\n{log}")
+
+    module = package / "values.bzl"
+    source = package / "BUILD.bazel"
+    module.write_text('MESSAGE = "first"\n')
+    source.write_text(
+        'load(":values.bzl", "MESSAGE")\n'
+        'genrule(name = "emit", outs = ["result.txt"], cmd = "echo " + MESSAGE + " > $@")\n'
+    )
+    try:
+        pid = run("info", "server_pid").stdout.strip()
+        if not pid.isdecimal() or run("info", "java-home").stdout.strip() != "unknown":
+            raise SystemExit("Expected a native server with a PID and no java.home")
+        if "Using Shenandoah" not in (output / "server/jvm.out").read_text():
+            raise SystemExit("Expected the native daemon to use Shenandoah")
+        build("first", changed=True)
+        build("first", changed=False)
+        # Re-evaluate the same compiled BUILD against a newly loaded dependency.
+        module.write_text('MESSAGE = "updated"\n')
+        build("updated", changed=True)
+        source.write_text(
+            source.read_text().replace(" + MESSAGE + ", ' + "edited-" + MESSAGE + ')
+        )
+        build("edited-updated", changed=True)
+    finally:
+        run("shutdown")
+    if (output / "server/server.pid.txt").exists():
+        raise SystemExit(f"Server {pid} failed to shut down")
+    log = trace.read_text()
+    compiled = [
+        line
+        for line in log.splitlines()
+        if "opt done" in line and "|Tier 2|" in line and "/sample/BUILD.bazel" in line
+    ]
+    engines = set(re.findall(r"engine=(\d+)", "\n".join(compiled)))
+    if (
+        len(compiled) != 2
+        or len(engines) != 1
+        or "opt failed" in log
+        or "opt deopt" in log
+    ):
+        raise SystemExit(f"Expected one compilation per BUILD revision\n{log}")
+    print(
+        f"Native server {pid} reused, reloaded a module, recompiled an edited BUILD and shut down"
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-daemon-") as tmp:
+        check(args.binary.resolve(), Path(tmp))
