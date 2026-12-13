@@ -1,6 +1,50 @@
 # Native Bazel build measurements
 
-## Apple M5 Max, 2026-12-13
+## Optimized native Bazel, 2026-12-13
+
+On the dedicated Linux host, native Bazel with TruffleStar JIT was **3.39× faster cold and 2.81× faster warm** than the stock Bazel 9.3.3 daemon. It executed 90% and 92% fewer measured instructions. Sampled peak server RSS rose 6.8% and 4.9%.
+
+These are medians of five rotated cold and warm pairs per configuration at [de6764e](https://github.com/elide-dev/trufflestar/commit/de6764efe8a743178e141f3330a5e3e6705973c6). The [sample](../../../tools/bench_sample.py) builds a C++ library and executable. Cold starts a server with a fresh output base and primed downloads and installation. Warm repeats the command on the same server with no changes and runs no actions. The harness checks the executable output both times and verifies Tier 2 compilation in a separate preflight.
+
+### Linux x86-64 on `linux-amd64-hwbench`
+
+| Daemon | Cold | Warm | Cold instructions | Warm instructions | Cold server RSS | Warm server RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock JVM | 1,794.68 ms | 80.03 ms | 42.140 B | 2,024 M | 337 MiB | 359 MiB |
+| Native built-in | 492.75 ms | 30.20 ms | 3.801 B | 155 M | 338 MiB | 352 MiB |
+| Native TruffleStar interpreter | 495.09 ms | 28.36 ms | 3.812 B | 155 M | 341 MiB | 355 MiB |
+| Native TruffleStar JIT | 529.28 ms | 28.47 ms | 4.233 B | 156 M | 361 MiB | 377 MiB |
+
+The [manual trials](linux-amd64-hwbench.json) ran inside the dedicated six-vCPU guest on an AMD Ryzen Threadripper PRO 9965WX. The file also includes the separate batch controls. The JIT daemon ranged from 526 to 535 ms cold and 27.7 to 35.0 ms warm.
+
+An independent [GitHub Actions build](https://github.com/elide-dev/trufflestar/actions/runs/49173023535) repeated the measurements on the same guest. In these [automated trials](linux-amd64-hwbench-ci.json), stock took 1,807.12 ms cold and 85.32 ms warm. The JIT daemon took 526.61 ms and 31.01 ms, a 3.43× and 2.75× speedup. Both Linux runs used the glibc distribution.
+
+The native daemon already had most of the speedup with the built-in evaluator. Compiling this small BUILD file immediately cost about 34 ms cold compared with interpretation. Warm builds can skip BUILD evaluation entirely. These trials cannot establish a JIT benefit for workloads that repeatedly execute Starlark.
+
+### macOS arm64 on Apple M5 Max
+
+| Daemon | Cold | Warm | Cold instructions | Warm instructions | Cold server RSS | Warm server RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock JVM | 6,149 ms | 69.67 ms | 64.221 B | 2,570 M | 508 MiB | 410 MiB |
+| Previous native CE with TruffleStar JIT | 5,820 ms | 153.76 ms | 12.806 B | 2,826 M | 457 MiB | 476 MiB |
+| Native built-in | 5,210 ms | 35.41 ms | 6.996 B | 462 M | 378 MiB | 396 MiB |
+| Native TruffleStar interpreter | 4,666 ms | 35.96 ms | 6.694 B | 461 M | 381 MiB | 399 MiB |
+| Native TruffleStar JIT | 4,939 ms | 38.43 ms | 7.173 B | 460 M | 403 MiB | 421 MiB |
+
+In the [workstation trials](macos-arm64-final.json), the JIT daemon was 1.24× faster cold and 1.81× faster warm than stock. The historical CE binary used the original client. The client experiment below isolates its contribution.
+
+### Build and measurement details
+
+* The optimized builds use Elide GraalVM EE 25.7.0-elide.2, Shenandoah, obfuscation and PGO. Training used the same project structure. The server and Elide Clang ThinLTO client target Haswell on Linux and M1 on macOS. TruffleStar evaluates only the selected `//app` BUILD file. Bazel handles loaded modules, analysis and actions.
+* Wall time includes compiler actions. Instructions are the median of the client and server sum for each invocation and exclude subprocesses. Linux measures user instructions from counter attachment, which can miss early startup. macOS uses task counters. Compare counts within each host. RSS is the median server peak sampled every 10 ms. Brief peaks can be missed.
+* Each linked JSON file retains all samples and executable hashes. Use the [build and benchmark guide](../README.md#compare-cold-and-warm-builds) to repeat the runs. For separate client and server counters, run the following from the checkout.
+
+```sh
+tools/report-bench integration/native/results/linux-amd64-hwbench.json
+tools/report-bench integration/native/results/macos-arm64-final.json
+```
+
+## Earlier Apple M5 Max client and heap experiments, 2026-12-13
 
 Five rotated pairs per configuration on macOS arm64 with Bazel 9.3.3 and Elide GraalVM 25.7.0-elide.2. Each cold build used a fresh output base with downloads and installation primed. Each warm build reused the daemon and executed no actions. This workstation was shared with other applications. Treat small differences as inconclusive.
 

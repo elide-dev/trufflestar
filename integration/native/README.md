@@ -85,6 +85,6 @@ The Native Image work draws on [Bazel PR 30282](https://github.com/bazelbuild/ba
 
 ## Current limits
 
-* Tested on macOS arm64. Each daemon retains its own state until shutdown. The experimental TruffleStar evaluator handles one explicitly selected BUILD package.
+* Tested on Linux x86-64 and macOS arm64. Each daemon retains its own state until shutdown. The experimental TruffleStar evaluator handles one explicitly selected BUILD package.
 * `--host_jvm_args` accepts Native Image runtime properties and memory options. JVM debugging, a replacement server JDK and extra classpath entries are unsupported. The batch client rejects VM-shaped command arguments, including after `run --`, because the runtime can consume them before Bazel sees them.
 * This is an experimental build. The agent trace covers a small set of commands. Other rules, plugins, repository fetches and remote services can require more metadata. Check the [language limits](../../README.md#limits) before opting a package in.
