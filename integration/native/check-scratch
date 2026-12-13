@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Run a TruffleStar query with only Bazel and its inputs in a Linux rootfs.
+set -euo pipefail
+binary=${1:?usage: check-scratch /path/to/bazel-native-musl}
+root=$(mktemp -d)
+image=
+cleanup() {
+  if [[ -n "$image" ]]; then docker image rm "$image" >/dev/null; fi
+  rm -rf -- "$root"
+}
+trap cleanup EXIT
+install -m 755 "$binary" "$root/bazel"
+mkdir -p "$root/workspace/app"
+echo 'module(name = "standalone")' >"$root/workspace/MODULE.bazel"
+echo 'filegroup(name = "result_" + str(6 * 7))' >"$root/workspace/app/BUILD.bazel"
+image=$(tar -C "$root" -cf - bazel workspace | docker image import -)
+run=(docker run --rm --user 65532:65532 --tmpfs '/tmp:exec,mode=1777'
+  --env HOME=/tmp --env USER=builder --workdir /workspace)
+bazel=("$image" /bazel --batch --ignore_all_rc_files --output_user_root=/tmp/bazel)
+"${run[@]}" --network none "${bazel[@]}" version
+# Even filegroup queries resolve the built-in modules against the Bazel Central Registry.
+"${run[@]}" "${bazel[@]}" --host_jvm_args=-Dtrufflestar.package=//app \
+  query //app:all >"$root/output" 2>"$root/log" || { cat "$root/log" >&2; exit 1; }
+grep -F 'TruffleStar evaluating ' "$root/log" >&2
+grep -Fx '//app:result_42' "$root/output"

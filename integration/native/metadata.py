@@ -21,7 +21,7 @@ def service_names(jars):
                             yield provider
 
 
-def supplement(server: Path, output: Path, jars=()):
+def supplement(server: Path, output: Path, jars=(), *, static_musl=False):
     # The agent only sees members accessed by the training commands. Include
     # the options, events and rule implementations for other packages too.
     metadata = json.loads(output.read_text())
@@ -147,4 +147,20 @@ def supplement(server: Path, output: Path, jars=()):
             "scripts/**",
         )
     )
+    if static_musl:
+        # The tracing JVM runs on glibc. Its extracted libraries and Netty's
+        # native transports cannot be loaded into the static musl process.
+        metadata["resources"] = [
+            entry
+            for entry in metadata["resources"]
+            if not entry.get("glob", "").startswith(
+                (
+                    "main/native/",
+                    "META-INF/native/",
+                    "libzstd-jni.so",
+                    "macos/",
+                    "linux-x64/",
+                )
+            )
+        ]
     output.write_text(json.dumps(metadata))

@@ -1,0 +1,7 @@
+--- a/src/main/java/com/google/devtools/build/lib/jni/JniLoader.java
++++ b/src/main/java/com/google/devtools/build/lib/jni/JniLoader.java
+@@ -43,3 +43,3 @@
+         case UNKNOWN:
+-          loadLibrary("main/native/libunix_jni.so");
++          System.loadLibrary("unix_jni");
+           break;

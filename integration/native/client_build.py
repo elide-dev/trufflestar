@@ -7,7 +7,26 @@ import shutil
 import subprocess
 
 
-def _llvm_flags(toolchain, mac, arm):
+# Package names differ from the source targets for Bazel's embedded tools.
+_MUSL_HELPERS = {
+    "daemonize": "//src/main/tools:daemonize",
+    "linux-sandbox": "//src/main/tools:linux-sandbox",
+    "process-wrapper": "//src/main/tools:process-wrapper",
+    "embedded_tools/tools/cpp/modules_tools/aggregate-ddi": "//tools/cpp/modules_tools:aggregate-ddi",
+    "embedded_tools/tools/cpp/modules_tools/generate-modmap": "//tools/cpp/modules_tools:generate-modmap",
+    "embedded_tools/tools/zip/zipper/zipper": "//third_party/ijar:zipper",
+}
+
+
+def musl_helpers(fork):
+    """Map each embedded executable to its static replacement in bazel-bin."""
+    return {
+        name: fork / "bazel-bin" / label.removeprefix("//").replace(":", "/")
+        for name, label in _MUSL_HELPERS.items()
+    }
+
+
+def _llvm_flags(toolchain, mac, arm, static_musl=False):
     """Select LLVM in this Bazel invocation without changing the host compiler."""
     search = str(Path(toolchain).expanduser().absolute() / "bin") if toolchain else None
 
@@ -19,13 +38,30 @@ def _llvm_flags(toolchain, mac, arm):
             )
         return path
 
+    # rules_cc resolves Clang symlinks before running the compiler. Use Elide's
+    # executable shim to preserve the musl triple when it invokes Clang.
+    cc, cxx = (
+        ("x86_64-linux-musl-gcc", "x86_64-linux-musl-g++")
+        if static_musl
+        else ("clang", "clang++")
+    )
     flags = [
-        f"--repo_env=CC={tool('clang')}",
-        f"--repo_env=CXX={tool('clang++')}",
+        f"--repo_env=CC={tool(cc)}",
+        f"--repo_env=CXX={tool(cxx)}",
         f"--repo_env=AR={tool('llvm-ar')}",
         f"--linkopt=-fuse-ld={tool('ld64.lld' if mac else 'ld.lld')}",
         "--linkopt=-Wl,--thinlto-jobs=6,--threads=6,--lto-O3",
     ]
+    if static_musl:
+        # Both the client and build-time generators like protoc use this
+        # toolchain. The musl sysroot has no dynamic loader or libstdc++.
+        flags += [
+            "--dynamic_mode=off",
+            "--repo_env=BAZEL_LINKOPTS=-static",
+            "--repo_env=BAZEL_LINKLIBS=-lc++:-lc++abi:-lunwind:-lm",
+            # Keep the static runtime's debug sections out of each executable.
+            "--linkopt=-Wl,--strip-all",
+        ]
     if mac:
         # Keep Xcode available for the other architecture of gRPC's universal
         # host plugin. Prefer rules_cc's CC-configured compiler for this host.
@@ -48,16 +84,21 @@ def _llvm_flags(toolchain, mac, arm):
     return flags
 
 
-def _optimized_flags(toolchain):
+def _optimized_flags(toolchain, static_musl=False):
     mac = platform.system() == "Darwin"
     arch = platform.machine().lower()
     arm = arch in ("arm64", "aarch64")
+    if static_musl:
+        if platform.system() != "Linux" or arch not in ("x86_64", "amd64"):
+            raise SystemExit("The musl client requires Linux x86-64")
+        if not toolchain:
+            raise SystemExit("Set ELIDE_TOOLCHAIN or pass --toolchain for musl")
     flags = ["-c", "opt", "--copt=-O3", "--copt=-flto=thin", "--linkopt=-flto=thin"]
     if mac and not toolchain:
         # Xcode's Apple Clang and ld use a different ThinLTO thread option.
         flags += ["--linkopt=-Wl,-mllvm,-threads=6"]
     else:
-        flags += _llvm_flags(toolchain, mac, arm)
+        flags += _llvm_flags(toolchain, mac, arm, static_musl)
     if mac and arm:
         flags += ["--copt=-mcpu=apple-m1"]
     elif arch in ("x86_64", "amd64"):
@@ -71,11 +112,18 @@ def _optimized_flags(toolchain):
     return flags
 
 
-def compile_client(work, fork, label, *, optimize=False, toolchain=None):
+def compile_client(
+    work, fork, label, *, optimize=False, toolchain=None, static_musl=False
+):
     """Compile the C++ client in a patched Bazel source checkout."""
     flags = []
-    if optimize:
-        flags = _optimized_flags(toolchain or os.environ.get("ELIDE_TOOLCHAIN"))
+    if optimize or static_musl:
+        flags = _optimized_flags(
+            toolchain or os.environ.get("ELIDE_TOOLCHAIN"), static_musl
+        )
+    targets = ["//src/main/cpp:client"]
+    if static_musl:
+        targets.extend(_MUSL_HELPERS.values())
     subprocess.run(
         [
             "bazel",
@@ -88,7 +136,7 @@ def compile_client(work, fork, label, *, optimize=False, toolchain=None):
             "--stamp",
             f"--embed_label={label}",
             *flags,
-            "//src/main/cpp:client",
+            *targets,
         ],
         cwd=fork,
         check=True,

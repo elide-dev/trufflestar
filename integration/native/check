@@ -4,6 +4,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 from zipfile import ZipFile
@@ -13,7 +14,40 @@ VERSION = (ROOT / ".bazelversion").read_text().strip()
 LABEL = VERSION + "-trufflestar-native"
 
 
-def verify(binary, work):
+def verify_static(binary, archive, work):
+    """Check all executables, including tools selected only for certain actions."""
+    from client_build import musl_helpers
+
+    def check_elf(path, name):
+        report = subprocess.check_output(
+            ["readelf", "-W", "-l", "-d", path],
+            text=True,
+            env=dict(os.environ, LC_ALL="C"),
+        )
+        if "INTERP" in report or "(NEEDED)" in report:
+            raise SystemExit(f"Dynamic dependency in {name}")
+
+    check_elf(binary, "Bazel client")
+    expected = {"bazel-server", *musl_helpers(work)}
+    extracted = work / "embedded-elf"
+    for name in archive.namelist():
+        if name.endswith((".so", ".dylib")) or ".so." in Path(name).name:
+            raise SystemExit(f"Unexpected shared library in static package: {name}")
+        with archive.open(name) as src:
+            magic = src.read(4)
+            if magic != b"\x7fELF":
+                continue
+            with extracted.open("wb") as dest:
+                dest.write(magic)
+                shutil.copyfileobj(src, dest)
+        check_elf(extracted, name)
+        expected.discard(name)
+    if expected:
+        raise SystemExit(f"Missing static executables: {sorted(expected)}")
+    print("Verified static ELF client, server and embedded tools", flush=True)
+
+
+def verify(binary, work, static_musl):
     with ZipFile(binary) as archive:
         names = archive.namelist()
         if not (
@@ -29,6 +63,8 @@ def verify(binary, work):
             for name in names
         ):
             raise SystemExit("Unexpected JVM or Java bytecode in native distribution")
+        if static_musl:
+            verify_static(binary, archive, work)
     # Bazel's Linux repository contents cache must be outside the main repo.
     workspace = work / "workspace"
     workspace.mkdir()
@@ -61,6 +97,14 @@ def verify(binary, work):
     if home.stdout.strip() != "unknown":
         raise SystemExit(f"Unexpected java.home\n{home.stderr}{home.stdout}")
     print(f"Verified {LABEL} with Shenandoah and no embedded JVM", flush=True)
+    if static_musl:
+        # Exercise the actual JNI backend, including the compressed log writer.
+        log = work / "execution.zst"
+        (workspace / "BUILD.bazel").write_text('filegroup(name = "sample")\n')
+        invoke("build", f"--execution_log_compact_file={log}", "//:sample")
+        with log.open("rb") as stream:
+            if stream.read(4) != b"\x28\xb5\x2f\xfd":
+                raise SystemExit("Expected a Zstandard execution log")
 
 
 def main():
@@ -68,9 +112,11 @@ def main():
     parser.add_argument(
         "binary", type=Path, nargs="?", default=ROOT / "dist/bazel-native"
     )
-    binary = parser.parse_args().binary.resolve()
+    parser.add_argument("--static-musl", action="store_true")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
-        verify(binary, Path(tmp))
+        verify(binary, Path(tmp), args.static_musl)
     subprocess.run([ROOT / "integration/native/check-daemon", binary], check=True)
     subprocess.run([ROOT / "tools/check-jit", "--native-bazel", binary], check=True)
     subprocess.run(

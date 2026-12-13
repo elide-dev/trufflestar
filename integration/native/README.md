@@ -52,6 +52,23 @@ integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz \
 * `--profile-heap` adds one image build. An optimized daemon records which compressed resources and heap chunks the sample touches. [Elide GraalVM](https://github.com/elide-dev/graal/blob/856aeb4f6033419b26bcedd46af850c8f65eee8d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/compress/HeapBlobProfile.java) stores matching chunks uncompressed to save startup work. The builder ignores changed chunks whose hashes differ. This can increase installed size.
 * `--optimize-client` builds the C++ client with Clang, `-O3`, ThinLTO and the matching CPU target. Set `ELIDE_TOOLCHAIN` or pass `--toolchain` pointing at an extracted [Elide LLVM](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.2) prefix containing `bin/clang`. The fallback is Xcode on macOS or Clang with LLD and llvm-ar on Linux. ThinLTO applies to C++ compilation and linking. Graal compiles the server and the Truffle JIT handles guest code.
 
+## Static Linux x86-64 distribution
+
+On a Linux x86-64 builder, use the [Elide LLVM Linux amd64 bundle](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.2). The build uses its [optimized musl sysroot and Clang drivers](https://github.com/elide-dev/toolchain/blob/v2026.12.2/docs/reference.md#use) for the server, launcher and embedded executables. Install `curl` and `readelf` from binutils on the builder.
+
+```sh
+export ELIDE_TOOLCHAIN=/path/to/elide-toolchain
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz \
+  --static-musl --ee --pgo --output dist/bazel-native-linux-amd64-musl
+integration/native/check-scratch dist/bazel-native-linux-amd64-musl
+```
+
+The build checks the client, server and all six embedded ELF tools for a program interpreter or shared library requirements. It also checks compressed execution logs, the JIT and daemon reuse. The separate [scratch check](check-scratch) requires Docker. It runs `version` offline and a TruffleStar query with access to the Bazel Central Registry. Both containers start as an unprivileged user with only the Bazel binary and a sample workspace in the image.
+
+* `--static-musl` implies `--optimize-client`. It uses [Native Image static linking](https://www.graalvm.org/jdk25/reference-manual/native-image/guides/build-static-executables/) with `--static --libc=musl` and ThinLTO. An instrumented build trains the musl server itself when `--pgo` is set.
+* [Bazel's Unix JNI bindings](musl_jni.py) and [the matching zstd-jni release](musl_zstd.py) link into the image. Netty uses NIO and JDK TLS. The optional glibc CPU profiler is omitted. The distribution still needs a compatible CPU, a Linux kernel, procfs and a writable executable cache directory. A project's actions can still require a shell, compiler or other tools. Fetching dependencies can require network access.
+* To build and measure this variant in [Actions](../../.github/workflows/benchmarks.yml), dispatch the workflow on main with `static_musl` enabled and leave `verified_run_id` empty. Download `verified-bazel-linux-amd64-musl`, verify `SHA256SUMS` and use the `bazel-native` file. The accompanying `bazel` file is the stock benchmark control. The scheduled and main-push runs continue to use glibc.
+
 ## Compare cold and warm builds
 
 See the [recorded measurements](results/README.md) for client and server comparisons.

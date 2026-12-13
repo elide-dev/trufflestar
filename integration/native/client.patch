@@ -276,3 +276,13 @@
          ":workspace_layout",
          "//src/main/cpp/util",
          "//src/main/cpp/util:blaze_exit_code",
+--- a/src/main/cpp/blaze_util_linux.cc
++++ b/src/main/cpp/blaze_util_linux.cc
+@@ -16,6 +16,7 @@
+ #include <limits.h>
+ #include <linux/magic.h>
+ #include <pwd.h>
++#include <sched.h>
+ #include <signal.h>
+ #include <spawn.h>
+ #include <stdio.h>

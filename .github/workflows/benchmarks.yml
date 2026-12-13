@@ -3,6 +3,11 @@ name: Native Bazel benchmarks
 on:
   workflow_dispatch:
     inputs:
+      static_musl:
+        description: Build with Elide musl and benchmark the fully static Linux x86-64 distribution
+        type: boolean
+        required: false
+        default: false
       verified_run_id:
         description: Optional successful main push run whose verified binaries should be measured again
         type: string
@@ -20,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trufflestar-linux-amd64-hwbench
+  group: trufflestar-linux-amd64-hwbench-${{ inputs.static_musl && 'musl' || 'glibc' }}
   cancel-in-progress: false
 
 jobs:
@@ -28,7 +33,7 @@ jobs:
     # Only trusted main commits run on the organization's own hosts.
     if: >-
       github.repository == 'elide-dev/trufflestar' && !github.event.repository.fork &&
-      github.ref == 'refs/heads/main' && !inputs.verified_run_id &&
+      github.ref == 'refs/heads/main' && (!inputs.verified_run_id || inputs.static_musl) &&
       (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: linux-amd64-cipool-xl
     # Match the benchmark guest's glibc. Bazel double-forks its daemon,
@@ -38,6 +43,12 @@ jobs:
       options: --init
     timeout-minutes: 180
     steps:
+      - name: Check build selection
+        if: inputs.static_musl && inputs.verified_run_id != ''
+        run: |
+          echo "::error::A static musl build needs a fresh profile. Leave verified_run_id blank."
+          exit 1
+
       - name: Install build dependencies
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -109,10 +120,16 @@ jobs:
 
       - name: Build and profile the EE server and optimize the client
         shell: bash
+        env:
+          STATIC_MUSL: ${{ inputs.static_musl }}
         run: |
           trap 'bazel shutdown' EXIT
+          options=()
+          if [[ "$STATIC_MUSL" == true ]]; then
+            options+=(--static-musl)
+          fi
           integration/native/build-bazel --bazel-archive "$RUNNER_TEMP/bazel.tar.gz" \
-            --output dist/bazel-native --ee --pgo --optimize-client
+            --output dist/bazel-native --ee --pgo --optimize-client "${options[@]}"
 
       - name: Package verified executables
         run: |
@@ -122,7 +139,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verified-bazel-linux-amd64
+          name: ${{ inputs.static_musl && 'verified-bazel-linux-amd64-musl' || 'verified-bazel-linux-amd64' }}
           path: ${{ runner.temp }}/bin
           compression-level: 0
           retention-days: 7
@@ -133,6 +150,7 @@ jobs:
     needs: build
     if: >-
       !cancelled() && github.repository == 'elide-dev/trufflestar' && github.ref == 'refs/heads/main' &&
+      !(inputs.static_musl && inputs.verified_run_id != '') &&
       (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.verified_run_id != ''))
     runs-on:
       group: Components hardware benchmarks
@@ -159,12 +177,13 @@ jobs:
           echo "Using binaries from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: verified-bazel-linux-amd64
+          name: ${{ inputs.static_musl && 'verified-bazel-linux-amd64-musl' || 'verified-bazel-linux-amd64' }}
           path: ${{ runner.temp }}/bin
           github-token: ${{ github.token }}
           run-id: ${{ inputs.verified_run_id || github.run_id }}
       - name: Verify executable digests and record measurement host
         run: |
+          echo "Linux x86-64 build using ${{ inputs.static_musl && 'static Elide musl' || 'glibc' }}" >> "$GITHUB_STEP_SUMMARY"
           test "$(uname -sm)" = "Linux x86_64"
           lscpu
           uname -r

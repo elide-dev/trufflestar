@@ -12,7 +12,7 @@ import sys
 import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-from client_build import compile_client
+from client_build import compile_client, musl_helpers
 from metadata import supplement
 
 HERE = Path(__file__).resolve().parent
@@ -141,6 +141,11 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
     classes.mkdir()
     classpath = os.pathsep.join(map(str, [classes, server, *jars]))
     lib = fork / JAVA
+    static_musl = "--libc=musl" in flags
+    entry_point = "MuslBazel" if static_musl else "NativeBazel"
+    sources = (
+        [HERE / "MuslBazel.java", lib / "jni/JniLoader.java"] if static_musl else []
+    )
     run(
         jdk / "bin/javac",
         "--release",
@@ -151,6 +156,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
         "-d",
         classes,
         HERE / "NativeBazel.java",
+        *sources,
         BRIDGE / "BazelBuildEvaluator.java",
         lib / "packages/PackageFactory.java",
         lib / "skyframe/PackageFunction.java",
@@ -203,7 +209,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
         classpath,
         "-o",
         image / "bazel-server",
-        "dev.trufflestar.bazel.NativeBazel",
+        "dev.trufflestar.bazel." + entry_point,
         cwd=work,
     )
     return image
@@ -253,7 +259,7 @@ def collect_profile(work, binary, *, heap=False):
     return profile
 
 
-def package(client, image, install, output):
+def package(client, image, install, output, *, helpers=None):
     # Write the same self-extracting archive layout as Bazel's package_zip.
     # zipfile includes the client prefix in the central directory offsets.
     key = hashlib.sha256()
@@ -271,6 +277,10 @@ def package(client, image, install, output):
         add("build-label.txt", LABEL.encode())
         for binary in sorted(image.iterdir()):
             if binary.suffix in (".so", ".dylib"):
+                if helpers is not None:
+                    sys.exit(
+                        f"Unexpected shared library in static image: {binary.name}"
+                    )
                 add(binary.name, binary.read_bytes())
         for part in sorted(install.rglob("*")):
             name = part.relative_to(install).as_posix()
@@ -281,10 +291,33 @@ def package(client, image, install, output):
             ):
                 continue
             if part.is_file():
+                if helpers is not None:
+                    if name == "libcpu_profiler.so":
+                        # Optional LD_PRELOAD profiler from the glibc release.
+                        continue
+                    part = helpers.get(name, part)
                 add(name, part.read_bytes())
         # The client stops extracting at this entry and uses its 32-byte key as the install directory.
         archive.writestr(ZipInfo("install_base_key"), key.hexdigest()[:32])
     output.chmod(0o755)
+
+
+def musl_options(work, fork, jdk, toolchain):
+    from musl_jni import build_jni
+    from musl_zstd import build_zstd
+
+    return [
+        "--static",
+        "--libc=musl",
+        f"--native-compiler-path={toolchain}/bin/x86_64-linux-musl-gcc",
+        "-H:NativeLinkerOption=-flto=thin",
+        "-Dio.netty.transport.noNative=true",
+        "-Dio.netty.handler.ssl.noOpenSsl=true",
+        "--initialize-at-run-time=io.netty.internal.tcnative,io.netty.handler.ssl,"
+        "io.netty.channel.epoll,io.netty.channel.unix",
+        *build_jni(work, fork, jdk, toolchain),
+        *build_zstd(work, fork, jdk, toolchain),
+    ]
 
 
 def main():
@@ -322,54 +355,86 @@ def main():
         help="build Bazel's C++ client with Clang, -O3 and ThinLTO",
     )
     parser.add_argument(
+        "--static-musl",
+        action="store_true",
+        help="link the Linux x86-64 distribution statically with Elide musl (implies --optimize-client)",
+    )
+    parser.add_argument(
         "--toolchain",
         type=Path,
         help="Elide LLVM prefix for --optimize-client (default ELIDE_TOOLCHAIN or system Clang)",
     )
     args = parser.parse_args()
-    if args.toolchain and not args.optimize_client:
-        parser.error("--toolchain requires --optimize-client")
+    toolchain = args.toolchain or os.environ.get("ELIDE_TOOLCHAIN")
+    toolchain = Path(toolchain).expanduser().resolve() if toolchain else None
+    if args.static_musl:
+        if sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64"):
+            parser.error("--static-musl requires a Linux x86-64 builder")
+        if not toolchain or not all(
+            os.access(toolchain / "bin" / tool, os.X_OK)
+            for tool in (
+                "elide-toolchain",
+                "x86_64-linux-musl-gcc",
+                "x86_64-linux-musl-g++",
+            )
+        ):
+            parser.error(
+                "--static-musl requires --toolchain or ELIDE_TOOLCHAIN pointing to Elide LLVM with musl"
+            )
+    elif args.toolchain and not args.optimize_client:
+        parser.error("--toolchain requires --optimize-client or --static-musl")
     ee = args.ee or args.pgo
     os.environ["USE_BAZEL_VERSION"] = VERSION
     with tempfile.TemporaryDirectory(prefix="trufflestar-native-") as tmp:
         work = Path(tmp)
         fork = work / "fork"
         extract(args.bazel_archive.resolve(), fork)
+        if args.static_musl:
+            run("patch", "-p1", "-i", HERE / "musl.patch", cwd=fork)
         install, jdk, jars = dependencies(work, ee=ee)
         config = train(work, jdk)
         supplement(
-            install / "A-server.jar", config / "reachability-metadata.json", jars
+            install / "A-server.jar",
+            config / "reachability-metadata.json",
+            jars,
+            static_musl=args.static_musl,
         )
         client = compile_client(
             work,
             fork,
             LABEL,
             optimize=args.optimize_client,
-            toolchain=args.toolchain.resolve() if args.toolchain else None,
+            toolchain=toolchain,
+            static_musl=args.static_musl,
         )
+        helpers = musl_helpers(fork) if args.static_musl else None
+        link = musl_options(work, fork, jdk, toolchain) if args.static_musl else []
         inputs = fork, install, jdk, jars, config
         profile = None
         if args.pgo:
             instrumented = compile_server(
-                work / "instrument", *inputs, image_options(instrument=True)
+                work / "instrument", *inputs, image_options(instrument=True) + link
             )
             trainer = work / "trainer"
-            package(client, instrumented, install, trainer)
+            package(client, instrumented, install, trainer, helpers=helpers)
             profile = collect_profile(work, trainer)
-        flags = image_options(profile=profile, obfuscate=ee and not args.no_obfuscate)
+        flags = (
+            image_options(profile=profile, obfuscate=ee and not args.no_obfuscate)
+            + link
+        )
         if args.profile_heap:
             # Chunks are identified by a content hash. Record on an optimized
             # build so the layout and compiled code match the final image.
             heap = work / "heap"
             recording = compile_server(heap, *inputs, [*flags, "-H:+HeapBlobProfiling"])
             trainer = heap / "trainer"
-            package(client, recording, install, trainer)
+            package(client, recording, install, trainer, helpers=helpers)
             blobs = collect_profile(heap, trainer, heap=True)
             flags.append(f"-H:HeapBlobProfile={blobs}")
         image = compile_server(work, *inputs, flags)
         binary = work / "bazel-native"
-        package(client, image, install, binary)
-        run(HERE / "check", binary)
+        package(client, image, install, binary, helpers=helpers)
+        run(HERE / "check", binary, *(["--static-musl"] if args.static_musl else []))
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:
             staged = Path(staging) / binary.name
