@@ -179,6 +179,9 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
         "--initialize-at-build-time=dev.trufflestar,io.netty.util.internal.shaded.org.jctools,"
         + charset,
         "--initialize-at-run-time=" + charset + "$Marker",
+        # Netty's bundled configuration initializes io.netty at build time.
+        # The scheduler's nanoTime origin must belong to the running host.
+        "--initialize-at-run-time=io.netty.util.concurrent.AbstractScheduledEventExecutor",
         "-Dfile.encoding=ISO-8859-1",
         "-Dnative.encoding=UTF-8",
         "-H:+UnlockExperimentalVMOptions",

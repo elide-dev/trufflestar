@@ -85,7 +85,7 @@ def benchmark(work, args):
     env, flags = build_options()
     flags.append("--subcommands")
 
-    def run(command):
+    def run(command, *, check=True):
         result = subprocess.run(
             command,
             cwd=workspace,
@@ -94,7 +94,7 @@ def benchmark(work, args):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
-        if result.returncode:
+        if check and result.returncode:
             sys.exit(result.stdout)
         return result.stdout
 
@@ -229,7 +229,17 @@ def benchmark(work, args):
                     sys.exit(f"{name} restarted between builds")
             finally:
                 if daemon:
-                    run([*startup, "shutdown"])
+                    # A failed RPC can leave the useful error in jvm.out. Save
+                    # it before the temporary output base is removed. A failed
+                    # shutdown must not mask the original client error.
+                    failed = sys.exc_info()[0] is not None
+                    run([*startup, "shutdown"], check=not failed)
+                    server_log = output / "server/jvm.out"
+                    if failed and server_log.exists():
+                        print(
+                            server_log.read_text(errors="replace")[-8192:],
+                            file=sys.stderr,
+                        )
             pair = row(cold, warm)
             measurements[name].append(pair)
             observations[name].append({"cold": cold, "warm": warm})
