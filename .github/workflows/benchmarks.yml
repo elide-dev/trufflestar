@@ -3,16 +3,16 @@ name: Native Bazel benchmarks
 on:
   workflow_dispatch:
     inputs:
-      runner:
-        description: Measurement host
-        type: choice
-        options:
-          - linux-amd64-hwbench
-          - linux-amd64-bench
-          - build-only
-        default: linux-amd64-hwbench
+      verified_run_id:
+        description: Optional successful main push run whose verified binaries should be measured again
+        type: string
+        required: false
   push:
     branches: [main]
+    paths-ignore:
+      - README.md
+      - integration/native/README.md
+      - integration/native/results/**
   schedule:
     - cron: "17 4 * * 1"
 
@@ -20,36 +20,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: trufflestar-linux-amd64-benchmarks
+  group: trufflestar-linux-amd64-hwbench
   cancel-in-progress: false
 
 jobs:
   build:
     # Only trusted main commits run on the organization's own hosts.
     if: >-
-      github.repository_owner == 'elide-dev' && !github.event.repository.fork &&
-      github.ref == 'refs/heads/main' &&
+      github.repository == 'elide-dev/trufflestar' && !github.event.repository.fork &&
+      github.ref == 'refs/heads/main' && !inputs.verified_run_id &&
       (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: linux-amd64-cipool-xl
+    # Match the benchmark guest's glibc. Bazel double-forks its daemon,
+    # so PID 1 must reap orphaned servers before the next training pass.
+    container:
+      image: ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3
+      options: --init
     timeout-minutes: 180
-    outputs:
-      runner: ${{ steps.target.outputs.runner }}
-      group: ${{ steps.target.outputs.group }}
     steps:
-      - name: Choose an explicitly enabled measurement host
-        id: target
+      - name: Install build dependencies
         env:
-          TARGET: ${{ inputs.runner || vars.TRUFFLESTAR_BENCH_RUNNER || 'build-only' }}
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          case "$TARGET" in
-            linux-amd64-hwbench) group="Components hardware benchmarks" ;;
-            linux-amd64-bench) group=Benchmarks ;;
-            build-only) exit 0 ;;
-            *) echo "Unknown benchmark host" >&2; exit 1 ;;
-          esac
-          echo "runner=$TARGET" >> "$GITHUB_OUTPUT"
-          echo "group=$group" >> "$GITHUB_OUTPUT"
-
+          apt-get -qq -o Acquire::Retries=3 update
+          apt-get -qq -y --no-install-recommends install ca-certificates curl git patch \
+            g++ make file python3 zip unzip xz-utils zlib1g-dev pkg-config libxml2 libedit2 libtinfo6
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,6 +73,23 @@ jobs:
           mkdir -p "$RUNNER_TEMP/home"
           echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
           echo "XDG_CACHE_HOME=$RUNNER_TEMP/home/.cache" >> "$GITHUB_ENV"
+
+      - name: Prefetch the pinned rules for Bazel and TruffleStar
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/distdir"
+          cd "$RUNNER_TEMP/distdir"
+          for release in bazelbuild/6.6 bazel-contrib/6.7; do
+            version=${release#*/}
+            file="rules_jvm_external-$version.tar.gz"
+            curl -fsSL --retry 3 -o "$file" \
+              "https://mirror.bazel.build/github.com/${release%/*}/rules_jvm_external/releases/download/$version/$file"
+          done
+          sha256sum --check <<'EOF'
+          3afe5195069bd379373528899c03a3072f568d33bd96fe037bd43b1f590535e7  rules_jvm_external-6.6.tar.gz
+          a1e351607f04fed296ba33c4977d3fe2a615ed50df7896676b67aac993c53c18  rules_jvm_external-6.7.tar.gz
+          EOF
+          printf 'common --distdir=%s\n' "$PWD" > "$HOME/.bazelrc"
 
       - name: Select Elide LLVM for the native client
         shell: bash
@@ -119,19 +131,38 @@ jobs:
 
   measure:
     needs: build
-    if: needs.build.outputs.runner != ''
+    if: >-
+      !cancelled() && github.repository == 'elide-dev/trufflestar' && github.ref == 'refs/heads/main' &&
+      (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.verified_run_id != ''))
     runs-on:
-      group: ${{ needs.build.outputs.group }}
-      labels: ${{ needs.build.outputs.runner }}
+      group: Components hardware benchmarks
+      labels: linux-amd64-hwbench
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify a manually selected build came from this workflow on main
+        if: inputs.verified_run_id != ''
+        env:
+          BUILD_ID: ${{ inputs.verified_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$BUILD_ID" =~ ^[0-9]+$ ]]
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" |
+            jq -e '.path == ".github/workflows/benchmarks.yml" and .head_repository.full_name == "elide-dev/trufflestar" and
+              .event == "push" and .head_branch == "main" and .conclusion == "success"'
+          echo "Using binaries from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-bazel-linux-amd64
           path: ${{ runner.temp }}/bin
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.verified_run_id || github.run_id }}
       - name: Verify executable digests and record measurement host
         run: |
           test "$(uname -sm)" = "Linux x86_64"
@@ -148,28 +179,23 @@ jobs:
 
       - name: Measure five cold and unchanged builds per configuration
         shell: bash
-        env:
-          REQUIRE_METRICS: ${{ vars.TRUFFLESTAR_REQUIRE_METRICS }}
         run: |
-          options=()
-          if [[ "$REQUIRE_METRICS" == true ]]; then
-            options+=(--require-metrics)
-          fi
           tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
-            --runs 5 --json "$RUNNER_TEMP/build.json" "${options[@]}"
+            --runs 5 --require-metrics --json "$RUNNER_TEMP/build.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bazel-ee-pgo-${{ needs.build.outputs.runner }}
+          name: bazel-ee-pgo-linux-amd64-hwbench
           path: ${{ runner.temp }}/build.json
           if-no-files-found: error
           overwrite: true
           retention-days: 90
 
   report:
-    needs: [build, measure]
+    needs: measure
+    if: ${{ !cancelled() && needs.measure.result == 'success' }}
     env:
-      ARTIFACT: bazel-ee-pgo-${{ needs.build.outputs.runner }}
+      ARTIFACT: bazel-ee-pgo-linux-amd64-hwbench
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -181,7 +207,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: bazel-ee-pgo-${{ needs.build.outputs.runner }}
+          name: bazel-ee-pgo-linux-amd64-hwbench
           path: ${{ runner.temp }}/current
       - name: Compare with the last successful main push
         shell: bash

@@ -68,14 +68,9 @@ Wall time covers client launch through exit, including build actions. [Counters]
 
 The [Actions workflow](../../.github/workflows/benchmarks.yml) uses the Linux CI pool for compilation and verification. It downloads [Elide LLVM 2026.12.2](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.2) unless the repository variable `ELIDE_TOOLCHAIN` points to a local installation. The benchmark job verifies checksums of both executables before timing them on a separate host.
 
-Use manual dispatch on `main` to choose a runner. For main pushes and the weekly schedule, set the repository variable `TRUFFLESTAR_BENCH_RUNNER`. Its default is `build-only`. The workflow never switches machines automatically.
+Measurements run only on `linux-amd64-hwbench` in the `Components hardware benchmarks` group. The guest needs a C++ compiler, permission to count user instructions and a host pre-job hook that admits this repository's `measure` job on main. The workflow requires instruction counts and RSS for every process. The build runs on main pushes with code changes, the weekly schedule and manual dispatch. To repeat measurements without rebuilding, supply the run ID of a successful main push in `verified_run_id` on manual dispatch. The workflow verifies the source repository, branch and workflow before downloading the artifacts.
 
-| Runner label | Requirements |
-| --- | --- |
-| `linux-amd64-hwbench` | The repository needs access to the `Components hardware benchmarks` runner group and the host administrator must admit the workflow in the pre-job hook. |
-| `linux-amd64-bench` | The separate `Benchmarks` runner group provides the wall-time host. Counter availability depends on the host. |
-
-Set `TRUFFLESTAR_REQUIRE_METRICS=true` to require counters. The workflow keeps verified binaries for seven days and measured JSON for 90 days. It reports median changes against the previous successful main push if an artifact exists for the same runner label, OS, architecture and CPU model. For local comparison use `tools/report-bench dist/perf.json --baseline dist/previous.json`.
+The workflow keeps verified binaries for seven days and measurement JSON for 90 days. It reports median changes against the previous successful main push if an artifact exists for the same host, OS, architecture and CPU model. For local comparisons use `tools/report-bench dist/perf.json --baseline dist/previous.json`.
 
 ## How the build works
 
