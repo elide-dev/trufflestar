@@ -1,0 +1,154 @@
+package dev.trufflestar.bazel;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import net.starlark.java.eval.Dict;
+import net.starlark.java.eval.EvalException;
+import net.starlark.java.eval.Module;
+import net.starlark.java.eval.Mutability;
+import net.starlark.java.eval.Starlark;
+import net.starlark.java.eval.StarlarkCallable;
+import net.starlark.java.eval.StarlarkInt;
+import net.starlark.java.eval.StarlarkList;
+import net.starlark.java.eval.StarlarkSemantics;
+import net.starlark.java.eval.StarlarkThread;
+import net.starlark.java.eval.Tuple;
+import net.starlark.java.syntax.FileOptions;
+import net.starlark.java.syntax.Location;
+import net.starlark.java.syntax.ParserInput;
+
+/** Execute a shared BUILD file with both interpreters, reusing a real frozen Bazel module. */
+public final class BazelSmoke {
+  private static final String FILE = "pkg/BUILD.bazel";
+  private static final String SOURCE =
+      """
+      load("//lib:defs.bzl", "SUFFIX", generate = "emit")
+      data = generate(PREFIX, ["one" + SUFFIX, "two" + SUFFIX])
+      capture(123456789012345678901234567890, name = data["name"], srcs = data["srcs"], meta = {"flags": [True, None]})
+      """;
+  private static final StarlarkSemantics SEMANTICS =
+      StarlarkSemantics.builder().setBool("-test_trufflestar", true).build();
+
+  private static void check(boolean ok, String message) {
+    if (!ok) throw new AssertionError(message);
+  }
+
+  private static Module loadModule() throws Exception {
+    try (var mu = Mutability.create("load")) {
+      Module module = Module.withPredeclared(SEMANTICS, Map.of());
+      var input =
+          ParserInput.fromString(
+              """
+              SUFFIX = ".txt"
+              def emit(prefix, names):
+                  return {"name": prefix + "docs", "srcs": ["src/" + x for x in names]}
+              """,
+              "lib/defs.bzl");
+      Starlark.execFile(
+          input, FileOptions.DEFAULT, module, StarlarkThread.createTransient(mu, SEMANTICS));
+      return module;
+    }
+  }
+
+  private static List<String> trace(boolean truffle, Map<String, Module> loaded) throws Exception {
+    try (var mu = Mutability.create("BUILD")) {
+      var thread = StarlarkThread.createTransient(mu, SEMANTICS);
+      thread.setLoader(loaded::get);
+      var calls = new ArrayList<String>();
+      var capture =
+          new StarlarkCallable() {
+            @Override
+            public String getName() {
+              return "capture";
+            }
+
+            @Override
+            public Object call(StarlarkThread t, Tuple args, Dict<String, Object> kwargs) {
+              check(t == thread && t.getSemantics() == SEMANTICS, "lost Bazel thread/semantics");
+              check(
+                  t.getCallerLocation().equals(Location.fromFileLineColumn(FILE, 3, 8)),
+                  "call site: " + t.getCallerLocation());
+              check(args.get(0) instanceof StarlarkInt, "expected Starlark integer");
+              check(
+                  kwargs.get("srcs") instanceof StarlarkList<?> srcs && srcs.mutability() == mu,
+                  "expected package list");
+              check(
+                  kwargs.get("meta") instanceof Dict<?, ?> meta && meta.mutability() == mu,
+                  "expected package dictionary");
+              calls.add(Starlark.repr(args) + " " + Starlark.repr(kwargs));
+              return Starlark.NONE;
+            }
+          };
+      Module module =
+          Module.withPredeclared(SEMANTICS, Map.of("capture", capture, "PREFIX", "generated_"));
+      if (truffle) {
+        BazelBuildEvaluator.execute(FILE, SOURCE, module, thread, loaded);
+      } else {
+        Starlark.execFile(
+            ParserInput.fromString(SOURCE, FILE), FileOptions.DEFAULT, module, thread);
+      }
+      check(calls.size() == 1, "missing or duplicate callback");
+      check(thread.getCallStack().isEmpty(), "leaked callback frame");
+      return calls;
+    }
+  }
+
+  private static void failures() throws Exception {
+    try (var mu = Mutability.create("failure")) {
+      var thread = StarlarkThread.createTransient(mu, SEMANTICS);
+      var reject = new EvalException("invalid rule");
+      var cancel = new InterruptedException("cancelled");
+      var callback =
+          new StarlarkCallable() {
+            @Override
+            public String getName() {
+              return "probe";
+            }
+
+            @Override
+            public Object call(StarlarkThread t, Tuple args, Dict<String, Object> kwargs)
+                throws EvalException, InterruptedException {
+              return switch ((String) args.get(0)) {
+                case "reject" -> throw reject;
+                case "cancel" -> throw cancel;
+                default -> Tuple.empty();
+              };
+            }
+          };
+      Module module = Module.withPredeclared(SEMANTICS, Map.of("probe", callback));
+      try {
+        BazelBuildEvaluator.execute(FILE, "probe('reject')", module, thread, Map.of());
+        throw new AssertionError("expected EvalException");
+      } catch (EvalException e) {
+        check(
+            e == reject && e.getMessageWithStack().contains(FILE), "lost Bazel error or location");
+      }
+      try {
+        BazelBuildEvaluator.execute(FILE, "probe('cancel')", module, thread, Map.of());
+        throw new AssertionError("expected InterruptedException");
+      } catch (InterruptedException e) {
+        check(e == cancel, "lost interruption");
+      }
+      for (String source : List.of("probe('tuple')", "load(':missing.bzl', 'f')", "import os")) {
+        try {
+          BazelBuildEvaluator.execute(FILE, source, module, thread, Map.of());
+          throw new AssertionError("accepted " + source);
+        } catch (EvalException e) {
+          check(e.getMessageWithStack().contains(FILE), "missing guest error location");
+        }
+      }
+      check(thread.getExecutedSteps() > 0, "guest work did not reach Bazel step counter");
+      check(thread.getCallStack().isEmpty(), "leaked frame after error");
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    var loaded = Map.of("//lib:defs.bzl", loadModule());
+    var expected = trace(false, loaded);
+    var actual = trace(true, loaded);
+    check(actual.equals(expected), "callback traces differ: " + expected + " vs " + actual);
+    failures();
+    System.out.println("TruffleStar and Bazel matched " + actual.get(0));
+  }
+}

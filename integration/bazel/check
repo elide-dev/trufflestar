@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Run the bridge against the Starlark classes in Bazel's own installed server jar."""
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+
+def output(*args):
+    return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def main():
+    subprocess.run(
+        ["bazel", "build", "//:trufflestar", "//:trufflestar_deploy.jar"],
+        check=True,
+        cwd=ROOT,
+    )
+    server = Path(output("bazel", "info", "install_base")) / "A-server.jar"
+    binary = Path(output("bazel", "info", "bazel-bin")) / "trufflestar"
+    java = Path(output(binary, "--print_javabin"))
+    classpath = os.pathsep.join([str(server), str(binary) + "_deploy.jar"])
+    with tempfile.TemporaryDirectory() as temporary:
+        subprocess.run(
+            [
+                java.with_name("javac"),
+                "--release",
+                "21",
+                "-proc:none",
+                "-cp",
+                classpath,
+                "-d",
+                temporary,
+                HERE / "BazelBuildEvaluator.java",
+                HERE / "BazelSmoke.java",
+            ],
+            check=True,
+        )
+        subprocess.run(
+            [
+                java,
+                "--enable-native-access=ALL-UNNAMED",
+                "--sun-misc-unsafe-memory-access=allow",
+                "-cp",
+                temporary + os.pathsep + classpath,
+                "dev.trufflestar.bazel.BazelSmoke",
+            ],
+            check=True,
+        )
+
+
+if __name__ == "__main__":
+    main()

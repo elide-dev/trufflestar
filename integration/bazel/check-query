@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Compare baseline and opt-in Bazel package loading, using an overlay or a rebuilt binary."""
+
+import argparse
+import difflib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+
+def output(*args):
+    return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def compile_overlay(base, bazel_source):
+    lib = Path("src/main/java/com/google/devtools/build/lib")
+    for name in (
+        "packages/BUILD",
+        "packages/PackageFactory.java",
+        "skyframe/PackageFunction.java",
+    ):
+        (base / lib / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(bazel_source / lib / name, base / lib / name)
+    subprocess.run(
+        ["patch", "-p1", "-i", HERE / "package-loading.patch"], cwd=base, check=True
+    )
+
+    subprocess.run(
+        ["bazel", "build", "//:trufflestar", "//:trufflestar_deploy.jar"],
+        cwd=ROOT,
+        check=True,
+    )
+    install = Path(output("bazel", "info", "install_base"))
+    server = install / "A-server.jar"
+    binary = Path(output("bazel", "info", "bazel-bin")) / "trufflestar"
+    java = Path(output(binary, "--print_javabin"))
+    deploy = str(binary) + "_deploy.jar"
+    classes = base / "classes"
+    subprocess.run(
+        [
+            java.with_name("javac"),
+            "--release",
+            "21",
+            "-proc:none",
+            "-cp",
+            f"{server}:{deploy}",
+            "-d",
+            classes,
+            HERE / "BazelBuildEvaluator.java",
+            base / lib / "packages/PackageFactory.java",
+            base / lib / "skyframe/PackageFunction.java",
+        ],
+        check=True,
+    )
+
+    # --server_javabase points at a disposable launcher. Use the same JDK, main
+    # class and module exports as A-server.jar, with only the patch ahead of it.
+    jdk = base / "jdk"
+    (jdk / "bin").mkdir(parents=True)
+    original = install / "embedded_tools/jdk"
+    for part in original.iterdir():
+        if part.name != "bin":
+            (jdk / part.name).symlink_to(part)
+    wrapper = jdk / "bin/java"
+    classpath = f"{classes}:{server}:{deploy}"
+    wrapper.write_text(f"""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+java = {str(original / "bin/java")!r}
+if "-jar" in args:
+    i = args.index("-jar")
+    if args[i + 1] != {str(server)!r}:
+        sys.exit("Unexpected Bazel server jar")
+    args[i:i+2] = [
+        "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
+        "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
+        "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+        "--enable-native-access=ALL-UNNAMED",
+        "--sun-misc-unsafe-memory-access=allow",
+        "-cp", {classpath!r}, "com.google.devtools.build.lib.bazel.Bazel"]
+os.execv(java, [java] + args)
+""")
+    wrapper.chmod(0o700)
+    return jdk
+
+
+def check(base, options):
+    jdk = None if options.binary else compile_overlay(base, options.source)
+    workspace = base / "workspace"
+    shutil.copytree(ROOT / "examples", workspace / "examples")
+    (workspace / "MODULE.bazel").write_text('module(name = "bridge_test")\n')
+    shutil.copy2(ROOT / ".bazelversion", workspace / ".bazelversion")
+    packages = options.packages or ["//examples/package"]
+    if not options.packages and (workspace / "examples/catalog/BUILD.bazel").exists():
+        packages.append("//examples/catalog")
+    # Exercise real Bazel analysis and an action without adding a package to the checkout.
+    generated = "//generated"
+    if options.build:
+        (workspace / "generated").mkdir()
+        (workspace / "generated/BUILD.bazel").write_text(
+            'genrule(name = "emit", outs = ["result.txt"], cmd = "echo " + select({"//conditions:default": "trufflestar"}) + " > $@")\n'
+        )
+        packages.append(generated)
+    query = ["query", "--output=build", " + ".join(p + ":all" for p in packages)]
+
+    def run(args, selected=None, expect_error=None):
+        command = [
+            options.binary.resolve() if options.binary else "bazel",
+            "--batch",
+            "--ignore_all_rc_files",
+            f"--output_base={base}/output",
+        ]
+        if jdk:
+            command.append(f"--server_javabase={jdk}")
+        if options.shenandoah:
+            gc_log = base / "gc.log"
+            gc_log.unlink(missing_ok=True)
+            command.extend(
+                [
+                    "--host_jvm_args=-XX:+UseShenandoahGC",
+                    f"--host_jvm_args=-Xlog:gc:file={gc_log}",
+                ]
+            )
+        if selected:
+            command.append(f"--host_jvm_args=-Dtrufflestar.package={selected}")
+        result = subprocess.run(
+            command + args, cwd=workspace, capture_output=True, text=True
+        )
+        if expect_error:
+            if (
+                result.returncode == 0
+                or expect_error not in result.stderr
+                or "FATAL:" in result.stderr
+            ):
+                sys.exit(
+                    f"Expected {expect_error!r} in the failure output\n"
+                    + result.stderr
+                    + result.stdout
+                )
+        elif result.returncode:
+            sys.exit(result.stderr + result.stdout)
+        if options.shenandoah and "Using Shenandoah" not in gc_log.read_text():
+            sys.exit("Bazel server did not report Shenandoah")
+        markers = [
+            line
+            for line in result.stderr.splitlines()
+            if "TruffleStar evaluating " in line
+        ]
+        if selected:
+            if len(markers) != 1 or f"/{selected[2:]}/BUILD" not in markers[0]:
+                sys.exit(f"Expected TruffleStar on {selected} only, got {markers}")
+            print(markers[0])
+        elif markers:
+            sys.exit(f"Unexpected TruffleStar activation: {markers}")
+        return result.stderr if expect_error else result.stdout
+
+    expected = run(query)
+    if options.compare_stock:
+        reference = subprocess.check_output(
+            [
+                "bazel",
+                "--batch",
+                "--ignore_all_rc_files",
+                f"--output_base={base}/stock",
+                *query,
+            ],
+            cwd=workspace,
+            text=True,
+        )
+        if expected != reference:
+            sys.exit(
+                "".join(
+                    difflib.unified_diff(
+                        reference.splitlines(True),
+                        expected.splitlines(True),
+                        "Stock Bazel",
+                        "Patched Bazel",
+                    )
+                )
+            )
+        print("Baseline matches stock Bazel query output")
+    if options.shenandoah:
+        print("Verified Bazel server is running with Shenandoah")
+    if not expected.strip():
+        sys.exit("Baseline query produced no rules")
+    for package in packages:
+        actual = run(query, package)
+        if actual != expected:
+            sys.exit(
+                "".join(
+                    difflib.unified_diff(
+                        expected.splitlines(True),
+                        actual.splitlines(True),
+                        "Bazel",
+                        "TruffleStar",
+                    )
+                )
+            )
+        print(f"{package} matched Bazel query output")
+        if options.build:
+            run(["build", package + ":all"], package)
+            if package == generated:
+                artifact = workspace / "bazel-bin/generated/result.txt"
+                if artifact.read_text() != "trufflestar\n":
+                    sys.exit("Unexpected generated file")
+            print(f"{package}:all built")
+
+    if options.build:
+        # Fail after an actual rule registration. Retrying the program against
+        # the same builder would define "once" twice or hide the guest error.
+        (workspace / "unsupported").mkdir()
+        (workspace / "unsupported/BUILD.bazel").write_text(
+            'filegroup(name = "once")\nx = [1, 2].index(2)\n'
+        )
+        query = ["query", "//unsupported:all"]
+        if run(query).strip() != "//unsupported:once":
+            sys.exit("Native evaluator did not register the test rule")
+        diagnostic = run(
+            query, "//unsupported", expect_error="unsupported method list.index"
+        )
+        if "line 2, column 17" not in diagnostic or "already exists" in diagnostic:
+            sys.exit(diagnostic)
+        print("Verified location of the guest error after a rule registration")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "source", nargs="?", type=Path, help="Bazel 9.3.3 source tree before patching"
+    )
+    parser.add_argument(
+        "packages", nargs="*", help="optional example packages, e.g. //examples/package"
+    )
+    parser.add_argument(
+        "--build", action="store_true", help="also build the selected targets"
+    )
+    parser.add_argument(
+        "--binary", type=Path, help="test a patched Bazel executable directly"
+    )
+    parser.add_argument(
+        "--compare-stock", action="store_true", help="also compare with Bazel on PATH"
+    )
+    parser.add_argument(
+        "--shenandoah",
+        action="store_true",
+        help="start every server with Shenandoah and check its GC log",
+    )
+    options = parser.parse_args()
+    if not options.source and not options.binary:
+        parser.error("provide a source tree or --binary PATH")
+    if options.binary and options.source:
+        options.packages.insert(0, str(options.source))
+    with tempfile.TemporaryDirectory(prefix="ts-bazel-") as temp:
+        check(Path(temp), options)

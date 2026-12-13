@@ -1,0 +1,341 @@
+package dev.trufflestar;
+
+import com.oracle.graal.python.pegparser.sst.CmpOpTy;
+import com.oracle.graal.python.pegparser.sst.OperatorTy;
+import com.oracle.graal.python.pegparser.sst.UnaryOpTy;
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.frame.Frame;
+import com.oracle.truffle.api.frame.MaterializedFrame;
+import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.nodes.ExplodeLoop;
+import com.oracle.truffle.api.nodes.IndirectCallNode;
+import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.source.SourceSection;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+abstract class Expression extends Node {
+  private final SourceSection source;
+
+  Expression(SourceSection source) {
+    this.source = source;
+  }
+
+  @Override
+  public final SourceSection getSourceSection() {
+    return source;
+  }
+
+  // Unroll fixed child arrays so calls using the virtual frame can be inlined.
+  abstract Object execute(VirtualFrame frame);
+
+  static final class Literal extends Expression {
+    private final Object value;
+
+    Literal(SourceSection source, Object value) {
+      super(source);
+      this.value = value;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      return value;
+    }
+  }
+
+  static final class Read extends Expression {
+    private final int slot;
+    private final boolean global;
+
+    Read(SourceSection source, int slot, boolean global) {
+      super(source);
+      this.slot = slot;
+      this.global = global;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      Frame scope = global ? (MaterializedFrame) frame.getArguments()[0] : frame;
+      Object value = scope.getValue(slot);
+      if (value == null) throw new StarException("read before assignment", this);
+      return value;
+    }
+  }
+
+  static final class Predeclared extends Expression {
+    private final String name;
+
+    Predeclared(SourceSection source, String name) {
+      super(source);
+      this.name = name;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      var state = StarLanguage.MODULES.get(this);
+      return state.invoke(this, () -> state.host.predeclared(name));
+    }
+  }
+
+  static final class Elements extends Expression {
+    @Children private final Expression[] items;
+    @Children private final Expression[] keys;
+
+    Elements(SourceSection source, Expression[] items, Expression[] keys) {
+      super(source);
+      this.items = items;
+      this.keys = keys;
+    }
+
+    @Override
+    @ExplodeLoop
+    Object execute(VirtualFrame frame) {
+      var result = new ArrayList<>(items.length);
+      var evaluatedKeys = new ArrayList<>(keys == null ? 0 : keys.length);
+      for (int i = 0; i < items.length; i++) {
+        if (keys != null) evaluatedKeys.add(keys[i].execute(frame));
+        result.add(items[i].execute(frame));
+      }
+      return keys == null ? Values.list(result) : Values.dict(evaluatedKeys, result, this);
+    }
+  }
+
+  static final class Unary extends Expression {
+    private final UnaryOpTy op;
+    @Child private Expression arg;
+
+    Unary(SourceSection source, UnaryOpTy op, Expression arg) {
+      super(source);
+      this.op = op;
+      this.arg = arg;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      return Values.unary(op, arg.execute(frame), this);
+    }
+  }
+
+  static final class Binary extends Expression {
+    private final OperatorTy op;
+    @Child private Expression left;
+    @Child private Expression right;
+
+    Binary(SourceSection source, OperatorTy op, Expression left, Expression right) {
+      super(source);
+      this.op = op;
+      this.left = left;
+      this.right = right;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      Object a = left.execute(frame);
+      Object b = right.execute(frame);
+      if (op == OperatorTy.Add || op == OperatorTy.BitOr) {
+        String symbol = op == OperatorTy.Add ? "+" : "|";
+        if (a instanceof StarlarkEngine.HostValue x)
+          return StarLanguage.MODULES.get(this).combine(this, symbol, x, b, true);
+        if (b instanceof StarlarkEngine.HostValue y)
+          return StarLanguage.MODULES.get(this).combine(this, symbol, y, a, false);
+      }
+      return Values.binary(op, a, b, this);
+    }
+  }
+
+  static final class Compare extends Expression {
+    private final CmpOpTy op;
+    @Child private Expression left;
+    @Child private Expression right;
+
+    Compare(SourceSection source, CmpOpTy op, Expression left, Expression right) {
+      super(source);
+      this.op = op;
+      this.left = left;
+      this.right = right;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      return Values.compare(op, left.execute(frame), right.execute(frame), this);
+    }
+  }
+
+  static final class Condition extends Expression {
+    @Child private Expression test;
+    @Child private Expression yes;
+    @Child private Expression no;
+
+    Condition(SourceSection source, Expression test, Expression yes, Expression no) {
+      super(source);
+      this.test = test;
+      this.yes = yes;
+      this.no = no;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      return Values.truth(test.execute(frame)) ? yes.execute(frame) : no.execute(frame);
+    }
+  }
+
+  static final class Logical extends Expression {
+    @Children private final Expression[] terms;
+    private final boolean and;
+
+    Logical(SourceSection source, boolean and, Expression[] terms) {
+      super(source);
+      this.and = and;
+      this.terms = terms;
+    }
+
+    @Override
+    @ExplodeLoop
+    Object execute(VirtualFrame frame) {
+      Object value = Values.NONE;
+      for (var term : terms) {
+        value = term.execute(frame);
+        if (Values.truth(value) != and) break;
+      }
+      return value;
+    }
+  }
+
+  static final class Index extends Expression {
+    @Child private Expression receiver;
+    @Child private Expression index;
+
+    Index(SourceSection source, Expression receiver, Expression index) {
+      super(source);
+      this.receiver = receiver;
+      this.index = index;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      return Values.index(receiver.execute(frame), index.execute(frame), this);
+    }
+  }
+
+  static final class Comprehension extends Expression {
+    @Child private Expression iterable;
+    @Child private Expression element;
+    @Children private final Expression[] filters;
+    private final int slot;
+
+    Comprehension(
+        SourceSection source,
+        Expression iterable,
+        int slot,
+        Expression element,
+        Expression[] filters) {
+      super(source);
+      this.iterable = iterable;
+      this.slot = slot;
+      this.element = element;
+      this.filters = filters;
+    }
+
+    @ExplodeLoop
+    private boolean matches(VirtualFrame frame) {
+      for (var filter : filters) if (!Values.truth(filter.execute(frame))) return false;
+      return true;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      var items = Values.iterationItems(iterable.execute(frame), this);
+      var result = new ArrayList<>(items.length);
+      var state = StarLanguage.MODULES.get(this);
+      for (Object item : items) {
+        state.step(this);
+        frame.setObject(slot, item);
+        if (!matches(frame)) continue;
+        result.add(element.execute(frame));
+      }
+      return Values.list(result);
+    }
+  }
+
+  record Builtin(String name) {}
+
+  static final class Call extends Expression {
+    @Child private Expression callee;
+    @Child private IndirectCallNode invoke = IndirectCallNode.create();
+    @Children private final Expression[] values;
+    private final List<String> names;
+    private final String method;
+
+    Call(
+        SourceSection source,
+        Expression callee,
+        String method,
+        Expression[] values,
+        List<String> names) {
+      super(source);
+      this.callee = callee;
+      this.method = method;
+      this.values = values;
+      this.names = List.copyOf(names);
+    }
+
+    private static final class Arguments {
+      final List<Object> args = new ArrayList<>();
+      final LinkedHashMap<String, Object> kwargs = new LinkedHashMap<>();
+
+      @TruffleBoundary
+      static Arguments create() {
+        return new Arguments();
+      }
+
+      @TruffleBoundary
+      void add(String name, Object arg, Node site) {
+        switch (name) {
+          case "" -> args.add(arg);
+          case "*" -> args.addAll(Values.iterable(arg, site));
+          case "**" -> {
+            if (!(arg instanceof java.util.Map<?, ?> map))
+              throw new StarException("** requires a dict", site);
+            for (var entry : map.entrySet()) {
+              if (!(entry.getKey() instanceof String key))
+                throw new StarException("keywords must be strings", site);
+              if (kwargs.put(key, entry.getValue()) != null)
+                throw new StarException("duplicate keyword " + key, site);
+            }
+          }
+          default -> {
+            if (kwargs.put(name, arg) != null)
+              throw new StarException("duplicate keyword " + name, site);
+          }
+        }
+      }
+    }
+
+    @Override
+    @ExplodeLoop
+    Object execute(VirtualFrame frame) {
+      var fn = callee.execute(frame);
+      var arguments = Arguments.create();
+      for (int i = 0; i < values.length; i++) {
+        arguments.add(names.get(i), values[i].execute(frame), this);
+      }
+      var args = arguments.args;
+      var kwargs = arguments.kwargs;
+      if (method != null) return Values.method(fn, method, args, kwargs, this);
+      if (fn instanceof Builtin builtin) return Values.builtin(builtin.name(), args, kwargs, this);
+      var state = StarLanguage.MODULES.get(this);
+      if (fn instanceof StarlarkEngine.Callable callback)
+        return state.call(this, callback, args, kwargs);
+      if (!(fn instanceof Statement.Function function))
+        throw new StarException("value is not callable", this);
+      var slots = function.signature().bind(args, kwargs, function.defaults(), this);
+      state.enterFunction(function, this);
+      try {
+        return invoke.call(function.target(), function.globals(), slots);
+      } finally {
+        state.leaveFunction(function);
+      }
+    }
+  }
+}

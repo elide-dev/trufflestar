@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Compile Bazel's server and Truffle JIT into a self-extracting native Bazel."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+from metadata import supplement
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+BRIDGE = HERE.parent / "bazel"
+VERSION = (ROOT / ".bazelversion").read_text().strip()
+LABEL = VERSION + "-trufflestar-native"
+JAVA = Path("src/main/java/com/google/devtools/build/lib")
+
+
+def run(*cmd, cwd=ROOT):
+    subprocess.run(cmd, cwd=cwd, check=True)
+
+
+def bazel_path(*command):
+    result = subprocess.check_output(["bazel", *command], cwd=ROOT, text=True)
+    return Path(result.strip())
+
+
+def extract(archive, fork):
+    fork.mkdir()
+    run("tar", "-xzf", archive, "--strip-components=1", "-C", fork)
+    for patch in (
+        BRIDGE / "package-loading.patch",
+        HERE / "server.patch",
+        HERE / "client.patch",
+    ):
+        run("patch", "-p1", "-i", patch, cwd=fork)
+
+
+def dependencies(work):
+    run("bazel", "build", "//:trufflestar", "//:elide_jdk")
+    install = bazel_path("info", "install_base")
+    if (install / "build-label.txt").read_text().strip() != VERSION:
+        sys.exit(f"Expected Bazel {VERSION} to supply the server classes")
+    archive = bazel_path("info", "execution_root") / bazel_path(
+        "cquery", "//:elide_jdk", "--output=files"
+    )
+    jdk = work / "jdk"
+    jdk.mkdir()
+    run("tar", "-xzf", archive, "--strip-components=1", "-C", jdk)
+    if (jdk / "Contents/Home").is_dir():
+        jdk /= "Contents/Home"
+
+    # Singlejar removes module descriptors from a deploy jar. Keep the GraalVM
+    # modules separate and let Native Image put them on the correct module path.
+    runfiles = bazel_path("info", "bazel-bin") / "trufflestar.runfiles"
+    jars = [
+        runfiles / "_main" / name for name in ("libstarlark.jar", "libpegparser.jar")
+    ]
+    jars.extend(sorted(runfiles.glob("*/org/graalvm/**/*.jar")))
+    if not any("truffle-runtime-" in jar.name for jar in jars):
+        sys.exit("Missing truffle-runtime on the CLI classpath")
+    return install, jdk, jars
+
+
+def train(work, jdk):
+    # Trace only in a disposable workspace with known inputs. This also records
+    # platform-specific JNI accesses that static class scanning cannot infer.
+    fixture = work / "training"
+    shutil.copytree(ROOT / "examples", fixture / "examples")
+    (fixture / "MODULE.bazel").write_text('module(name = "native_image_test")\n')
+    (fixture / "generated").mkdir()
+    (fixture / "generated/BUILD.bazel").write_text(
+        'genrule(name = "emit", outs = ["result.txt"], cmd = "echo " + select({"//conditions:default":"trufflestar"}) + " > $@")\n'
+    )
+    config = work / "config"
+    targets = ["//examples/catalog:all", "//examples/package:all", "//generated:all"]
+    for command in (
+        ["query", "--output=build", " + ".join(targets)],
+        ["build", *targets],
+        ["info"],
+        ["version"],
+    ):
+        run(
+            "bazel",
+            "--batch",
+            "--ignore_all_rc_files",
+            f"--server_javabase={jdk}",
+            f"--output_base={work}/training-output",
+            f"--host_jvm_args=-agentlib:native-image-agent=config-merge-dir={config}",
+            *command,
+            cwd=fixture,
+        )
+    return config
+
+
+def compile_server(work, fork, install, jdk, jars, config):
+    server = install / "A-server.jar"
+    supplement(server, config / "reachability-metadata.json")
+    classes = work / "classes"
+    classes.mkdir()
+    classpath = os.pathsep.join(map(str, [classes, server, *jars]))
+    lib = fork / JAVA
+    run(
+        jdk / "bin/javac",
+        "--release",
+        "21",
+        "-proc:none",
+        "-cp",
+        classpath,
+        "-d",
+        classes,
+        HERE / "NativeBazel.java",
+        BRIDGE / "BazelBuildEvaluator.java",
+        lib / "packages/PackageFactory.java",
+        lib / "skyframe/PackageFunction.java",
+        lib / "runtime/commands/info/JavaHomeInfoItem.java",
+        lib / "bazel/repository/decompressor/CompressedTarFunction.java",
+    )
+    with ZipFile(server) as jar:
+        data = jar.read("build-data.properties").decode("latin-1")
+    (classes / "build-data.properties").write_text(
+        data.replace("build.label=" + VERSION, "build.label=" + LABEL),
+        encoding="latin-1",
+    )
+    image = work / "image"
+    image.mkdir()
+    charset = "com.google.devtools.build.lib.bazel.repository.decompressor.CompressedTarFunction$MarkedIso88591Charset"
+    run(
+        jdk / "bin/native-image",
+        "--gc=shenandoah",
+        "--color=never",
+        "-Ob",
+        "--parallelism=7",
+        "-J-Xmx10g",
+        "-J--sun-misc-unsafe-memory-access=allow",
+        "--initialize-at-build-time=dev.trufflestar,io.netty.util.internal.shaded.org.jctools,"
+        + charset,
+        "--initialize-at-run-time=" + charset + "$Marker",
+        "-Dfile.encoding=ISO-8859-1",
+        "-Dnative.encoding=UTF-8",
+        "-H:+UnlockExperimentalVMOptions",
+        "-H:-SupportCompileInIsolates",
+        "-H:DefaultCharset=ISO-8859-1",
+        "-H:+AddAllCharsets",
+        f"-H:ConfigurationFileDirectories={config}",
+        "-H:-UnlockExperimentalVMOptions",
+        "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
+        "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
+        "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+        "--enable-native-access=ALL-UNNAMED",
+        "--enable-monitoring=threaddump",
+        "-cp",
+        classpath,
+        "-o",
+        image / "bazel-server",
+        "dev.trufflestar.bazel.NativeBazel",
+        cwd=work,
+    )
+    return image
+
+
+def compile_client(work, fork):
+    run(
+        "bazel",
+        "--batch",
+        f"--output_base={work}/client-output",
+        "build",
+        "--jobs=6",
+        "--repo_env=ANDROID_HOME=",
+        "--symlink_prefix=bazel-",
+        "--stamp",
+        f"--embed_label={LABEL}",
+        "//src/main/cpp:client",
+        cwd=fork,
+    )
+    return fork / "bazel-bin/src/main/cpp/client"
+
+
+def package(client, image, install, output):
+    # Write the same self-extracting archive layout as Bazel's package_zip.
+    # zipfile includes the client prefix in the central directory offsets.
+    key = hashlib.sha256()
+    with client.open("rb") as src, output.open("xb") as dst:
+        shutil.copyfileobj(src, dst)
+    with ZipFile(output, "a") as archive:
+
+        def add(name, content):
+            key.update(name.encode() + b"\0" + hashlib.sha256(content).digest())
+            archive.writestr(
+                ZipInfo(name), content, compress_type=ZIP_DEFLATED, compresslevel=2
+            )
+
+        add("bazel-server", (image / "bazel-server").read_bytes())
+        add("build-label.txt", LABEL.encode())
+        for binary in sorted(image.iterdir()):
+            if binary.suffix in (".so", ".dylib"):
+                add(binary.name, binary.read_bytes())
+        for part in sorted(install.rglob("*")):
+            name = part.relative_to(install).as_posix()
+            if name.startswith("embedded_tools/jdk/") or name in (
+                "install_base_key",
+                "A-server.jar",
+                "build-label.txt",
+            ):
+                continue
+            if part.is_file():
+                add(name, part.read_bytes())
+        # The client stops extracting at this entry and uses its 32-byte key as the install directory.
+        archive.writestr(ZipInfo("install_base_key"), key.hexdigest()[:32])
+    output.chmod(0o755)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bazel-archive",
+        type=Path,
+        required=True,
+        help="trusted single-root Bazel 9.3.3 source tarball",
+    )
+    parser.add_argument("--output", type=Path, default=ROOT / "dist/bazel-native")
+    args = parser.parse_args()
+    os.environ["USE_BAZEL_VERSION"] = VERSION
+    with tempfile.TemporaryDirectory(prefix="trufflestar-native-") as tmp:
+        work = Path(tmp)
+        fork = work / "fork"
+        extract(args.bazel_archive.resolve(), fork)
+        install, jdk, jars = dependencies(work)
+        config = train(work, jdk)
+        image = compile_server(work, fork, install, jdk, jars, config)
+        client = compile_client(work, fork)
+        binary = work / "bazel-native"
+        package(client, image, install, binary)
+        run(HERE / "check", binary)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:
+            staged = Path(staging) / binary.name
+            shutil.copy2(binary, staged)
+            os.replace(staged, args.output)
+        print(f"Verified native Bazel written to {args.output}")
+
+
+if __name__ == "__main__":
+    main()

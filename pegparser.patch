@@ -1,0 +1,17 @@
+--- /dev/null
++++ b/BUILD.bazel
+@@ -0,0 +1,14 @@
++ROOT = "graalpython/com.oracle.graal.python.pegparser/src"
++PARSER = ROOT + "/com/oracle/graal/python/pegparser/Parser.java"
++
++filegroup(
++    name = "parser",
++    srcs = [PARSER],
++    visibility = ["//visibility:public"],
++)
++
++filegroup(
++    name = "pegparser_sources",
++    srcs = glob([ROOT + "/**/*.java"], exclude = [PARSER]),
++    visibility = ["//visibility:public"],
++)

@@ -1,0 +1,82 @@
+module(name = "trufflestar")
+
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "rules_java", version = "9.1.0")
+bazel_dep(name = "rules_jvm_external", version = "6.7")
+
+# Import only the suite extension. A transitive archive_override would require
+# every consuming root to pin rules_mx and resolve all of its build tools.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "rules_mx",
+    sha256 = "0969ff65f3bbca370bf9b46a3d2556d2c956f84bc4b4915ae3c98fb287eb79da",
+    strip_prefix = "rules_mx-18f8a1708d2e01929c97ede27e3453ba6883eafa",
+    urls = ["https://github.com/elide-dev/rules_mx/archive/18f8a1708d2e01929c97ede27e3453ba6883eafa.tar.gz"],
+)
+
+# Only bring the parser project into the Java graph.
+mx_suite = use_extension("//:mx.bzl", "mx_suite")
+mx_suite.archive(
+    name = "graalpython",
+    patches = ["//:pegparser.patch"],
+    # Match the GRAALPYTHON_REF used for this Elide release.
+    sha256 = "56f197c42e03923e60a01140340a5a5f99a61a996ec14d76c1a89cd6270e0e29",
+    strip_prefix = "graalpython-3f5740cbcf84c04af1b523a6acc5e5242d1aff46",
+    urls = ["https://codeload.github.com/elide-dev/graalpython/tar.gz/3f5740cbcf84c04af1b523a6acc5e5242d1aff46"],
+)
+use_repo(mx_suite, "graalpython")
+
+ELIDE_VERSION = "25.7.0-elide.1"
+
+ELIDE_REPO = "https://maven.elide.dev/gvm-elide/" + ELIDE_VERSION
+
+# Bazel 9.3.3 pins rules_jvm_external 6.6 and owns @maven. Keep a separate
+# install and a format-v2 lockfile that both 6.6 and 6.7 can read.
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    name = "trufflestar_maven",
+    artifacts = [
+        "org.graalvm.polyglot:polyglot:" + ELIDE_VERSION,
+        "org.graalvm.regex:regex:" + ELIDE_VERSION,
+        "org.graalvm.shadowed:icu4j:" + ELIDE_VERSION,
+        "org.graalvm.truffle:truffle-api:" + ELIDE_VERSION,
+        "org.graalvm.truffle:truffle-dsl-processor:" + ELIDE_VERSION,
+        "org.graalvm.truffle:truffle-runtime:" + ELIDE_VERSION,
+        "junit:junit:4.13.2",
+    ],
+    fail_if_repin_required = True,
+    lock_file = "//:maven_install.json",
+    repositories = [
+        ELIDE_REPO,
+        "https://repo.maven.apache.org/maven2",
+    ],
+)
+use_repo(maven, maven = "trufflestar_maven")
+
+# Downloaded only by the optional Elide JDK and Native Image builds.
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+ELIDE_CE = ELIDE_REPO + "/dist/graalvm-ce-" + ELIDE_VERSION + "-"
+
+http_file(
+    name = "graal_macos_aarch64",
+    downloaded_file_path = "graalvm-ce.tar.gz",
+    sha256 = "2b40119a9944511ac313633a4e210fe3a17a5c42c2069b5ceece6454d1025d8f",
+    urls = [ELIDE_CE + "macos-aarch64.tar.gz"],
+)
+
+http_file(
+    name = "graal_linux_amd64",
+    downloaded_file_path = "graalvm-ce.tar.gz",
+    sha256 = "4b01fee8a13ca3b52022bd0c4fc674d1be2e4ed1b68f7572bcc5dc1d0a40b184",
+    urls = [ELIDE_CE + "linux-amd64.tar.gz"],
+)
+
+http_file(
+    name = "graal_linux_aarch64",
+    downloaded_file_path = "graalvm-ce.tar.gz",
+    sha256 = "2dd43823dfdfad3d47c41b7c5bbe00de782d6ab3c4d48071e0838ed0ce7c4c7e",
+    urls = [ELIDE_CE + "linux-aarch64.tar.gz"],
+)

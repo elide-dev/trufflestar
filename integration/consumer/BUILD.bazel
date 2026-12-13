@@ -1,0 +1,12 @@
+load("@rules_java//java:defs.bzl", "java_binary")
+
+java_binary(
+    name = "consumer",
+    srcs = ["Consumer.java"],
+    jvm_flags = [
+        "--enable-native-access=ALL-UNNAMED",
+        "--sun-misc-unsafe-memory-access=allow",
+    ],
+    main_class = "example.Consumer",
+    deps = ["@trufflestar//:starlark"],
+)

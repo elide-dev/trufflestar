@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Verify the self-extracting native client, server, collector and guest JIT."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[2]
+VERSION = (ROOT / ".bazelversion").read_text().strip()
+LABEL = VERSION + "-trufflestar-native"
+
+
+def verify(binary, workspace):
+    with ZipFile(binary) as archive:
+        names = archive.namelist()
+        if not (
+            names[0] == "bazel-server"
+            and names[-1] == "install_base_key"
+            and archive.getinfo("bazel-server").header_offset > 0
+        ):
+            raise SystemExit("Invalid native Bazel archive layout")
+        if any(
+            name.startswith("embedded_tools/jdk/")
+            or Path(name).name in ("A-server.jar", "libjvm.dylib", "libjvm.so")
+            for name in names
+        ):
+            raise SystemExit("Unexpected JVM or server JAR in native distribution")
+    (workspace / "MODULE.bazel").write_text('module(name = "native_check")\n')
+
+    def invoke(*args):
+        result = subprocess.run(
+            [
+                binary,
+                "--ignore_all_rc_files",
+                f"--output_user_root={workspace}/cache",
+                *args,
+            ],
+            cwd=workspace,
+            env=dict(os.environ, JAVA_HOME=str(workspace / "missing-jdk")),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode:
+            raise SystemExit(result.stderr + result.stdout)
+        return result
+
+    version = invoke("--host_jvm_args=-XX:+PrintGC", "version")
+    output = version.stderr + version.stdout
+    if f"Build label: {LABEL}" not in output or "Using Shenandoah" not in output:
+        raise SystemExit(f"Expected native Bazel {LABEL} with Shenandoah\n{output}")
+    home = invoke("info", "java-home")
+    if home.stdout.strip() != "unknown":
+        raise SystemExit(f"Unexpected java.home\n{home.stderr}{home.stdout}")
+    print(f"Verified {LABEL} with Shenandoah and no embedded JVM", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "binary", type=Path, nargs="?", default=ROOT / "dist/bazel-native"
+    )
+    binary = parser.parse_args().binary.resolve()
+    with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
+        verify(binary, Path(tmp))
+    subprocess.run([ROOT / "tools/check-jit", "--native-bazel", binary], check=True)
+    subprocess.run(
+        [
+            ROOT / "integration/bazel/check-query",
+            "--binary",
+            binary,
+            "--build",
+            "--compare-stock",
+        ],
+        check=True,
+        env=dict(os.environ, USE_BAZEL_VERSION=VERSION),
+    )
+
+
+if __name__ == "__main__":
+    main()

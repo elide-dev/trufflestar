@@ -1,0 +1,145 @@
+package dev.trufflestar;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.Source;
+
+/** Synchronous embedding API. The caller owns dependency discovery and all build side effects. */
+public final class StarlarkEngine {
+  private StarlarkEngine() {}
+
+  /** One-based coordinates. Calls point to the opening parenthesis. */
+  public record Location(String file, int line, int column) {}
+
+  /** A stable, unique module identity and its complete contents for one execution. */
+  public record ModuleSource(String file, String source) {
+    public ModuleSource {
+      Objects.requireNonNull(file);
+      Objects.requireNonNull(source);
+      if (!file.endsWith(".bzl")) throw new IllegalArgumentException("expected .bzl module");
+    }
+  }
+
+  /** A build-system value whose representation and combination rules stay inside the host. */
+  public interface HostValue {
+    String typeName();
+
+    boolean truth();
+
+    /**
+     * Combine with + or | in source order. The other operand uses the same types as call arguments.
+     */
+    Object combine(String operator, Object other, boolean thisLeft) throws HostException;
+  }
+
+  @FunctionalInterface
+  public interface Callable {
+    Object call(List<Object> args, Map<String, Object> kwargs, Location location)
+        throws HostException, InterruptedException;
+  }
+
+  /**
+   * A host may provide strings, BigInteger, booleans, null (None), lists, maps, callables and host
+   * values. Calls run on the invoking thread. The host must discard staged mutations after an
+   * error.
+   */
+  public interface Host {
+    /**
+     * Consulted during resolution, including in unused function bodies. Must be side-effect free.
+     */
+    boolean isPredeclared(String name);
+
+    Object call(String name, List<Object> args, Map<String, Object> kwargs, Location location)
+        throws HostException, InterruptedException;
+
+    default Object predeclared(String name) throws HostException, InterruptedException {
+      return (Callable) (args, kwargs, loc) -> call(name, args, kwargs, loc);
+    }
+
+    /** Return a module to execute once, or null to supply already evaluated symbols instead. */
+    default ModuleSource load(String file, String label)
+        throws HostException, InterruptedException {
+      return null;
+    }
+
+    default Object importSymbol(String file, String label, String symbol)
+        throws HostException, InterruptedException {
+      throw new HostException("no module supplied for " + label);
+    }
+
+    /** Reports work even if the file failed. Counts statements and iteration steps. */
+    default void recordSteps(long count) {}
+
+    /** Cooperative work limit across the entry file, modules and functions. */
+    default long maxSteps() {
+      return 1_000_000;
+    }
+  }
+
+  public static final class HostException extends Exception {
+    public HostException(String message) {
+      super(message);
+    }
+
+    public HostException(String message, Throwable cause) {
+      super(message, cause);
+    }
+  }
+
+  public static final class EvaluationException extends Exception {
+    private final Location location;
+    private final boolean syntaxError;
+
+    private EvaluationException(
+        String message, Location location, boolean syntaxError, Throwable cause) {
+      super(message, cause);
+      this.location = location;
+      this.syntaxError = syntaxError;
+    }
+
+    public Location location() {
+      return location;
+    }
+
+    public boolean isSyntaxError() {
+      return syntaxError;
+    }
+  }
+
+  /** Execute one file in a fresh context with no ambient file or process access. */
+  public static void execute(String file, String source, Host host)
+      throws EvaluationException, InterruptedException {
+    Objects.requireNonNull(host);
+    if (Thread.interrupted()) throw new InterruptedException();
+    try (Context context =
+        Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build()) {
+      context.initialize("starlark");
+      context.enter();
+      try {
+        var state = StarLanguage.MODULES.get(null);
+        state.host = host;
+        try {
+          context.eval(Source.newBuilder("starlark", source, file).cached(false).buildLiteral());
+        } catch (PolyglotException ex) {
+          if (state.interruption != null) throw state.interruption;
+          if (ex.isInterrupted()) throw new InterruptedException(ex.getMessage());
+          if (!ex.isGuestException() || ex.isInternalError()) throw ex;
+          var at = ex.getSourceLocation();
+          var location =
+              at == null
+                  ? new Location(file, 1, 1)
+                  : new Location(at.getSource().getName(), at.getStartLine(), at.getStartColumn());
+          throw new EvaluationException(
+              ex.getMessage(), location, ex.isSyntaxError(), state.hostFailure);
+        } finally {
+          host.recordSteps(state.steps);
+        }
+      } finally {
+        context.leave();
+      }
+    }
+  }
+}

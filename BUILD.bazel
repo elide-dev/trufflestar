@@ -1,0 +1,188 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@rules_java//java:defs.bzl", "java_binary", "java_library", "java_plugin", "java_test")
+load("//:native.bzl", "native_cli")
+
+# In Starlark, assert is an ordinary identifier. Derive a separate parser from
+# the pinned generated source so the original remains available for comparison.
+expand_template(
+    name = "specialize_parser",
+    out = "StarParser.java",
+    substitutions = {
+        "class Parser extends": "class StarParser extends",
+        "public Parser(": "public StarParser(",
+        '{"assert", 687},': "",
+    },
+    template = "@graalpython//:parser",
+)
+
+java_library(
+    name = "pegparser",
+    srcs = [
+        ":specialize_parser",
+        "@graalpython//:pegparser_sources",
+    ],
+    javacopts = ["-XepDisableAllChecks"],
+    deps = [
+        "@maven//:org_graalvm_regex_regex",
+        "@maven//:org_graalvm_shadowed_icu4j",
+    ],
+)
+
+java_plugin(
+    name = "language_registration",
+    processor_class = "com.oracle.truffle.dsl.processor.LanguageRegistrationProcessor",
+    deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
+)
+
+java_plugin(
+    name = "interop",
+    processor_class = "com.oracle.truffle.dsl.processor.TruffleProcessor",
+    deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
+)
+
+java_library(
+    name = "starlark",
+    srcs = glob(
+        ["src/main/java/dev/trufflestar/*.java"],
+        exclude = ["**/Main.java"],
+    ),
+    plugins = [
+        ":language_registration",
+        ":interop",
+    ],
+    visibility = ["//visibility:public"],
+    runtime_deps = ["@maven//:org_graalvm_truffle_truffle_runtime"],
+    deps = [
+        ":pegparser",
+        "@maven//:org_graalvm_polyglot_polyglot",
+        "@maven//:org_graalvm_truffle_truffle_api",
+    ],
+)
+
+# Truffle uses native library lookup and Unsafe on the JDK 25 classpath.
+TRUFFLE_JVM_FLAGS = [
+    "--enable-native-access=ALL-UNNAMED",
+    "--sun-misc-unsafe-memory-access=allow",
+]
+
+java_binary(
+    name = "trufflestar",
+    srcs = ["src/main/java/dev/trufflestar/Main.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    main_class = "dev.trufflestar.Main",
+    deps = [
+        ":starlark",
+        "@maven//:org_graalvm_polyglot_polyglot",
+    ],
+)
+
+java_test(
+    name = "starlark_test",
+    size = "small",
+    srcs = ["src/test/java/dev/trufflestar/StarLanguageTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.StarLanguageTest",
+    runtime_deps = [":starlark"],
+    deps = [
+        "@maven//:junit_junit",
+        "@maven//:org_graalvm_polyglot_polyglot",
+    ],
+)
+
+# Only the experiment links the unmodified Python grammar alongside StarParser.
+java_binary(
+    name = "parser_probe",
+    srcs = [
+        "tools/ParserProbe.java",
+        "@graalpython//:parser",
+    ],
+    javacopts = ["-XepDisableAllChecks"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    main_class = "dev.trufflestar.ParserProbe",
+    runtime_deps = [":starlark"],
+    deps = [
+        ":pegparser",
+        "@maven//:org_graalvm_polyglot_polyglot",
+    ],
+)
+
+java_test(
+    name = "values_test",
+    size = "small",
+    srcs = ["src/test/java/dev/trufflestar/ValuesTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.ValuesTest",
+    deps = [
+        ":pegparser",
+        ":starlark",
+        "@maven//:junit_junit",
+        "@maven//:org_graalvm_truffle_truffle_api",
+    ],
+)
+
+java_test(
+    name = "package_host_test",
+    size = "small",
+    srcs = ["src/test/java/dev/trufflestar/PackageHostTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.PackageHostTest",
+    deps = [
+        ":starlark",
+        "@maven//:junit_junit",
+    ],
+)
+
+java_test(
+    name = "engine_test",
+    size = "small",
+    srcs = ["src/test/java/dev/trufflestar/StarlarkEngineTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.StarlarkEngineTest",
+    deps = [
+        ":starlark",
+        "@maven//:junit_junit",
+    ],
+)
+
+# A fork can use this archive as both the jlink toolchain and the embedded JDK.
+config_setting(
+    name = "macos_aarch64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_amd64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+filegroup(
+    name = "elide_jdk",
+    srcs = select({
+        ":macos_aarch64": ["@graal_macos_aarch64//file"],
+        ":linux_aarch64": ["@graal_linux_aarch64//file"],
+        ":linux_amd64": ["@graal_linux_amd64//file"],
+    }),
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+native_cli(
+    name = "trufflestar_native",
+    cli = ":trufflestar",
+    jdk = ":elide_jdk",
+    tags = ["manual"],
+)

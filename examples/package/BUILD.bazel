@@ -1,0 +1,19 @@
+load(":defs.bzl", "text_files")
+
+STEMS = [
+    "first",
+    "second",
+]
+
+text_files(
+    name = "chapters",
+    stems = STEMS + ["last"],
+)
+
+filegroup(
+    name = "book",
+    srcs = [
+        "cover.txt",
+        ":chapters",
+    ],
+)

@@ -1,0 +1,23 @@
+load("@rules_java//java:defs.bzl", "java_binary", "java_library")
+
+java_library(
+    name = "build_evaluator",
+    srcs = ["BazelBuildEvaluator.java"],
+    visibility = ["//src/main/java/com/google/devtools/build/lib/packages:__pkg__"],
+    deps = [
+        "//src/main/java/net/starlark/java/eval",
+        "//src/main/java/net/starlark/java/syntax",
+        "@trufflestar//:starlark",
+    ],
+)
+
+java_binary(
+    name = "smoke",
+    srcs = ["BazelSmoke.java"],
+    main_class = "dev.trufflestar.bazel.BazelSmoke",
+    deps = [
+        ":build_evaluator",
+        "//src/main/java/net/starlark/java/eval",
+        "//src/main/java/net/starlark/java/syntax",
+    ],
+)

@@ -1,0 +1,107 @@
+# TruffleStar
+
+TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.3.3](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. TruffleStar reuses the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
+
+## Try it inside Bazel
+
+The fork can opt a single package into TruffleStar. Bazel still parses and validates the BUILD file, resolves loads through Skyframe, runs the loaded `.bzl` files and supplies its own rule functions, globber and package builder. TruffleStar evaluates the BUILD body on the loading thread. Bazel analyzes the resulting rules and executes their actions. Omitting the package property keeps Bazel's original evaluator.
+
+Use Bazelisk or Bazel 9.3.3, Python 3.9+ and the host C/C++ build tools. These commands build a self-extracting executable in a temporary tree. The script checks Shenandoah, verifies tier 2 compilation, compares queries with stock Bazel and runs a configurable `genrule` before saving the executable.
+
+```sh
+curl -fLsS https://codeload.github.com/bazelbuild/bazel/tar.gz/b592da4fc035ac04d163aa8700b594793edadba5 \
+  -o /tmp/bazel-9.3.3.tar.gz
+echo 'bf6bb33fe428ca1e146f6a3fb531a27c27d8a30306eaa3d9fc0fd3b628a0b5c3  /tmp/bazel-9.3.3.tar.gz' | shasum -a 256 -c -
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz
+```
+
+From the TruffleStar root, load the [catalog](examples/catalog/BUILD.bazel) and check the Truffle JIT.
+
+```sh
+./dist/bazel-native \
+  --host_jvm_args=-Dtrufflestar.package=//examples/catalog \
+  query --output=build //examples/catalog:all
+tools/check-jit --native-bazel dist/bazel-native
+```
+
+Look for `TruffleStar evaluating` and four filegroups. The native executable runs in batch mode with Shenandoah. The client forwards `-D` properties using Bazel's existing startup flag. The separate [JVM distribution](integration/bazel/README.md) supports the usual server process and has a faster development workflow.
+
+## Run standalone
+
+```sh
+bazel test //...
+bazel run //:trufflestar -- --package . examples/catalog
+bazel run //:trufflestar -- examples/package/BUILD.bazel examples/package/defs.bzl
+```
+
+The JVM targets use Java 21 sources and Bazel's JDK 25 runtime. In package mode, [PackageHost](src/main/java/dev/trufflestar/PackageHost.java) finds `BUILD.bazel` or `BUILD`, resolves package-relative and workspace-relative `.bzl` loads and evaluates each module once. It supports load aliases, rejects private imports and cycles, and provides file-only `glob` with exclusions and subpackage boundaries. It records `filegroup` and `native.filegroup` calls. The explicit-file mode accepts modules supplied in dependency order.
+
+The [catalog macro](examples/macros/catalog.bzl) loads a [helper](examples/macros/filters.bzl), sorts and filters the glob results and declares these targets.
+
+```starlark
+filegroup(name = "manual_0", srcs = ["docs/README.md"])
+filegroup(name = "manual_1", srcs = ["docs/guide/start.md"])
+filegroup(name = "manual", srcs = [":manual_0", ":manual_1"])
+filegroup(name = "index", srcs = ["docs/README.md"])
+```
+
+### Native Image and Shenandoah
+
+```sh
+bazel build //:trufflestar_native
+bazel-bin/trufflestar_native --package . examples/catalog
+tools/check-jit bazel-bin/trufflestar_native
+```
+
+[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM CE 25.7.0-elide.1 release](https://github.com/elide-dev/graal/actions/runs/49046580203), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/3f5740cbcf84c04af1b523a6acc5e5242d1aff46). The optional `//:elide_jdk` target selects a checksummed distribution for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. Only macOS arm64 has been tested here.
+
+Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. The native Bazel server asks Truffle to compile a selected BUILD file on its first call because Bazel generally evaluates it once. See the [native guide](integration/native/README.md) for tracing and tuning.
+
+## Embed the engine
+
+Add the following to a downstream `MODULE.bazel` and depend on `@trufflestar//:starlark` from a Java target.
+
+```starlark
+bazel_dep(name = "trufflestar")
+local_path_override(module_name = "trufflestar", path = "/absolute/path/to/trufflestar")
+```
+
+The [example consumer](integration/consumer/Consumer.java) calls `StarlarkEngine.execute(file, source, host)`. Each call enters a fresh Truffle context. The [host](src/main/java/dev/trufflestar/StarlarkEngine.java) declares names, receives positional and keyword arguments with source locations and can supply either module source or previously loaded symbols. Host functions run synchronously on the caller's thread. The host owns all side effects and should discard incomplete results on failure. Evaluation errors carry locations and preserve host causes. Interruption propagates to the caller.
+
+## Compatibility checks
+
+```sh
+tools/check-consumer
+integration/bazel/check
+tools/compare --native
+tools/probe --verbose
+```
+
+The first two commands run an external Bzlmod consumer and compare the Bazel adapter against the installed Bazel server's Starlark implementation. [The comparison](tools/compare) uses Go 1.25+ to check both standalone packages against a [pinned starlark-go host](tools/oracle/main.go) byte for byte. It checks the target and source labels separately against `bazel query --output=xml`. With `--native` it also checks the collector log and the result of 400,000 comprehension iterations under a small heap. Omit `--native` to run only the JVM comparison.
+
+[The parser probe](tools/ParserProbe.java) uses the [Go parser](tools/oracle/corpus/main.go) to group 236 inputs. The final column counts files that pass TruffleStar's static checks and produce a call target. **The probe never executes these inputs.**
+
+| Corpus and Go parse result | Inputs | Stock GraalPy PEG | Specialized PEG | Lowered |
+| --- | ---: | ---: | ---: | ---: |
+| Go evaluation fixtures, accepted | 94 | 38 | 92 | 18 |
+| rules_mx BUILD.bazel and .bzl files, accepted | 90 | 90 | 90 | 23 |
+| Go syntax fixtures, accepted | 13 | 10 | 10 | 6 |
+| Go syntax fixtures, rejected | 39 | 17 | 17 | 0 |
+
+[The build](BUILD.bazel) specializes GraalPython's generated parser by removing `assert` from its keyword table. This allows 54 additional evaluation fixtures to parse. Both PEG parsers also accept 17 inputs rejected by Go. [Frontend](src/main/java/dev/trufflestar/Frontend.java) checks raw tokens before Python normalization and maps source positions. [Lowering](src/main/java/dev/trufflestar/Lowering.java) resolves slots, validates scopes and rejects unsupported syntax, including in unused functions. [Statements](src/main/java/dev/trufflestar/Statement.java) and [expressions](src/main/java/dev/trufflestar/Expression.java) execute as Truffle nodes.
+
+To iterate against local [rules_mx](https://github.com/elide-dev/rules_mx/tree/18f8a1708d2e01929c97ede27e3453ba6883eafa) and GraalPython checkouts, adjust the paths as needed.
+
+```sh
+bazel test //:starlark_test \
+  --override_repository=rules_mx="$(cd ../../rules_mx && pwd)" \
+  --repo_env=RULES_MX_SUITE_GRAALPYTHON="$(cd ../graalpython && pwd)"
+```
+
+## Limits
+
+The evaluator supports arbitrary-precision integers, booleans, None, strings, immutable lists and dictionaries, indexing, arithmetic, comparisons, short-circuit logic, conditionals, loops, single-clause filtered list comprehensions and functions with defaults, keyword-only parameters and argument expansion. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) and Bazel have dialect differences. Coverage remains partial.
+
+* Mutable containers, tuple semantics, floats, multiple comprehension clauses, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use lists.
+* The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and still has conversion limitations.
+* Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. Performance, concurrent package loads and full Bazel compatibility remain unmeasured.

@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Check Truffle compilation and the resulting target using a prebuilt executable."""
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check(work, args):
+    workspace = work / "workspace"
+    package = workspace / "hot"
+    package.mkdir(parents=True)
+    build = package / "BUILD.bazel"
+    log = work / "truffle.log"
+    flags = [
+        "-Dpolyglot.engine.TraceCompilation=true",
+        f"-Dpolyglot.log.file={log}",
+    ]
+    if not args.native_bazel:
+        flags.extend(
+            [
+                "-Dpolyglot.engine.AllowExperimentalOptions=true",
+                "-Dpolyglot.engine.BackgroundCompilation=false",
+                "-Dpolyglot.engine.CompilationFailureAction=Print",
+            ]
+        )
+    if args.bazel or args.native_bazel:
+        # In the native fork, test the default policy for single-use BUILD roots.
+        if args.bazel:
+            flags.append("-Dpolyglot.engine.CompileImmediately=true")
+        flags.append("-Dpolyglot.engine.TraceCompilationDetails=true")
+        (workspace / "MODULE.bazel").write_text('module(name = "jit_test")\n')
+        # Exercise the import boundary before the comprehension. Materializing the
+        # caller frame here can invalidate the compiled code on its very first call.
+        (package / "hot.bzl").write_text("LIMIT = 10000\n")
+        build.write_text(
+            'load(":hot.bzl", "LIMIT")\n'
+            'filegroup(name = "jit_" + str([2 * i + 1 for i in range(LIMIT) if i > 0][-1]), '
+            'srcs = ["first", "second"])\n'
+        )
+        command = [
+            (args.bazel or args.native_bazel).resolve(),
+            "--batch",
+            "--ignore_all_rc_files",
+            f"--output_base={work}/output",
+            "--host_jvm_args=-Dtrufflestar.package=//hot",
+            *(f"--host_jvm_args={flag}" for flag in flags),
+            "query",
+            "//hot:all",
+        ]
+        expected = "//hot:jit_19999"
+        root, source = "Statement.FileRoot", "/hot/BUILD.bazel:1 "
+    else:
+        # Only odd() gets hot. Sum the first 10,000 odd numbers across the tier changes.
+        build.write_text('load(":hot.bzl", "register")\nregister()\n')
+        (package / "hot.bzl").write_text(
+            """def odd(i):
+    return 2 * i + 1
+
+def register():
+    total = 0
+    for i in range(10000):
+        total += odd(i)
+    native.filegroup(name = "jit_" + str(total), srcs = [])
+"""
+        )
+        command = [args.binary.resolve(), *flags, "--package", workspace, "hot"]
+        expected = 'filegroup(name = "jit_100000000", srcs = [])'
+        root, source = "Statement.FunctionRoot", "//hot:hot.bzl:1 "
+
+    run = subprocess.run(command, cwd=workspace, text=True, capture_output=True)
+    trace = log.read_text() if log.is_file() else ""
+    compiled = [
+        line
+        for line in trace.splitlines()
+        if "opt done" in line
+        and root in line
+        and source in line
+        and re.search(r"\|CodeSize\s+[1-9]\d*", line)
+    ]
+    if (
+        run.returncode
+        or run.stdout.strip() != expected
+        or not any("|Tier 2|" in line for line in compiled)
+        or "opt failed" in trace
+        or (
+            (args.bazel or args.native_bazel)
+            and ("opt deopt" in trace or "opt inval." in trace)
+        )
+    ):
+        raise SystemExit(
+            f"Expected compilation of {root} at {source.strip()} and output {expected!r}\n"
+            + run.stderr
+            + run.stdout
+            + trace
+        )
+    print(*compiled, expected, sep="\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    targets = parser.add_mutually_exclusive_group()
+    targets.add_argument(
+        "binary",
+        type=Path,
+        nargs="?",
+        default=ROOT / "dist/trufflestar",
+        help="standalone Native Image (default dist/trufflestar)",
+    )
+    targets.add_argument("--bazel", type=Path, help="patched JVM Bazel executable")
+    targets.add_argument("--native-bazel", type=Path, help="native Bazel executable")
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-jit-") as temp:
+        check(Path(temp), options)

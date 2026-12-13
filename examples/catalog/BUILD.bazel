@@ -1,0 +1,17 @@
+load("//examples/macros:catalog.bzl", group = "doc_group")
+
+DOCS = glob(
+    ["docs/**/*.md"],
+    exclude = ["docs/**/draft*.md"],
+)
+
+group(
+    name = "manual",
+    options = {"skip": "notes.md"},
+    paths = [p for p in DOCS if p.endswith(".md")],
+)
+
+filegroup(
+    name = "index",
+    srcs = [DOCS[0]],
+)

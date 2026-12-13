@@ -1,0 +1,6 @@
+common --java_language_version=21
+common --java_runtime_version=remotejdk_25
+common --tool_java_language_version=21
+common --tool_java_runtime_version=remotejdk_25
+test --test_output=errors
+common --repo_env=ANDROID_HOME=

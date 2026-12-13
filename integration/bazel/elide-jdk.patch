@@ -1,0 +1,43 @@
+--- a/src/BUILD
++++ b/src/BUILD
+@@ -153,7 +153,7 @@
+             "@openjdk_macos_x86_64_vanilla//file",
+         ],
+         "//src/conditions:darwin_arm64": [
+-            "@openjdk_macos_aarch64_vanilla//file",
++            "@trufflestar//:elide_jdk",
+         ],
+         "//src/conditions:windows_x86_64": [
+             "@openjdk_win_vanilla//file",
+@@ -162,7 +162,7 @@
+             "@openjdk_win_arm64_vanilla//file",
+         ],
+         "//src/conditions:linux_aarch64": [
+-            "@openjdk_linux_aarch64_vanilla//file",
++            "@trufflestar//:elide_jdk",
+         ],
+         "//src/conditions:linux_ppc64le": [
+             "@openjdk_linux_ppc64le_vanilla//file",
+@@ -174,7 +174,7 @@
+             "@openjdk_linux_riscv64_vanilla//file",
+         ],
+         "//conditions:default": [
+-            "@openjdk_linux_vanilla//file",
++            "@trufflestar//:elide_jdk",
+         ],
+     }),
+     visibility = ["//src/test/shell/bazel:__pkg__"],
+--- a/src/minimize_jdk.sh
++++ b/src/minimize_jdk.sh
+@@ -195,6 +195,11 @@
+       exit 1
+     fi
+   fi
++  # Keep the matching JVMCI compiler available for Truffle on Elide GraalVM.
++  if [[ "$modules" != ALL-MODULE-PATH && -f jmods/jdk.graal.compiler.jmod ]]; then
++    modules="$modules,jdk.graal.compiler"
++    JVM_OPTIONS="$JVM_OPTIONS --add-modules=jdk.internal.vm.ci,jdk.graal.compiler"
++  fi
+   "../tool_jdk.$$/bin/jlink" --module-path ./jmods/ --add-modules "$modules" \
+     --vm=server --strip-debug --no-man-pages --no-header-files \
+     --add-options=" ${JVM_OPTIONS}" \

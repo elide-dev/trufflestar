@@ -1,0 +1,121 @@
+"""Supplement the Native Image agent with Bazel registries and JNI callbacks."""
+
+import json
+from pathlib import Path
+import re
+from zipfile import ZipFile
+
+
+def supplement(server: Path, output: Path):
+    # The agent only sees members accessed by the training commands. Include
+    # the options, events and rule implementations for other packages too.
+    metadata = json.loads(output.read_text())
+    reflection = metadata["reflection"]
+    reflection.append({"type": {"proxy": ["java.lang.reflect.TypeVariable"]}})
+    with ZipFile(server) as jar:
+        classes = {entry[:-6] for entry in jar.namelist() if entry.endswith(".class")}
+    messages = {c.removesuffix("OrBuilder") for c in classes if c.endswith("OrBuilder")}
+    for cls in sorted(classes):
+        simple = cls.rpartition("/")[2]
+        proto = cls.removesuffix("OrBuilder").removesuffix("$Builder") in messages
+        if (
+            cls.startswith(
+                (
+                    "com/google/devtools/build/lib/",
+                    "com/google/devtools/common/options/",
+                    "net/starlark/java/",
+                )
+            )
+            or proto
+            or "GsonTypeAdapter" in simple
+            or "Converter" in simple
+            or re.fullmatch(r"com/github/benmanes/caffeine/cache/[A-Z0-9]+", cls)
+        ):
+            reflection.append(
+                {
+                    "type": cls.replace("/", "."),
+                    "allDeclaredFields": True,
+                    "allDeclaredMethods": True,
+                    "allDeclaredConstructors": True,
+                }
+            )
+        elif cls.startswith(
+            ("io/netty/util/internal/shaded/org/jctools/", "io/netty/buffer/")
+        ):
+            reflection.append(
+                {"type": cls.replace("/", "."), "allDeclaredFields": True}
+            )
+        if cls.startswith(
+            ("com/github/luben/zstd/", "com/google/devtools/build/lib/unix/")
+        ):
+            reflection.append(
+                {
+                    "type": cls.replace("/", "."),
+                    "jniAccessible": True,
+                    "allDeclaredConstructors": True,
+                    "allDeclaredFields": True,
+                    "allDeclaredMethods": True,
+                }
+            )
+    # JNI error paths, directory traversal and process management may not be
+    # exercised on the same OS and filesystem during every training run.
+    for name in (
+        "java.io.IOException",
+        "java.io.FileNotFoundException",
+        "java.net.SocketTimeoutException",
+        "java.lang.IllegalArgumentException",
+        "java.lang.AssertionError",
+        "java.lang.UnsupportedOperationException",
+        "java.lang.OutOfMemoryError",
+        "java.lang.NullPointerException",
+        "java.io.FileDescriptor",
+        "com.google.devtools.build.lib.vfs.FileAccessException",
+        "com.google.devtools.build.lib.vfs.FileSymlinkLoopException",
+    ):
+        reflection.append(
+            {"type": name, "jniAccessible": True, "allDeclaredConstructors": True}
+        )
+    for name, field in (
+        ("java.io.FileDescriptor", "fd"),
+        (
+            "com.google.devtools.build.lib.skyframe.MacOSXFsEventsDiffAwareness",
+            "nativePointer",
+        ),
+    ):
+        reflection.append(
+            {"type": name, "jniAccessible": True, "fields": [{"name": field}]}
+        )
+    for name, method, params in [
+        ("java.util.concurrent.CountDownLatch", "countDown", []),
+        ("java.util.function.IntConsumer", "accept", ["int"]),
+    ]:
+        reflection.append(
+            {
+                "type": name,
+                "jniAccessible": True,
+                "methods": [{"name": method, "parameterTypes": params}],
+            }
+        )
+    for name in (
+        "java.util.ArrayList",
+        "java.util.LinkedHashMap",
+        "java.util.LinkedHashSet",
+        "java.util.TreeMap",
+    ):
+        reflection.append(
+            {"type": name, "methods": [{"name": "<init>", "parameterTypes": []}]}
+        )
+    metadata["resources"].extend(
+        {"glob": glob}
+        for glob in (
+            "main/native/**",
+            "META-INF/native/**",
+            "libzstd-jni.so",
+            "macos/libasyncProfiler.so",
+            "com/google/devtools/build/lib/bazel/rules/builtins_bzl.zip",
+            "build-data.properties",
+            "com/google/devtools/build/lib/runtime/commands/**",
+            "scripts/**",
+        )
+    )
+    output.write_text(json.dumps(metadata))

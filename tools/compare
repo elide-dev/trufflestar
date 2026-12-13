@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Compare both standalone frontends, the Go reference, and Bazel rule labels."""
+
+import argparse
+import ast
+from pathlib import Path
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(*cmd):
+    return subprocess.check_output(cmd, cwd=ROOT, text=True)
+
+
+def labels(trace, prefix):
+    # The fixtures only use package-relative source and target labels.
+    for line in trace.splitlines():
+        call = ast.parse(line, mode="eval").body
+        args = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords}
+        srcs = sorted(prefix + src.lstrip(":") for src in args["srcs"])
+        yield prefix + args["name"], srcs
+
+
+def check_native_gc():
+    # Exercise allocation and a live accumulator across collections. Do not depend on GC timing.
+    with tempfile.TemporaryDirectory() as directory:
+        package = Path(directory) / "pressure"
+        package.mkdir()
+        (package / "BUILD.bazel").write_text(
+            'load(":loop.bzl", "make_files")\nmake_files(name = "stress")\n'
+        )
+        (package / "loop.bzl").write_text(
+            """def make_files(name):
+    total = 0
+    for i in range(4000):
+        temp = [j + i for j in range(100)]
+        total += temp[99]
+    native.filegroup(name = name, srcs = [str(total) + ".txt"])
+"""
+        )
+        log = subprocess.check_output(
+            [
+                "bazel-bin/trufflestar_native",
+                "-Xmx64m",
+                "-XX:+PrintGC",
+                "--package",
+                directory,
+                "pressure",
+            ],
+            cwd=ROOT,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        total = sum(i + 99 for i in range(4000))
+        expected = f'filegroup(name = "stress", srcs = ["{total}.txt"])'
+        if "Using Shenandoah" not in log or expected not in log.splitlines():
+            raise SystemExit(f"Native Image Shenandoah check failed\n{log}")
+        print("Verified native Shenandoah and 400,000 comprehension iterations.")
+
+
+def compare(package, native):
+    args = ["--package", ROOT, package]
+    trace = run("bazel-bin/trufflestar", *args)
+    if native and run("bazel-bin/trufflestar_native", *args) != trace:
+        raise SystemExit(f"Native Image and JVM calls differ in {package}")
+    oracle = run("go", "-C", "tools/oracle", "run", ".", *args)
+    if trace != oracle:
+        raise SystemExit(f"TruffleStar emitted\n{trace}starlark-go emitted\n{oracle}")
+    if package == "examples/package":
+        files = [ROOT / package / name for name in ("BUILD.bazel", "defs.bzl")]
+        if run("bazel-bin/trufflestar", *files) != trace:
+            raise SystemExit("Explicit module evaluation differs from package loading")
+        if run("go", "-C", "tools/oracle", "run", ".", *files) != trace:
+            raise SystemExit(
+                "Explicit Go module evaluation differs from package loading"
+            )
+
+    prefix = f"//{package}:"
+    xml = ET.fromstring(run("bazel", "query", "--output=xml", prefix + "all"))
+    bazel = []
+    for rule in xml.findall("rule[@class='filegroup']"):
+        srcs = rule.findall("list[@name='srcs']/label")
+        bazel.append((rule.attrib["name"], sorted(src.attrib["value"] for src in srcs)))
+    actual = sorted(labels(trace, prefix))
+    if not actual or actual != sorted(bazel):
+        raise SystemExit(f"TruffleStar labels\n{actual}\nBazel labels\n{sorted(bazel)}")
+    print(trace, end="")
+    print(f"//{package} matches starlark-go calls and Bazel target and source labels.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--native",
+        action="store_true",
+        help="also compare the Shenandoah Native Image CLI",
+    )
+    options = parser.parse_args()
+    targets = ["//:trufflestar"]
+    if options.native:
+        targets.append("//:trufflestar_native")
+    run("bazel", "build", *targets)
+    if options.native:
+        check_native_gc()
+    for fixture in ("examples/package", "examples/catalog"):
+        compare(fixture, options.native)

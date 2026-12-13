@@ -1,0 +1,208 @@
+package dev.trufflestar;
+
+import static org.junit.Assert.*;
+
+import dev.trufflestar.StarlarkEngine.EvaluationException;
+import dev.trufflestar.StarlarkEngine.HostException;
+import dev.trufflestar.StarlarkEngine.Location;
+import dev.trufflestar.StarlarkEngine.ModuleSource;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import org.junit.Test;
+
+public final class StarlarkEngineTest {
+  private static class Host implements StarlarkEngine.Host {
+    final List<List<Object>> calls = new ArrayList<>();
+    long steps;
+    final Map<String, String> sources = new java.util.HashMap<>();
+
+    @Override
+    public boolean isPredeclared(String name) {
+      return name.equals("record");
+    }
+
+    @Override
+    public void recordSteps(long count) {
+      steps = count;
+    }
+
+    @Override
+    public ModuleSource load(String file, String label) {
+      return sources.containsKey(label) ? new ModuleSource(label, sources.get(label)) : null;
+    }
+
+    @Override
+    public Object call(String name, List<Object> args, Map<String, Object> kwargs, Location at)
+        throws HostException, InterruptedException {
+      assertEquals("record", name);
+      calls.add(args);
+      return null;
+    }
+
+    void run(String source) throws Exception {
+      StarlarkEngine.execute("test.star", source, this);
+    }
+  }
+
+  @Test
+  public void functionsAndBranching() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def collect(items, prefix = "", *, suffix = ".java"):
+            selected = []
+            for item in items:
+                if item == "skip":
+                    continue
+                elif item == "stop":
+                    break
+                selected += [prefix + item + suffix]
+            return selected
+
+        def forward(*names, **options):
+            return collect(names, **options)
+
+        record(forward(*["main", "skip", "test", "stop", "ignored"], prefix = "src/"))
+        record([str(x) for x in range(10) if x > 2 if x % 2 == 0])
+        record(False and fail("oops"), "ok" or fail("oops"), "yes" if True else fail("oops"))
+        record({}.get("a"), {"b": "B", "a": "A"}.keys(), 123456789012345678901234567890)
+        """);
+    assertEquals(List.of(List.of("src/main.java", "src/test.java")), host.calls.get(0));
+    assertEquals(List.of(List.of("4", "6", "8")), host.calls.get(1));
+    assertEquals(List.of(false, "ok", "yes"), host.calls.get(2));
+    assertEquals(
+        Arrays.asList(null, List.of("b", "a"), new BigInteger("123456789012345678901234567890")),
+        host.calls.get(3));
+    assertTrue(host.steps > 10);
+  }
+
+  @Test
+  public void modulesAreExecutedOnceAndNeverReExportImports() throws Exception {
+    var host = new Host();
+    host.sources.put(":base.bzl", "record('once')\nNAME='doc'");
+    host.sources.put(":a.bzl", "load(':base.bzl', 'NAME')\ndef a(): return NAME");
+    host.sources.put(":b.bzl", "load(':base.bzl', 'NAME')\nB = NAME");
+    host.run(
+        """
+        load(":a.bzl", alias = "a")
+        load(":b.bzl", "B")
+        record(alias(), B)
+        """);
+    assertEquals(List.of(List.of("once"), List.of("doc", "doc")), host.calls);
+    assertThrows(EvaluationException.class, () -> host.run("load(':a.bzl', 'NAME')"));
+  }
+
+  @Test
+  public void cyclesAreReportedAtLoadAndFunctionSites() {
+    var host = new Host();
+    host.sources.put(":a.bzl", "load(':b.bzl','B')\nA = B");
+    host.sources.put(":b.bzl", "load(':a.bzl','A')\nB = A");
+    var cycle = assertThrows(EvaluationException.class, () -> host.run("load(':a.bzl','A')"));
+    assertTrue(cycle.getMessage(), cycle.getMessage().contains(":a.bzl -> :b.bzl -> :a.bzl"));
+    assertEquals(":b.bzl", cycle.location().file());
+    var recursion =
+        assertThrows(EvaluationException.class, () -> host.run("def f(): return f()\nf()"));
+    assertTrue(recursion.getMessage(), recursion.getMessage().contains("recursive"));
+  }
+
+  @Test
+  public void callbackArgumentsAreSnapshotsWithSource() throws Exception {
+    var mutable = new ArrayList<>(List.of("before"));
+    var host =
+        new Host() {
+          @Override
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            if (args.isEmpty()) return mutable;
+            mutable.clear();
+            assertEquals(new Location("test.star", 2, 8), at);
+            assertEquals(List.of(List.of("before")), args);
+            assertNull(kwargs.get("missing"));
+            assertThrows(UnsupportedOperationException.class, args::clear);
+            assertThrows(UnsupportedOperationException.class, ((List<?>) args.getFirst())::clear);
+            assertThrows(UnsupportedOperationException.class, kwargs::clear);
+            return null;
+          }
+        };
+    host.run("data = record()\nrecord (data, missing=None)");
+    assertTrue(mutable.isEmpty());
+  }
+
+  @Test
+  public void noCallbacksBeforeStaticValidation() {
+    var host = new Host();
+    for (var bad :
+        List.of(
+            "def f(): return unknown",
+            "x = 2 ** 3",
+            "return True",
+            "x = 1 < 2 < 3",
+            "while True: pass",
+            "x = {**{}}",
+            "x = 2 is 2",
+            "def f(a: int): pass")) {
+      var ex = assertThrows(EvaluationException.class, () -> host.run("record('first')\n" + bad));
+      assertTrue(bad, ex.isSyntaxError());
+      assertTrue(host.calls.isEmpty());
+    }
+  }
+
+  @Test
+  public void interruptionsAndHostErrorsCrossTheGuestBoundary() {
+    var cancelled = new InterruptedException("cancelled");
+    var failure = new HostException("host rejected call");
+    var host =
+        new Host() {
+          @Override
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at)
+              throws HostException, InterruptedException {
+            if (args.isEmpty()) throw cancelled;
+            throw failure;
+          }
+        };
+    assertSame(cancelled, assertThrows(InterruptedException.class, () -> host.run("record()")));
+    var ex = assertThrows(EvaluationException.class, () -> host.run("record(False)"));
+    assertSame(failure, ex.getCause());
+    assertEquals(new Location("test.star", 1, 7), ex.location());
+  }
+
+  @Test
+  public void snapshotsLimitRepeatedReferencesBeforeCallingHost() {
+    var host = new Host();
+    var ex =
+        assertThrows(
+            EvaluationException.class,
+            () ->
+                host.run(
+                    """
+                    def tree():
+                        x = ["leaf"]
+                        for i in range(20):
+                            x = [x, x]
+                        return x
+                    record(tree())
+                    """));
+    assertTrue(ex.getMessage().contains("too large"));
+    assertTrue(host.calls.isEmpty());
+  }
+
+  @Test
+  public void budgetIncludesNestedLoops() {
+    var host =
+        new Host() {
+          @Override
+          public long maxSteps() {
+            return 10;
+          }
+        };
+    var ex =
+        assertThrows(EvaluationException.class, () -> host.run("record([i for i in range(50)])"));
+    assertTrue(ex.getMessage().contains("step limit"));
+    assertTrue(host.calls.isEmpty());
+    assertEquals(11, host.steps);
+  }
+}

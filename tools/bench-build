@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Measure cold and unchanged builds of a disposable C++ library and executable."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+from statistics import median
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = (ROOT / ".bazelversion").read_text().strip()
+SELECT = "--host_jvm_args=-Dtrufflestar.package=//app"
+
+
+def sample(workspace):
+    app = workspace / "app"
+    app.mkdir(parents=True)
+    (workspace / ".bazelversion").write_text(VERSION + "\n")
+    (workspace / "MODULE.bazel").write_text(
+        'module(name = "hello")\nbazel_dep(name = "rules_cc", version = "0.2.17")\n'
+    )
+    (app / "BUILD.bazel").write_text(
+        """load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "greeting",
+    srcs = ["greeting.cc"],
+    hdrs = ["greeting.h"],
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["main.cc"],
+    deps = [":greeting"],
+)
+"""
+    )
+    (app / "greeting.h").write_text("const char* greeting();\n")
+    (app / "greeting.cc").write_text(
+        '#include "app/greeting.h"\n\nconst char* greeting() { return "Hello, Bazel!"; }\n'
+    )
+    (app / "main.cc").write_text(
+        '#include <cstdio>\n#include "app/greeting.h"\n\n'
+        "int main() { return std::puts(greeting()) < 0; }\n"
+    )
+
+
+def benchmark(work, args):
+    workspace = work / "sample"
+    sample(workspace)
+    env = dict(os.environ, USE_BAZEL_VERSION=VERSION)
+    flags = [
+        "build",
+        "//app:hello",
+        "--jobs=4",
+        "--noshow_progress",
+        "--subcommands",
+        "--repo_env=ANDROID_HOME=",
+        "--disk_cache=",
+    ]
+    if sys.platform == "darwin":
+        # Use the system linker and let rules_cc recognize Xcode's SDKSettings.json.
+        env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        sdk = subprocess.check_output(
+            ["/usr/bin/xcrun", "--show-sdk-path"], text=True
+        ).strip()
+        flags.append(f"--repo_env=BAZEL_CXXOPTS=-std=c++17:-isystem:{sdk}")
+
+    def run(command):
+        start = time.perf_counter()
+        result = subprocess.run(
+            command,
+            cwd=workspace,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        seconds = time.perf_counter() - start
+        if result.returncode:
+            sys.exit(result.stdout)
+        return seconds, result.stdout
+
+    stock = args.stock.absolute()
+    native = args.native.resolve()
+    if run([stock, "--version"])[1].strip() != f"bazel {VERSION}":
+        sys.exit(f"Expected stock Bazel {VERSION}")
+    variants = {
+        "Stock, daemon": [stock],
+        "Stock, batch": [stock, "--batch"],
+        "Native, built-in": [native],
+        "Native, TruffleStar interpreter": [
+            native,
+            SELECT,
+            "--host_jvm_args=-Dpolyglot.engine.Compilation=false",
+            "--host_jvm_args=-Dpolyglot.engine.CompileImmediately=false",
+        ],
+        "Native, TruffleStar JIT": [native, SELECT],
+    }
+
+    def build(startup, cold):
+        elapsed, log = run([*startup, *flags])
+        if ("TruffleStar evaluating " in log) != (SELECT in startup):
+            sys.exit(f"Unexpected evaluator\n{log}")
+        actions = [line for line in log.splitlines() if line.startswith("SUBCOMMAND:")]
+        expected = [
+            "Compiling app/main.cc",
+            "Compiling app/greeting.cc",
+            "Linking app/hello",
+        ]
+        if (cold and not all(name in log for name in expected)) or (
+            not cold and actions
+        ):
+            sys.exit(f"Unexpected build actions\n{log}")
+        if (
+            subprocess.check_output([workspace / "bazel-bin/app/hello"])
+            != b"Hello, Bazel!\n"
+        ):
+            sys.exit("Incorrect program output")
+        return elapsed
+
+    # Install both distributions, populate the shared download cache and check JIT
+    # compilation outside the timed runs. Each pair gets its own new output base.
+    common = "--ignore_all_rc_files"
+    trace = work / "truffle.log"
+    build([stock, "--batch", common, f"--output_base={work}/stock"], True)
+    build(
+        [
+            native,
+            SELECT,
+            common,
+            f"--output_base={work}/native",
+            "--host_jvm_args=-Dpolyglot.engine.TraceCompilationDetails=true",
+            f"--host_jvm_args=-Dpolyglot.log.file={trace}",
+        ],
+        True,
+    )
+    log = trace.read_text()
+    if (
+        not any(
+            "opt done" in line and "|Tier 2|" in line and "/app/BUILD.bazel" in line
+            for line in log.splitlines()
+        )
+        or "opt deopt" in log
+    ):
+        sys.exit(f"Expected compiled BUILD file\n{log}")
+    flags.extend(["--repository_disable_download", "--lockfile_mode=error"])
+
+    measurements = {name: [] for name in variants}
+    names = list(variants)
+    for trial in range(args.runs):
+        for i, name in enumerate(names):
+            startup = [*variants[name], common, f"--output_base={work}/out-{trial}-{i}"]
+            try:
+                pair = [build(startup, True), build(startup, False)]
+            finally:
+                if variants[name] == [stock]:
+                    run([*startup, "shutdown"])
+            measurements[name].append(pair)
+            print(
+                f"{trial + 1}/{args.runs} {name:<34} {pair[0]:.3f}s {pair[1]:.3f}s",
+                file=sys.stderr,
+            )
+        names = names[1:] + names[:1]
+    print(f"{'Median wall time':<34} {'Cold':>8} {'Warm':>8}")
+    for name, pairs in measurements.items():
+        cold, warm = map(median, zip(*pairs))
+        print(f"{name:<34} {cold:7.3f}s {warm:7.3f}s")
+    if args.json:
+        args.json.write_text(
+            json.dumps(
+                {"columns": ["cold_s", "warm_s"], "samples": measurements}, indent=2
+            )
+            + "\n"
+        )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stock", type=Path, default=shutil.which("bazel"))
+    parser.add_argument("--native", type=Path, default=ROOT / "dist/bazel-native")
+    parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--json", type=Path)
+    options = parser.parse_args()
+    if not options.stock or options.runs < 1:
+        parser.error("provide a stock Bazel binary and at least one run")
+    with tempfile.TemporaryDirectory(prefix="ts-bench-") as temp:
+        benchmark(Path(temp), options)

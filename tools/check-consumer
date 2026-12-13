@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Verify the public API in a separate Bzlmod root or a temporary Bazel source tree."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BRIDGE = ROOT / "integration/bazel"
+
+
+def check_consumer():
+    subprocess.run(
+        [
+            "bazel",
+            "run",
+            "--lockfile_mode=off",
+            "--symlink_prefix=/",
+            "--repo_env=ANDROID_HOME=",
+            "--java_language_version=21",
+            "--tool_java_language_version=21",
+            "--java_runtime_version=remotejdk_25",
+            "--tool_java_runtime_version=remotejdk_25",
+            "//:consumer",
+        ],
+        cwd=ROOT / "integration/consumer",
+        check=True,
+    )
+
+
+def check_fork(archive, work, destination):
+    fork = work / "fork"
+    fork.mkdir()
+    subprocess.run(
+        ["tar", "-xzf", archive, "--strip-components=1", "-C", fork], check=True
+    )
+    if not destination:
+        subprocess.run([BRIDGE / "check-query", fork, "--build"], check=True)
+
+    package = Path("src/main/java/dev/trufflestar/bazel")
+    (fork / package).mkdir(parents=True, exist_ok=True)
+    for name in ("BazelBuildEvaluator.java", "BazelSmoke.java"):
+        shutil.copy2(BRIDGE / name, fork / package / name)
+    shutil.copy2(BRIDGE / "fork.BUILD.bazel", fork / package / "BUILD.bazel")
+    with (fork / "MODULE.bazel").open("a") as module:
+        module.write('\nbazel_dep(name = "trufflestar")\n')
+    subprocess.run(
+        ["patch", "-p1", "-i", BRIDGE / "package-loading.patch"], cwd=fork, check=True
+    )
+    if destination:
+        subprocess.run(
+            ["patch", "-p1", "-i", BRIDGE / "elide-jdk.patch"], cwd=fork, check=True
+        )
+    bazel = ["bazel", "--batch", f"--output_base={work}/output"]
+    flags = [
+        f"--override_module=trufflestar={ROOT}",
+        "--repo_env=ANDROID_HOME=",
+        "--jobs=8",
+        "--symlink_prefix=bazel-",
+        "--stamp",
+        "--embed_label=9.3.3-trufflestar",
+    ]
+    subprocess.run(
+        [
+            *bazel,
+            "run",
+            *flags,
+            "--jvmopt=--enable-native-access=ALL-UNNAMED",
+            f"//{package}:smoke",
+        ],
+        cwd=fork,
+        check=True,
+    )
+    if destination:
+        subprocess.run([*bazel, "build", *flags, "//src:bazel"], cwd=fork, check=True)
+        binary = fork / "bazel-bin/src/bazel"
+        subprocess.run(
+            [BRIDGE / "check-query", "--binary", binary, "--build", "--shenandoah"],
+            check=True,
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with binary.open("rb") as src, destination.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        shutil.copymode(binary, destination)
+        print(f"Verified patched Bazel saved to {destination}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bazel-archive", type=Path, help="trusted Bazel 9.3.3 source tar.gz"
+    )
+    parser.add_argument(
+        "--output-bazel", type=Path, help="build, test and save a new Bazel executable"
+    )
+    args = parser.parse_args()
+    if args.output_bazel and (not args.bazel_archive or args.output_bazel.exists()):
+        parser.error("--output-bazel requires --bazel-archive and a new output file")
+    os.environ["USE_BAZEL_VERSION"] = (ROOT / ".bazelversion").read_text().strip()
+    if args.bazel_archive:
+        with tempfile.TemporaryDirectory(prefix="trufflestar-bazel-") as directory:
+            check_fork(args.bazel_archive, Path(directory), args.output_bazel)
+    else:
+        check_consumer()

@@ -1,0 +1,198 @@
+package dev.trufflestar;
+
+import static org.junit.Assert.*;
+
+import java.util.List;
+import java.util.Set;
+import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.Source;
+import org.graalvm.polyglot.Value;
+import org.junit.After;
+import org.junit.Test;
+
+public final class StarLanguageTest {
+  private final Context context = newContext();
+
+  private static Context newContext() {
+    return Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build();
+  }
+
+  @After
+  public void close() {
+    context.close();
+  }
+
+  private static Source source(String name, String text) {
+    return Source.newBuilder("starlark", text, name).buildLiteral();
+  }
+
+  private Value build(String text) {
+    return context.eval(source("BUILD.bazel", text));
+  }
+
+  private PolyglotException failure(String file, String text) {
+    var ex = assertThrows(PolyglotException.class, () -> context.eval(source(file, text)));
+    assertTrue(ex.toString(), ex.isGuestException());
+    assertFalse(ex.toString(), ex.isInternalError());
+    assertNotNull(ex.toString(), ex.getSourceLocation());
+    return ex;
+  }
+
+  @Test
+  public void immutableStructuredResult() {
+    assertEquals(0, build("# empty package").getArraySize());
+    var result =
+        build(
+            """
+            PREFIX = "doc/"
+            filegroup(name = 'ab' + 'c', srcs = [PREFIX + "one"] + ["two"])
+            filegroup(srcs = [], name = "empty")
+            """);
+    assertEquals(2, result.getArraySize());
+    var first = result.getArrayElement(0);
+    assertEquals(Set.of("name", "srcs"), first.getMemberKeys());
+    assertEquals("abc", first.getMember("name").asString());
+    assertEquals("doc/one", first.getMember("srcs").getArrayElement(0).asString());
+    assertEquals("two", first.getMember("srcs").getArrayElement(1).asString());
+    assertEquals(0, result.getArrayElement(1).getMember("srcs").getArraySize());
+    assertThrows(UnsupportedOperationException.class, () -> first.putMember("name", "changed"));
+    assertThrows(UnsupportedOperationException.class, () -> result.setArrayElement(0, "changed"));
+  }
+
+  @Test
+  public void assertIsAnIdentifierInStarlark() {
+    var result = build("assert = ['ok']\nfilegroup(name='test', srcs=assert)");
+    assertEquals("ok", result.getArrayElement(0).getMember("srcs").getArrayElement(0).asString());
+    assertTrue(failure("BUILD", "assert False").isSyntaxError());
+  }
+
+  @Test
+  public void comprehensionHasItsOwnScope() {
+    var first =
+        build(
+                """
+                x = ["one", "two"]
+                y = ["p/" + x for x in x]
+                filegroup(name = "docs", srcs = y + x)
+                """)
+            .getArrayElement(0);
+    assertEquals(List.of("p/one", "p/two", "one", "two"), first.getMember("srcs").as(List.class));
+    assertTrue(failure("BUILD", "a = [v for v in []]\nb = v").isSyntaxError());
+  }
+
+  @Test
+  public void macroSeesItsDefiningModuleAndEachPackageGetsFreshState() {
+    context.eval(
+        source(
+            "defs.bzl",
+            """
+            "Module docstring."
+            def docs(stem, name):
+                "Macro docstring."
+                files = [stem + _SUFFIX]
+                native.filegroup(name = name, srcs = files)
+            _SUFFIX = ".md"
+            """));
+    var entry =
+        source(
+            "BUILD",
+            """
+            load(":defs.bzl", "docs")
+            _SUFFIX = ".py"
+            docs("one", name = "a")
+            docs(name = "b", stem = "two")
+            """);
+    for (int i = 0; i < 2; i++) {
+      var result = context.eval(entry);
+      assertEquals(2, result.getArraySize());
+      assertEquals(
+          "two.md", result.getArrayElement(1).getMember("srcs").getArrayElement(0).asString());
+    }
+    try (var other = newContext()) {
+      var ex = assertThrows(PolyglotException.class, () -> other.eval(entry));
+      assertTrue(ex.getMessage().contains("no module supplied"));
+    }
+  }
+
+  @Test
+  public void failedModulesAreNeverPublished() {
+    failure("bad.bzl", "X = [] + 'bad'");
+    failure("BUILD", "load(':bad.bzl', 'X')");
+    failure("BUILD", "load('//foo:defs.bzl', 'x')");
+    context.eval(source("bad.bzl", "X = ['ok']\n_Y = []"));
+    failure("bad.bzl", "X = []");
+    failure("BUILD", "load(':bad.bzl', '_Y')");
+    failure("BUILD", "load(':bad.bzl', 'missing')");
+    var result = build("load(':bad.bzl', 'X')\nfilegroup(name='ok', srcs=X)");
+    assertEquals("ok", result.getArrayElement(0).getMember("srcs").getArrayElement(0).asString());
+  }
+
+  @Test
+  public void rejectsUnsupportedSyntaxBeforeExecution() {
+    for (String snippet :
+        List.of(
+            "import os",
+            "def f(): pass",
+            "while True: pass",
+            "x = 1.23",
+            "x = 'a' 'b'",
+            "x = ('a'\n 'b')",
+            "x = f'{abc}'",
+            "x = r's'",
+            "x = b's'",
+            "x = '\\q'",
+            "x = [s for s in [] if s is None]",
+            "x = object.attr",
+            "K = 'no'",
+            "x = y = []",
+            "x = []\nx = []",
+            "x = []\nload(':d.bzl', 'f')",
+            "filegroup('x', [])",
+            "open('BUILD')",
+            "load('', 'x')",
+            "x = [",
+            "filegroup(name='a', name='b', srcs=[])")) {
+      var ex = failure("BUILD", "filegroup(name='bad', srcs='not a list')\n" + snippet);
+      assertTrue(snippet + " -> " + ex, ex.isSyntaxError());
+    }
+    for (String snippet :
+        List.of(
+            "def f(x: int): pass",
+            "def f(x): import sys",
+            "def f(x): return y",
+            "native.filegroup(name='a', srcs=[])",
+            "def f(): load(':x.bzl', 'x')")) {
+      assertTrue(failure("defs.bzl", snippet).isSyntaxError());
+    }
+  }
+
+  @Test
+  public void reportsGuestRuntimeFailures() {
+    for (String snippet :
+        List.of(
+            "x = [] + 'x'",
+            "x = x",
+            "filegroup(name=[], srcs=[])",
+            "filegroup(name='x', srcs=[[]])",
+            "x = [c for c in 'abc']",
+            "filegroup(name='x', srcs=[])\nfilegroup(name='x', srcs=[])")) {
+      assertFalse(failure("BUILD", snippet).isSyntaxError());
+    }
+    context.eval(source("defs.bzl", "def f(a, b):\n    native.filegroup(name=a, srcs=b)"));
+    for (String call : List.of("f('a')", "f('a', a=[])", "f(a='a', c=[])")) {
+      assertFalse(failure("BUILD", "load(':defs.bzl', 'f')\n" + call).isSyntaxError());
+    }
+    var ex = failure("BUILD", "load(':defs.bzl', 'f')\nf('a', 'oops')");
+    assertEquals("defs.bzl", ex.getSourceLocation().getSource().getName());
+    assertEquals(2, ex.getSourceLocation().getStartLine());
+  }
+
+  @Test
+  public void reportsPreciseSourceAfterSupplementaryCharacters() {
+    var ex = failure("BUILD", "# heading\r\nx = ['📘', missing]\r\n");
+    assertTrue(ex.isSyntaxError());
+    assertEquals(2, ex.getSourceLocation().getStartLine());
+    assertEquals("missing", ex.getSourceLocation().getCharacters().toString());
+  }
+}
