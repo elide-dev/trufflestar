@@ -1,5 +1,37 @@
 # Native Bazel build measurements
 
+## Static Elide musl on `linux-amd64-hwbench`, 2026-12-13
+
+The [static build](../README.md#static-linux-x86-64-distribution) at [1c11c8c](https://github.com/elide-dev/trufflestar/commit/1c11c8cd4b8ee9465aecfded2fabb9395ff51efc) ran **3.49× faster cold and 2.22× faster warm** than the stock daemon. The 91 MiB distribution includes the launcher, server and six helpers. All eight executables passed the static ELF checks. In a scratch container the binary printed its version offline and evaluated a BUILD file with access to the Bazel Central Registry.
+
+The [first run](linux-amd64-musl.json) rotated the three distributions through ten cold and unchanged builds per configuration on the same guest. The native JIT rows use the same opt-in package. Both optimized servers used profiles trained on this project shape. The [second run](linux-amd64-musl-thp-off.json) set `MIMALLOC_ALLOW_THP=0` for the benchmark process and its children. Each file includes separate native interpreter and built-in evaluator controls. The glibc executable is `baseline-1` in both files.
+
+| Run | Daemon | Cold | Warm | Cold instructions | Warm instructions | Cold server RSS | Warm server RSS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default | Stock JVM | 1,798.14 ms | 75.43 ms | 42.097 B | 1,707 M | 343 MiB | 364 MiB |
+| Default | glibc JIT | 517.52 ms | 29.59 ms | 4.228 B | 155 M | 360 MiB | 374 MiB |
+| Default | musl JIT | 515.10 ms | 34.00 ms | 4.201 B | 156 M | 445 MiB | 512 MiB |
+| THP off in mimalloc | Stock JVM | 1,791.14 ms | 79.00 ms | 41.732 B | 1,894 M | 343 MiB | 364 MiB |
+| THP off in mimalloc | glibc JIT | 521.02 ms | 29.92 ms | 4.229 B | 155 M | 360 MiB | 375 MiB |
+| THP off in mimalloc | musl JIT | 509.06 ms | 32.42 ms | 4.213 B | 157 M | 366 MiB | 390 MiB |
+
+* The default musl build matched glibc closely on cold time. Warm time was 15% higher. In each run one of the ten musl JIT warm builds took about 784 ms. The other nine finished in 30–36 ms. Both outliers are included in the medians. Their instruction counts were similar to the other warm trials. The built-in evaluator also had warm outliers at 788 ms and 1,036 ms. The cause is unresolved.
+* Disabling transparent huge pages in mimalloc reduced median musl warm server RSS by 122 MiB on this guest. The client peak fell from 20.3 to 9.7 MiB. The binary keeps the allocator defaults because the tradeoff may vary by host and workload. The setting applies to the process and does not change the kernel configuration.
+* Times are end-to-end medians. Instructions combine client and server within each invocation and exclude compiler processes. RSS is the median of the sampled server peaks. The [method below](#build-and-measurement-details) covers measurement limits.
+
+Two clean Actions builds at the same revision ran five additional trials each on the same guest. They used the default allocator settings and included batch controls.
+
+* The [musl workflow](https://github.com/elide-dev/trufflestar/actions/runs/49177208838) measured 516.64 ms cold and 34.19 ms warm, compared with 1,809.66 ms and 78.01 ms for stock. One hardware counter returned zero on the first attempt. The [recorded samples](linux-amd64-musl-ci.json) come from the complete second attempt with the same binaries and all counters required.
+* The [glibc workflow](https://github.com/elide-dev/trufflestar/actions/runs/49177209896) measured 530.38 ms cold and 32.12 ms warm, compared with 1,803.80 ms and 81.24 ms for stock. The [glibc samples](linux-amd64-glibc-ci.json) also include a 781 ms warm JIT trial, so the intermittent pauses occurred with both runtime libraries.
+
+To repeat the comparison with both distributions on the same host, run the following twice, adding `MIMALLOC_ALLOW_THP=0` before the second invocation and choosing a new output filename.
+
+```sh
+tools/bench-build --stock /path/to/bazel-9.3.3 --daemons --runs 10 --require-metrics \
+  --baseline-native dist/bazel-native-linux-amd64 \
+  --native dist/bazel-native-linux-amd64-musl --json dist/perf-linux-musl.json
+```
+
 ## Optimized native Bazel, 2026-12-13
 
 On the dedicated Linux host, native Bazel with TruffleStar JIT was **3.39× faster cold and 2.81× faster warm** than the stock Bazel 9.3.3 daemon. It executed 90% and 92% fewer measured instructions. Sampled peak server RSS rose 6.8% and 4.9%.
