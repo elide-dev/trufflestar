@@ -13,7 +13,7 @@ VERSION = (ROOT / ".bazelversion").read_text().strip()
 LABEL = VERSION + "-trufflestar-native"
 
 
-def verify(binary, workspace):
+def verify(binary, work):
     with ZipFile(binary) as archive:
         names = archive.namelist()
         if not (
@@ -29,6 +29,9 @@ def verify(binary, workspace):
             for name in names
         ):
             raise SystemExit("Unexpected JVM or Java bytecode in native distribution")
+    # Bazel's Linux repository contents cache must be outside the main repo.
+    workspace = work / "workspace"
+    workspace.mkdir()
     (workspace / "MODULE.bazel").write_text('module(name = "native_check")\n')
 
     def invoke(*args):
@@ -37,7 +40,7 @@ def verify(binary, workspace):
                 binary,
                 "--batch",
                 "--ignore_all_rc_files",
-                f"--output_user_root={workspace}/cache",
+                f"--output_user_root={work}/cache",
                 *args,
             ],
             cwd=workspace,

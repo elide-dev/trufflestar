@@ -54,8 +54,10 @@ integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz \
 
 ## Compare cold and warm builds
 
+See the [recorded measurements](results/README.md) for client and server comparisons.
+
 ```sh
-tools/bench-build --native dist/bazel-native-opt --baseline-native dist/bazel-native \
+tools/bench-build --native dist/bazel-native-opt \
   --daemons --runs 5 --json dist/perf.json
 tools/report-bench dist/perf.json
 ```
