@@ -110,6 +110,8 @@ abstract class Statement extends Node {
 
   static final class Load extends Statement {
     private final String label;
+
+    @CompilationFinal(dimensions = 1)
     private final String[] symbols;
 
     @CompilationFinal(dimensions = 1)
@@ -223,7 +225,7 @@ abstract class Statement extends Node {
 
   /** Parameters occupy the first frame slots, followed by optional *args and **kwargs. */
   record Signature(String name, List<String> params, int positional, boolean star, boolean kwargs) {
-    @TruffleBoundary
+    @TruffleBoundary(transferToInterpreterOnException = false)
     Object[] bind(List<Object> args, Map<String, Object> keywords, Object[] defaults, Node site) {
       if (args.size() > positional && !star)
         throw new StarException(name + ": too many arguments", site);

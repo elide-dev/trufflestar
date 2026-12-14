@@ -55,9 +55,20 @@ maven.install(
 )
 use_repo(maven, maven = "trufflestar_maven")
 
-# Downloaded only by the optional Elide JDK and Native Image builds.
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
+# The released plugin bundles its rule policy and needs no transitive jars.
+http_file(
+    name = "trufflecheck_errorprone",
+    downloaded_file_path = "trufflecheck-errorprone-0.2.0.jar",
+    sha256 = "5a2296d8cdad363e1f19991e3805feafc4d55930696e8680218b129fa10f4787",
+    urls = [
+        "https://maven.elide.dev/dev/elide/trufflecheck-errorprone/0.2.0/trufflecheck-errorprone-0.2.0.jar",
+        "https://github.com/elide-dev/trufflecheck/releases/download/v0.2.0/trufflecheck-errorprone-0.2.0.jar",
+    ],
+)
+
+# Downloaded only by the optional Elide JDK and Native Image builds.
 ELIDE_CE = ELIDE_REPO + "/dist/graalvm-ce-" + ELIDE_VERSION + "-"
 
 http_file(

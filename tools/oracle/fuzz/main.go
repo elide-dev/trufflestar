@@ -1,0 +1,110 @@
+// Command fuzz generates small programs and evaluates them with the pinned Go interpreter.
+package main
+
+import (
+	"encoding/base64"
+	"flag"
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"strconv"
+	"strings"
+
+	"go.starlark.net/starlark"
+	"go.starlark.net/syntax"
+)
+
+// Bound depth, integer growth and shift counts independently of the guest's step limit.
+func integer(r *rand.Rand, depth int) string {
+	if depth == 0 {
+		return strconv.Itoa(r.IntN(201) - 100)
+	}
+	left := integer(r, depth-1)
+	ops := [...]string{"+", "-", "*", "^", "&", "|", "//", "%", "<<", ">>"}
+	op := ops[r.IntN(len(ops))]
+	var right string
+	switch op {
+	case "//", "%":
+		right = strconv.Itoa((1 + r.IntN(31)) * (2*r.IntN(2) - 1))
+	case "<<", ">>":
+		right = strconv.Itoa(r.IntN(80))
+	default:
+		right = integer(r, depth-1)
+	}
+	return fmt.Sprintf("(%s %s %s)", left, op, right)
+}
+
+func program(seed uint64, index int) (source, wantError string) {
+	// Independent streams let a worker replay any case without evaluating its predecessors.
+	r := rand.New(rand.NewPCG(seed, uint64(index)))
+	x, y := integer(r, 3), integer(r, 2)
+	start, stop := r.IntN(25)-12, r.IntN(25)-12
+	step := (r.IntN(4) + 1) * (2*r.IntN(2) - 1)
+	if index%9 == 8 {
+		// Each interpreter must reject these with the same runtime error category.
+		if index%2 == 0 {
+			return fmt.Sprintf("result = %s // (%d - %d)", x, start, start), "division by zero"
+		}
+		return fmt.Sprintf("result = [%s, %s][%d]", x, y, 2+r.IntN(100)), "out of range"
+	}
+	switch index % 9 {
+	case 0:
+		source = fmt.Sprintf("result = [%s, %s, ~%[1]s, %[1]s < %[2]s]", x, y)
+	case 1:
+		source = fmt.Sprintf("xs = [%s, %s, %d]\nresult = [xs[%d], sorted(xs, reverse=True), xs * %d]", x, y, start, r.IntN(6)-3, r.IntN(5))
+	case 2:
+		source = fmt.Sprintf("xs = range(%d, %d, %d)\nresult = [list(xs), %d in xs, len(xs), any(xs)]", start, stop, step, r.IntN(21)-10)
+	case 3:
+		source = fmt.Sprintf("x = %s\nresult = [[x * %d for x in range(%d) if x %% %d != 0], x]", x, start, r.IntN(25), r.IntN(5)+1)
+	case 4:
+		source = fmt.Sprintf("d = {\"a\": %s, \"b\": %s}\nresult = [d.get(\"z\", None), d.keys(), d | {\"a\": %d}]", x, y, start)
+	case 5:
+		source = fmt.Sprintf("x = %s\nresult = [(x if x else %s), (x == 0 or x // x), (True or fail(\"dead\"))]", x, y)
+	case 6:
+		// Keep strings ASCII so UTF-8 byte and UTF-16 code-unit indexing coincide.
+		const alphabet = "aB_ ./\\\"\t\n"
+		s := make([]byte, r.IntN(20)+1)
+		for i := range s {
+			s[i] = alphabet[r.IntN(len(alphabet))]
+		}
+		source = fmt.Sprintf("s = %q\nresult = [s[-1], s.strip().upper(), \"-\".join(s.split(\"_\")), s.replace(\"B\", \"ab\")]", s)
+	default:
+		source = fmt.Sprintf(`def total(xs, bias=%d):
+    n = bias
+    for x in xs:
+        if x %% 3:
+            n += x
+    return n
+xs = range(%d, %d, %d)
+result = [total(xs), total(*[xs], **{"bias": %s})]`, start, start, stop, step, x)
+	}
+	return source, ""
+}
+
+func main() {
+	log.SetFlags(0)
+	seed := flag.Uint64("seed", 20261213, "generator seed")
+	start := flag.Int("start", 0, "first case index")
+	count := flag.Int("cases", 512, "number of programs")
+	flag.Parse()
+	if flag.NArg() != 0 || *start < 0 || *start > 1_000_000_000 || *count < 1 || *count > 10_000 {
+		log.Fatal("expected --start in 0..1000000000 and --cases in 1..10000")
+	}
+	fmt.Printf("%d %d %d\n", *seed, *start, *count)
+	for offset := range *count {
+		index := *start + offset
+		source, wantError := program(*seed, index)
+		thread := &starlark.Thread{Name: "fuzz"}
+		thread.SetMaxExecutionSteps(10_000)
+		globals, err := starlark.ExecFileOptions(&syntax.FileOptions{}, thread, "case.star", source, nil)
+		expected := ""
+		if runtimeError, ok := err.(*starlark.EvalError); ok && wantError != "" && strings.Contains(runtimeError.Error(), wantError) {
+			expected = "!" + wantError
+		} else if err != nil || wantError != "" {
+			log.Fatalf("Unexpected Go result (error %v, expected error fragment %q)\nReplay with tools/fuzz/check --seed %d --start %d --cases 1\n%s", err, wantError, *seed, index, source)
+		} else {
+			expected = globals["result"].String()
+		}
+		fmt.Printf("%s\t%s\n", base64.StdEncoding.EncodeToString([]byte(source)), expected)
+	}
+}

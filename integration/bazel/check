@@ -38,20 +38,34 @@ def main():
                 temporary,
                 HERE / "BazelBuildEvaluator.java",
                 HERE / "BazelSmoke.java",
+                HERE / "BazelCases.java",
             ],
             check=True,
         )
-        subprocess.run(
-            [
-                java,
-                "--enable-native-access=ALL-UNNAMED",
-                "--sun-misc-unsafe-memory-access=allow",
-                "-cp",
-                temporary + os.pathsep + classpath,
-                "dev.trufflestar.bazel.BazelSmoke",
-            ],
-            check=True,
-        )
+        for main in ("BazelSmoke", "BazelCases"):
+            result = subprocess.run(
+                [
+                    java,
+                    "-ea:dev.trufflestar...",
+                    "-Xcheck:jni",
+                    "--enable-native-access=ALL-UNNAMED",
+                    "--sun-misc-unsafe-memory-access=allow",
+                    "-cp",
+                    temporary + os.pathsep + classpath,
+                    f"dev.trufflestar.bazel.{main}",
+                    HERE / "cases",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            print(result.stdout, end="")
+            result.check_returncode()
+            if (
+                "WARNING in native method" in result.stdout
+                or "WARNING: JNI" in result.stdout
+            ):
+                raise SystemExit(f"{main} failed JNI checks")
 
 
 if __name__ == "__main__":

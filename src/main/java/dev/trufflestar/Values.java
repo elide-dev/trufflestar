@@ -65,7 +65,7 @@ final class Values {
     throw new StarException("expected string, got " + type(value), at);
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   static Object unary(UnaryOpTy op, Object x, Node at) {
     if (op == UnaryOpTy.Not) return !truth(x);
     if (!(x instanceof BigInteger i)) throw new StarException("expected int, got " + type(x), at);
@@ -77,7 +77,7 @@ final class Values {
     };
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   static Object binary(OperatorTy op, Object x, Object y, Node at) {
     if (x instanceof BigInteger a && y instanceof BigInteger b) {
       return switch (op) {
@@ -176,7 +176,7 @@ final class Values {
     throw new StarException("cannot repeat " + type(x), at);
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   static boolean compare(CmpOpTy op, Object x, Object y, Node at) {
     return switch (op) {
       case Eq -> x.equals(y);
@@ -225,7 +225,7 @@ final class Values {
     return List.copyOf(items);
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   static Map<Object, Object> dict(List<Object> keys, List<Object> values, Node at) {
     var result = new LinkedHashMap<Object, Object>();
     for (int i = 0; i < keys.size(); i++) {
@@ -249,7 +249,7 @@ final class Values {
     throw new StarException(type(value) + " is not iterable", at);
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   static Object index(Object x, Object subscript, Node at) {
     if (x instanceof Map<?, ?> map) {
       Object result = map.get(key(subscript, at));
@@ -344,7 +344,7 @@ final class Values {
     };
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   static Object builtin(String name, List<Object> args, Map<String, Object> kwargs, Node at) {
     if (name.equals("dict")) {
       arity(name, args, 0, 1, at);
@@ -405,7 +405,7 @@ final class Values {
     }
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   static Object method(
       Object receiver, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
     if (!kwargs.isEmpty()) throw new StarException(name + " does not accept named arguments", at);

@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Run the same bounded correctness checks in any linked worktree or CI."""
+
+import argparse
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BUDGET = 270
+
+
+def reference(ref):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    if ref:
+        return git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
+    if git("branch", "-r", "--list", "origin/main"):
+        base = git("merge-base", "HEAD", "origin/main")
+        if git("ls-tree", base, "--", "LEDGER.md"):
+            return base
+        print("The merge base predates the ledger. Checking against HEAD.")
+    return git("rev-parse", "HEAD")
+
+
+def run(command, deadline):
+    start = time.monotonic()
+    if start >= deadline:
+        raise SystemExit("Verification budget exhausted before " + command[0])
+    print("\n+ " + " ".join(command), flush=True)
+    process = subprocess.Popen(command, cwd=ROOT, start_new_session=True)
+    try:
+        code = process.wait(timeout=max(0, deadline - time.monotonic()))
+    except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+        # Stop wrapper scripts and their children together. Bazel manages its
+        # persistent server separately for this worktree's output base.
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        except ProcessLookupError:
+            pass
+        if isinstance(exc, KeyboardInterrupt):
+            raise
+        raise SystemExit("Deadline exceeded during " + command[0]) from exc
+    print(f"{command[0]} finished in {time.monotonic() - start:.1f}s", flush=True)
+    if code:
+        raise SystemExit(f"{command[0]} failed (exit {code})")
+
+
+def main():
+    start = time.monotonic()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base",
+        help="compare against this Git revision (default merge base with origin/main, otherwise HEAD)",
+    )
+    parser.add_argument(
+        "--task", help="also require the selected task's cases to match Bazel"
+    )
+    parser.add_argument(
+        "--proof", help="changed test or report for a task without BUILD cases"
+    )
+    parser.add_argument(
+        "--seconds", type=int, default=BUDGET, help="shorten the overall deadline"
+    )
+    args = parser.parse_args()
+    if not 0 < args.seconds <= BUDGET:
+        parser.error(f"--seconds must be between 1 and {BUDGET}")
+    base = reference(args.base)
+    target = ["--task", args.task] if args.task else []
+    if args.proof:
+        target += ["--proof", args.proof]
+    os.environ["USE_BAZEL_VERSION"] = (ROOT / ".bazelversion").read_text().strip()
+    commands = [
+        ["tools/ledger", "check", "--base", base, *target],
+        [sys.executable, "tools/test_ledger.py"],
+        [sys.executable, "tools/corpus/test_check.py"],
+        ["bazel", "test", "--jobs=2", "--nocache_test_results", "//..."],
+        ["tools/corpus/check", "--base", base],
+        ["tools/fuzz/check"],
+        ["integration/bazel/check"],
+        ["tools/compare"],
+        ["tools/check-consumer"],
+    ]
+    for command in commands:
+        run(command, start + args.seconds)
+    print(
+        f"PASS: {len(commands)} checks in {time.monotonic() - start:.1f}s (budget {args.seconds}s)"
+    )
+
+
+if __name__ == "__main__":
+    main()

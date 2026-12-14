@@ -1,0 +1,59 @@
+name: Compatibility
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compatibility-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: tools/oracle/go.mod
+          cache-dependency-path: tools/oracle/go.sum
+      - name: Install stock Bazel and prefetch the two Bzlmod roots' JVM rules
+        shell: bash
+        run: |
+          test "$(cat .bazelversion)" = 9.3.3
+          cd "$RUNNER_TEMP"
+          mkdir -p bin distdir
+          curl -fsSL --retry 3 -o bin/bazel \
+            https://releases.bazel.build/9.3.3/release/bazel-9.3.3-linux-x86_64
+          for release in bazelbuild/6.6 bazel-contrib/6.7; do
+            version=${release#*/}
+            file="rules_jvm_external-$version.tar.gz"
+            curl -fsSL --retry 3 -o "distdir/$file" \
+              "https://mirror.bazel.build/github.com/${release%/*}/rules_jvm_external/releases/download/$version/$file"
+          done
+          sha256sum --check <<'EOF_CHECK'
+          24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334  bin/bazel
+          3afe5195069bd379373528899c03a3072f568d33bd96fe037bd43b1f590535e7  distdir/rules_jvm_external-6.6.tar.gz
+          a1e351607f04fed296ba33c4977d3fe2a615ed50df7896676b67aac993c53c18  distdir/rules_jvm_external-6.7.tar.gz
+          EOF_CHECK
+          chmod +x bin/bazel
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          printf 'common --distdir=%s/distdir\n' "$RUNNER_TEMP" >> "$HOME/.bazelrc"
+      - name: Check compatibility against the base commit
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then BASE=HEAD; fi
+          git rev-parse --verify "$BASE^{commit}"
+          # Bootstrap only when the previous commit predates the ledger.
+          if [[ -z "$(git ls-tree "$BASE" -- LEDGER.md)" ]]; then BASE=HEAD; fi
+          tools/verify --base "$BASE"

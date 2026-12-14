@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# A failed oracle or JVM must fail the check, including after partial output.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+  exec go -C tools/oracle run -mod=readonly ./fuzz --help
+fi
+bazel build //tools/fuzz:differential
+go -C tools/oracle run -mod=readonly ./fuzz "$@" | bazel-bin/tools/fuzz/differential

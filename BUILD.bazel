@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
-load("@rules_java//java:defs.bzl", "java_binary", "java_library", "java_plugin", "java_test")
+load("@rules_java//java:defs.bzl", "java_binary", "java_import", "java_library", "java_plugin", "java_test")
 load("//:native.bzl", "native_cli")
 
 # In Starlark, assert is an ordinary identifier. Derive a separate parser from
@@ -40,13 +40,80 @@ java_plugin(
     deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
 )
 
+# Trufflecheck 0.2.0, loaded by JavaBuilder's Error Prone. The plugin
+# has no processor class and stays off the runtime classpath.
+java_import(
+    name = "trufflecheck_jar",
+    jars = ["@trufflecheck_errorprone//file"],
+)
+
+TRUFFLECHECK_INIT = "tools/trufflecheck/buildtime.txt"
+
+java_plugin(
+    name = "trufflecheck",
+    data = [TRUFFLECHECK_INIT],
+    deps = [":trufflecheck_jar"],
+)
+
+# Resolve the policy input under both root and external Bzlmod execroots.
+TRUFFLECHECK_ROOT = package_relative_label("//:trufflecheck").workspace_root
+
+# Promote the complete 0.2.0 rule set, including the two opt-in checks.
+TRUFFLECHECK_OPTS = [
+    "-Werror",
+    # The standalone host implements workspace I/O for guest code.
+    "-XepOpt:Trufflecheck:restricted.hostservice.allow=dev.trufflestar.PackageHost",
+    "-XepOpt:Trufflecheck:classinit.buildtime=" + (TRUFFLECHECK_ROOT + "/" if TRUFFLECHECK_ROOT else "") + TRUFFLECHECK_INIT,
+    "-XepOpt:Trufflecheck:language.scope=dev.trufflestar",
+    "-Xep:TruffleBlockingInNode:ERROR",
+    "-Xep:TruffleBoundaryExceptionPolicy:ERROR",
+    "-Xep:TruffleBuildTimeMutableStatic:ERROR",
+    "-Xep:TruffleBytecodeSwitch:ERROR",
+    "-Xep:TruffleCallWithoutLocation:ERROR",
+    "-Xep:TruffleChildWriteWithoutInsert:ERROR",
+    "-Xep:TruffleChildrenLoop:ERROR",
+    "-Xep:TruffleCompilationFinalDimensions:ERROR",
+    "-Xep:TruffleCompilationFinalWrite:ERROR",
+    "-Xep:TruffleDeclaredType:ERROR",
+    "-Xep:TruffleDeoptLoop:ERROR",
+    "-Xep:TruffleDeprecatedApi:ERROR",
+    "-Xep:TruffleDslSuppressions:ERROR",
+    "-Xep:TruffleExecuteNamedHelper:ERROR",
+    "-Xep:TruffleFastPathRecursion:ERROR",
+    "-Xep:TruffleFieldUpdaterConstant:ERROR",
+    "-Xep:TruffleForbiddenCollection:ERROR",
+    "-Xep:TruffleFrameEscape:ERROR",
+    "-Xep:TruffleGenericCatch:ERROR",
+    "-Xep:TruffleGuestLoop:ERROR",
+    "-Xep:TruffleHostInterop:ERROR",
+    "-Xep:TruffleHostValueInImageHeap:ERROR",
+    "-Xep:TruffleInlinedNodeTarget:ERROR",
+    "-Xep:TruffleInteropSizeNarrowing:ERROR",
+    "-Xep:TruffleLegacyProfile:ERROR",
+    "-Xep:TruffleMissingBoundary:ERROR",
+    "-Xep:TruffleMutableNodeField:ERROR",
+    "-Xep:TruffleNodeChildren:ERROR",
+    "-Xep:TruffleNonConstantNodeState:ERROR",
+    "-Xep:TrufflePeConstantQueryIgnored:ERROR",
+    "-Xep:TruffleRestrictedApi:ERROR",
+    "-Xep:TruffleRuntimeInitConstant:ERROR",
+    "-Xep:TruffleSkippedException:ERROR",
+    "-Xep:TruffleSlowPathInline:ERROR",
+    "-Xep:TruffleStackfulException:ERROR",
+    "-Xep:TruffleStaticContextState:ERROR",
+    "-Xep:TruffleSystemPropertyOption:ERROR",
+    "-Xep:TruffleUncachedOnFastPath:ERROR",
+]
+
 java_library(
     name = "starlark",
     srcs = glob(
         ["src/main/java/dev/trufflestar/*.java"],
         exclude = ["**/Main.java"],
     ),
+    javacopts = TRUFFLECHECK_OPTS,
     plugins = [
+        ":trufflecheck",
         ":language_registration",
         ":interop",
     ],

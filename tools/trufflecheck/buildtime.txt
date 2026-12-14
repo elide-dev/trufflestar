@@ -1,0 +1,2 @@
+# Matches --initialize-at-build-time in native.bzl and integration/native/build-bazel.
+dev.trufflestar

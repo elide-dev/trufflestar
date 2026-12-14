@@ -2,6 +2,8 @@
 
 TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.3.3](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. TruffleStar reuses the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
 
+See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. In particular, a loaded macro can mutate a copy of a BUILD list and silently change the graph. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
+
 ## Try it inside Bazel
 
 The fork can opt a single package into TruffleStar. Bazel still parses and validates the BUILD file, resolves loads through Skyframe, runs the loaded `.bzl` files and supplies its own rule functions, globber and package builder. TruffleStar evaluates the BUILD body on the loading thread. Bazel analyzes the resulting rules and executes their actions. Omitting the package property keeps Bazel's original evaluator.
@@ -104,4 +106,4 @@ The evaluator supports arbitrary-precision integers, booleans, None, strings, im
 
 * Mutable containers, tuple semantics, floats, multiple comprehension clauses, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use lists.
 * The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and still has conversion limitations.
-* Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. Performance, concurrent package loads and full Bazel compatibility remain unmeasured.
+* Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. The published timings cover small fixtures. Concurrent package loads and whole-workspace compatibility remain open.

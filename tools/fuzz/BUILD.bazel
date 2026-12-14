@@ -1,0 +1,13 @@
+load("@rules_java//java:defs.bzl", "java_binary")
+
+java_binary(
+    name = "differential",
+    srcs = ["Differential.java"],
+    jvm_flags = [
+        "-Xmx384m",
+        "--enable-native-access=ALL-UNNAMED",
+        "--sun-misc-unsafe-memory-access=allow",
+    ],
+    main_class = "dev.trufflestar.fuzz.Differential",
+    deps = ["//:starlark"],
+)

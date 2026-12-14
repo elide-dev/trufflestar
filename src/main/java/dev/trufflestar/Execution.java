@@ -35,7 +35,7 @@ final class Execution {
     this.env = env;
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   void enterFunction(Statement.Function function, Node site) {
     if (!active.add(function.target())) {
       throw new StarException("recursive call to " + function.signature().name(), site);
@@ -48,7 +48,7 @@ final class Execution {
   }
 
   // Keep module loading, host code and its Java collections out of guest compilation.
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   void start(String file, Node where) {
     if (loading.isEmpty()) {
       remaining = Math.max(0, host.maxSteps());
@@ -64,7 +64,7 @@ final class Execution {
     loading.remove(file);
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   void publish(String name, StarLanguage.Module module, Node where) {
     if (modules.putIfAbsent(name, module) != null)
       throw new StarException("duplicate module " + name, where);
@@ -89,7 +89,7 @@ final class Execution {
     Object get() throws HostException, InterruptedException;
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   Object invoke(Node node, Callback action) {
     try {
       return convert(action.get(), true, node);
@@ -168,7 +168,7 @@ final class Execution {
                 loc));
   }
 
-  @TruffleBoundary
+  @TruffleBoundary(transferToInterpreterOnException = false)
   Object[] load(Node site, String label, String[] symbols) {
     String file = site.getSourceSection().getSource().getName();
     StarLanguage.Module module = null;
@@ -193,7 +193,7 @@ final class Execution {
                 "load cycle: " + String.join(" -> ", loading) + " -> " + name, site);
           var source =
               Source.newBuilder("starlark", dependency.source(), name).cached(false).build();
-          env.parsePublic(source).call();
+          env.parsePublic(source).call(site);
         }
         module = modules.get(name);
       }

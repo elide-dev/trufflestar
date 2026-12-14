@@ -1,0 +1,76 @@
+# TruffleStar compatibility ledger
+
+Run `tools/ledger plan` from the integration checkout. It prints up to six independent tasks and the exact worktree commands. Table order is priority. `tools/ledger plan --limit 12` expands the batch. Each open row describes work that can be handed to one contributor. Green rows record the tested scope only.
+
+**Keep package selection opt-in until HOST-01 is green.** A macro mutating an argument can silently change the generated target graph. [The reproducer](integration/bazel/cases/HOST-01.mutation.star) observes length 1 on stock Bazel and 0 through the adapter. Never retry on a builder after a guest callback has run.
+
+## First parallel batch
+
+1. Give one contributor the mutation bug across the Java host boundary. Use the exact Bazel trace before generalizing container support.
+2. Extract independent AST constructors and binding helpers. Start the value dispatch refactor as soon as the mutation worker releases `Values.java`. Keep behavior unchanged in both refactors. These splits let later branches implement operators and syntax without editing the same switches.
+3. Independently improve token handling, classify the Go evaluation fixtures, exercise the standalone package host and turn the native command smoke tests into a replayable suite. These lanes can progress before the refactors land.
+
+For the next batch, merge the small refactors independently and rerun the planner after each merge. This releases syntax, builtin, and bridge tasks as their prerequisites land. Prioritize semantic matches and incorrect results over raw parse counts. Run broader Bazel and platform checks concurrently with language work.
+
+## Worker contract
+
+* One branch per task named `gap/ID`. Use sibling worktrees. The coordinator assigns each ID once. The planner reads local Git worktree claims, so separate clones need a shared assignment list. Remove the linked worktree after integration to release its files.
+* Writes are exclusive units. Java basenames refer to the language or adapter class. Other entries are paths or a named component under the indicated directory. Each worker also owns its ID-prefixed fixtures in `integration/bazel/cases/` and focused tests. If another shared file is needed, coordinate the split before editing. Keep root BUILD, MODULE and shared registration changes with one integrator.
+* Reproduce the gap on stock Bazel or the pinned Go dialect. Add positive and negative cases. Include source location, interruption and callback-count assertions where relevant. Run `tools/verify` during development. For handoff, use `tools/verify --task ID --base <fork-point>`. If the task has no linked Bazel cases, add `--proof path/to/changed-test-or-report` after staging the file. Include the commit, changed files, exact verification output, remaining risks and the proof path for the ledger.
+* The coordinator integrates one green task at a time, checks compatibility on the merged tree, and changes only its row to `done` with a test or measured report in Proof. A green fast check alone cannot close a native, platform, or performance task. Do the stated exit test first. Avoid parallel edits to this table.
+* A dependency is satisfied only by a done row. A proof path is relative to the repository root. Use new IDs for subsequent regressions and preserve earlier evidence. `tools/ledger check` rejects cycles, dangling prerequisites, missing proof files, and known mismatches under completed tasks.
+
+## Work queue
+
+<!-- tasks -->
+| ID | State | Needs | Exclusive writes | Exit test | Proof |
+| --- | --- | --- | --- | --- | --- |
+| CORE-01 | done | - | BazelSmoke.java | Frozen module calls, fields, interruption and locations match the installed Bazel server on the smoke inputs. | integration/bazel/BazelSmoke.java |
+| CORE-02 | done | - | tools/corpus | Every pinned Go and rules_mx input has a protected static decision. | tools/corpus/baseline.tsv |
+| CORE-03 | done | - | tools/fuzz | Seeded, bounded programs agree with starlark-go or report an individual replay. | tools/fuzz/Differential.java |
+| CORE-04 | done | - | integration/native/check | Native daemon, JIT, Shenandoah and static musl smoke checks pass for the documented builds. | integration/native/results/README.md |
+| HOST-01 | open | CORE-01 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java Values.java | Preserve aliases and nested mutations across calls. The mutation case returns 1, two references see the same write, frozen inputs stay frozen and each callback runs once. | - |
+| VAL-00 | open | - | Values.java | Extract per-type helpers for sequences, numbers, string methods and builtins. Keep operator results, allocation checks and errors unchanged. | - |
+| AST-00 | open | - | Lowering.java Expression.java Statement.java | Split target binding, subscript and comprehension lowering into independent helpers. Preserve source spans, slot layout and current rejections. | - |
+| LEX-01 | open | CORE-02 | Frontend.java pegparser.patch | Cover raw strings, escapes, Unicode identifiers and byte offsets. Retain the rejected syntax set and separate dialect differences. | - |
+| GO-01 | open | CORE-02 | tools/oracle/eval | Classify all 94 Go eval fixtures by host, dialect and expected error. Execute a bounded supported subset with precise mismatch IDs. | - |
+| NATIVE-01 | open | CORE-04 | integration/native/commands | Reproduce custom rule build, run, test, query, cquery, aquery, mod graph and JSON and binary build events on stock and native, with the hook on and off. Compare outputs and exit codes. | - |
+| PKG-01 | open | - | PackageHost.java | Standalone load aliases, module cycles, glob exclusions, package boundaries and symlink behavior agree on a local package corpus. | - |
+| BZL-01 | open | CORE-01 | integration/bazel/module-fixtures | Capture stock traces for .bzl diamond loads, exports, private symbols, label remapping, extension edits and failures. Verify each module runs once. | - |
+| PERF-01 | open | CORE-04 | tools/bench_metrics.py tools/bench-build | Explain the 780 ms warm outliers using a client/server trace. Reproduce and classify missing counters without admitting partial reports. Confirm on hwbench. | - |
+| CPP-01 | open | CORE-04 | integration/native/sanitizers | Run ASan and UBSan on a focused extracted client or JNI fixture with positive and failing controls. Report toolchain, scope and runtime separately. | - |
+| HOST-02 | open | HOST-01 | BazelBuildEvaluator.java | Round-trip Label objects including external and remapped labels. Preserve owner context, equality and hashing. | - |
+| VAL-01 | open | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | - |
+| VAL-02 | open | VAL-00 | Numbers.java | Check float literals and true division including zero, precision, infinities, coercion and hash equality. | - |
+| VAL-03 | open | VAL-00 | Builtins.java | Match max, min, int, zip, enumerate, reversed and sorted key behavior with arity and error cases. | - |
+| VAL-04 | open | VAL-00 | StringMethods.java | Match format fields, percent formatting, split, strip, replace and bounds with invalid format cases. | - |
+| VAL-05 | open | VAL-00 | Sequences.java | Add real immutable hashable tuples, tuple keys, varargs and dictionary item pairs. Distinguish tuple and list equality. | - |
+| AST-01 | open | AST-00 | Subscripts.java | Match slicing, defaults, clipping, negative steps and zero-step errors for strings and lists. | - |
+| AST-02 | open | AST-00 | Targets.java | Support assignment and loop unpacking with arity checks before mutation and correct local slots. | - |
+| AST-03 | open | AST-00 | Comprehensions.java | Match nested generators, filters, dictionary comprehensions, shadowing, duplicate keys and step limits. | - |
+| AST-04 | open | AST-00 | Lowering.java Statement.java | Add lambda and captured-scope support where the selected dialect permits it. Test defaults, lifetime and recursion diagnostics. | - |
+| AST-05 | open | AST-00 | Expression.java Lowering.java | Implement general attribute reads and method binding with missing fields and source location parity. | - |
+| AST-06 | open | AST-00 VAL-02 | Lowering.java Execution.java BazelBuildEvaluator.java | Wire float literals and division to numeric helpers. Match stock syntax, conversion and errors. | - |
+| AST-07 | open | AST-00 VAL-05 | Lowering.java Expression.java | Wire tuple literals, slicing and tuple-producing expressions to the immutable tuple type. | - |
+| HOST-03 | open | VAL-05 | BazelBuildEvaluator.java BazelSmoke.java | Preserve tuple types and nesting across both conversion directions. Replace the obsolete negative tuple probe. | - |
+| HOST-04 | open | AST-05 HOST-02 | BazelBuildEvaluator.java | Round-trip structs, depsets and providers using host identity, fields and callable semantics. | - |
+| HOST-05 | open | HOST-01 | BazelBuildEvaluator.java BazelSmoke.java | Match macro call frames, load stacks, locations and step accounting. Prove a late error never replays rule registration. | - |
+| HOST-06 | open | HOST-01 | StarlarkEngine.java Execution.java | Enforce per-evaluation bounds for deep, cyclic and large values and cancellation, including repeated failures on the same engine. | - |
+| BZL-02 | open | BZL-01 HOST-02 HOST-03 HOST-05 VAL-01 | integration/bazel/module-loader | Add opt-in Skyframe extension execution with module identity, freezing, exports and repository mappings. Pass the stock traces. | - |
+| BZL-03 | open | BZL-02 HOST-04 | integration/bazel/analysis | Exercise guest rule implementations, aspects, providers and transitions. Compare configured targets and actions using cquery and aquery. | - |
+| BZL-04 | open | BZL-02 | integration/bazel/extensions | Compare MODULE.bazel, module extensions and repository rules in a local registry fixture. Preserve lockfile and repository mappings. | - |
+| PKG-02 | open | HOST-01 HOST-05 | StarlarkEngine.java integration/bazel/package-loading.patch | Replace the single-source cache with bounded per-module caching. Prove isolation with concurrent loads, different namespaces and invalidations. | - |
+| PKG-03 | open | PKG-02 BZL-03 BZL-04 GO-01 AST-01 AST-02 AST-03 AST-04 AST-06 AST-07 VAL-03 VAL-04 LEX-01 | integration/bazel/package-loading.patch | Compare whole-workspace opt-in on rules_mx, shared dependencies and a larger multi-package project. Check identical target graphs, actions and diagnostics. | - |
+| NATIVE-02 | open | NATIVE-01 | integration/native/remote | Use an isolated local service for cache hits, remote execution, TLS and build event uploads. Compare failure behavior with stock. | - |
+| NATIVE-03 | open | NATIVE-01 | integration/native/toolchains | Exercise real Java, Rust, Go, Swift and Android fixtures independently. Record toolchain and image metadata failures separately. | - |
+| NATIVE-04 | open | CORE-04 | integration/native/client.patch | Preserve VM-shaped application arguments after the run separator in batch mode. Reject unsupported server JVM flags explicitly. | - |
+| NATIVE-05 | open | CORE-04 | integration/native/platforms | Verify Linux arm64 and scope a Windows port. Exercise launch, extraction, sandbox, daemon reuse and shutdown per host. | - |
+| NATIVE-06 | open | CORE-04 | integration/native/check-scratch | Check real sandboxed actions and worker reuse on glibc and musl. Document optional profiler, tool and registry dependencies. | - |
+| PERF-02 | open | BZL-02 PERF-01 | tools/bench-build | Measure hot module reuse, edits and unchanged builds on a held-out project with interpreter and JIT controls, instructions, RSS and tail latency. | - |
+<!-- /tasks -->
+
+## Verification and promotion
+
+Use [the verification guide](tools/VERIFY.md) for local commands, reference revisions and escalation to native checks. Keep the language probes separate from actual Bazel callbacks and action execution. A file that lowers successfully can still produce the wrong graph.
+
+The standalone CLI has a small local package host. Inside Bazel the hook selects one exact BUILD package. Bazel still executes loaded modules, analysis and actions. A missing bridge feature can work in stock mode. Runtime JVM class loading, replacement JDKs, extra classpaths and JVM debugging remain outside the native server contract. If a real workload needs substantial runtime bytecode, stop and evaluate Ristretto or Crema before expanding that contract.

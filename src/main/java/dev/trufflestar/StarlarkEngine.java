@@ -115,6 +115,7 @@ public final class StarlarkEngine {
    * Retain code for one BUILD file across package invalidations. The host supplies the complete set
    * of predeclared names used for resolution. Values and modules are local to each evaluation.
    */
+  @SuppressWarnings("TruffleHostInterop") // Host-owned engine and source, outside the guest AST.
   public static final class BuildCache implements AutoCloseable {
     private final Engine engine =
         Engine.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build();
@@ -149,6 +150,7 @@ public final class StarlarkEngine {
   }
 
   /** Execute one file in a fresh context with no ambient file or process access. */
+  @SuppressWarnings("TruffleHostInterop") // Embedding API constructs the context and source.
   public static void execute(String file, String source, Host host)
       throws EvaluationException, InterruptedException {
     evaluate(
@@ -157,6 +159,7 @@ public final class StarlarkEngine {
         host);
   }
 
+  @SuppressWarnings("TruffleHostInterop") // Own the context lifetime on the host thread.
   private static void evaluate(Context.Builder builder, Source program, Host host)
       throws EvaluationException, InterruptedException {
     Objects.requireNonNull(host);

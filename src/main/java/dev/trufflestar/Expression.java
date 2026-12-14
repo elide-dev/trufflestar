@@ -289,7 +289,7 @@ abstract class Expression extends Node {
         return new Arguments();
       }
 
-      @TruffleBoundary
+      @TruffleBoundary(transferToInterpreterOnException = false)
       void add(String name, Object arg, Node site) {
         switch (name) {
           case "" -> args.add(arg);

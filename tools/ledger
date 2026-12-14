@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Validate LEDGER.md and select independent work for linked worktrees."""
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import sys
+from typing import NamedTuple
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CASES = "integration/bazel/cases"
+TASK = re.compile(r"[A-Z]+-[0-9]{2}")
+
+
+class Task(NamedTuple):
+    state: str
+    needs: set
+    writes: set
+    goal: str
+    proof: str
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
+
+
+def parse(text):
+    start, end = "<!-- tasks -->", "<!-- /tasks -->"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ValueError("missing or duplicate ledger table")
+    tasks = {}
+    lines = text.split(start)[1].split(end)[0].strip().splitlines()
+    for line in lines[2:]:
+        cols = [c.strip() for c in line.strip("|").split("|")]
+        if len(cols) != 6 or not all(cols) or not TASK.fullmatch(cols[0]):
+            raise ValueError(f"invalid row: {line}")
+        key, state, needs, writes, goal, proof = cols
+        if key in tasks or state not in ("open", "done") or writes == "-":
+            raise ValueError(f"invalid task or duplicate ID: {line}")
+        tasks[key] = Task(
+            state,
+            set() if needs == "-" else set(needs.split()),
+            set(writes.split()),
+            goal,
+            proof,
+        )
+    if not tasks:
+        raise ValueError("empty ledger")
+    seen = set()
+
+    def visit(key, path):
+        if key in seen:
+            return
+        if key in path or key not in tasks:
+            raise ValueError(
+                "cyclic or unknown dependency: " + " -> ".join(path + [key])
+            )
+        for dep in tasks[key].needs:
+            visit(dep, path + [key])
+            if tasks[key].state == "done" and tasks[dep].state != "done":
+                raise ValueError(f"{key} closed before {dep}")
+        seen.add(key)
+
+    for key in tasks:
+        visit(key, [])
+    return tasks
+
+
+def protect(previous, current):
+    for name, before in previous.items():
+        after = current.get(name)
+        # A case can only change by removing its explicit known mismatch.
+        promoted = re.sub(r"^# gap .*\n", "", before, flags=re.MULTILINE)
+        if after not in (before, promoted):
+            raise ValueError(
+                f"lost or rewritten parity case {name} (add a new case instead)"
+            )
+
+
+def evidence(key, name, base=None):
+    path = ROOT / name
+    if (
+        not path.is_file()
+        or path.is_symlink()
+        or not path.resolve().is_relative_to(ROOT)
+        or Path(name).is_absolute()
+        or Path(name).as_posix() != name
+        or ".." in Path(name).parts
+        or name in ("LEDGER.md", "README.md")
+        or not path.stat().st_size
+        or not git("--literal-pathspecs", "ls-files", "--", name)
+    ):
+        raise ValueError(
+            f"{key} needs a nonempty, Git-tracked test or evidence file inside the repository"
+        )
+    if base:
+        old = git("--literal-pathspecs", "ls-tree", base, "--", name).split()
+        if old and old[2] == git("hash-object", "--", name).strip():
+            raise ValueError(f"{key} proof {name} is unchanged from the base")
+
+
+def validate(tasks, cases, base=None, closing=None, proof=None):
+    for key, task in tasks.items():
+        if task.state == "done":
+            evidence(key, task.proof)
+    if closing:
+        if closing not in tasks:
+            raise ValueError(f"unknown task: {closing}")
+        for dep in tasks[closing].needs:
+            if tasks[dep].state != "done":
+                raise ValueError(f"{closing} requires {dep}")
+    if not cases:
+        raise ValueError("no Bazel parity cases")
+    linked = set()
+    for path, data in cases.items():
+        key = Path(path).name.split(".")[0]
+        linked.add(key)
+        if key not in tasks or not data.startswith("# bazel value "):
+            raise ValueError(f"unknown task or missing reference for {path}")
+        gaps = [
+            i for i, line in enumerate(data.splitlines()) if line.startswith("# gap ")
+        ]
+        if gaps and (gaps != [1] or key == closing or tasks[key].state == "done"):
+            raise ValueError(
+                f"{key} still has an open or malformed parity case: {path}"
+            )
+    if closing and tasks[closing].state != "done" and (proof or closing not in linked):
+        if not proof:
+            raise ValueError(
+                f"{closing} has no Bazel cases. Supply --proof <changed-test-or-report>."
+            )
+        evidence(closing, proof, base)
+    if base:
+        old = parse(git("show", "--end-of-options", f"{base}:LEDGER.md"))
+        for key, former in old.items():
+            if key not in tasks or (
+                former.state == "done" and tasks[key].state != "done"
+            ):
+                raise ValueError(f"removed or reopened task {key}")
+            if not former.needs.issubset(tasks[key].needs):
+                raise ValueError(f"{key} dropped a prerequisite")
+            if former.state == "open" and tasks[key].state == "done":
+                evidence(key, tasks[key].proof, base)
+        paths = git("ls-tree", "-r", "--name-only", base, "--", CASES).splitlines()
+        protect(
+            {p: git("show", f"{base}:{p}") for p in paths if p.endswith(".star")}, cases
+        )
+
+
+def select(tasks, active, limit):
+    """Reserve exact write sets of active branches, then use table order as priority."""
+    busy = {}
+    for key in sorted(active):
+        if key not in tasks:
+            raise ValueError(f"unknown active worktree gap/{key}")
+        for name in tasks[key].writes:
+            if name in busy:
+                raise ValueError(f"{name} claimed by both {key} and {busy[name]}")
+            busy[name] = key
+    selected = []
+    for key, task in tasks.items():
+        if len(selected) == limit:
+            break
+        if key in active or task.state == "done" or task.writes.intersection(busy):
+            continue
+        if all(tasks[dep].state == "done" for dep in task.needs):
+            selected.append(key)
+            busy.update(dict.fromkeys(task.writes, key))
+    return selected
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["plan", "check"], nargs="?", default="plan")
+    parser.add_argument(
+        "--limit", type=int, default=6, help="maximum new parallel tasks"
+    )
+    parser.add_argument(
+        "--base", help="protect existing tasks and cases at this Git commit"
+    )
+    parser.add_argument(
+        "--task", help="require the task's prerequisites and matching Bazel cases"
+    )
+    parser.add_argument(
+        "--proof", help="changed test or report for a task without BUILD cases"
+    )
+    args = parser.parse_args()
+    if args.proof and not args.task:
+        parser.error("--proof requires --task")
+    if args.limit < 1:
+        parser.error("limit must be positive")
+    tasks = parse((ROOT / "LEDGER.md").read_text())
+    cases = {
+        p.relative_to(ROOT).as_posix(): p.read_text()
+        for p in (ROOT / CASES).glob("*.star")
+    }
+    base = (
+        git(
+            "rev-parse", "--verify", "--end-of-options", args.base + "^{commit}"
+        ).strip()
+        if args.base
+        else None
+    )
+    validate(tasks, cases, base, args.task, args.proof)
+    done = sum(t.state == "done" for t in tasks.values())
+    print(f"Ledger: {done}/{len(tasks)} done, {len(cases)} Bazel cases")
+    if args.command == "plan":
+        prefix = "branch refs/heads/gap/"
+        active = {
+            line[len(prefix) :]
+            for line in git("worktree", "list", "--porcelain", "-z").split("\0")
+            if line.startswith(prefix)
+        }
+        for key in sorted(active):
+            print(f"Active gap/{key}")
+        for key in select(tasks, active, args.limit):
+            print(
+                f"\n# {key} [{', '.join(sorted(tasks[key].writes))}] {tasks[key].goal}"
+            )
+            print(f"git worktree add -b gap/{key} ../trufflestar-{key} HEAD")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        sys.exit(str(exc))

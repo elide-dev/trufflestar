@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Require every pinned parser and lowering result. Never evaluate corpus code."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from typing import NamedTuple
+
+
+ROOT = Path(__file__).resolve().parents[2]
+BASELINE = ROOT / "tools/corpus/baseline.tsv"
+
+
+class Case(NamedTuple):
+    sha256: str
+    go: bool
+    peg: bool
+    lowered: bool
+
+
+def read(text):
+    rows = text.splitlines()
+    if len(rows) < 2 or rows[0] != "case\tsha256\tgo\tpeg\tlowered":
+        raise ValueError("Missing corpus or invalid TSV header")
+    cases = {}
+    for line in rows[1:]:
+        name, digest, *flags = line.split("\t")
+        if not name or name in cases:
+            raise ValueError(f"Missing or duplicate case ID {name!r}")
+        if (
+            not re.fullmatch("[0-9a-f]{64}", digest)
+            or len(flags) != 3
+            or set(flags) - {"true", "false"}
+        ):
+            raise ValueError(f"{name} has a malformed result")
+        case = Case(digest, *(flag == "true" for flag in flags))
+        if case.lowered and not case.go:
+            raise ValueError(f"{name} lowered despite rejection by the Go parser")
+        if case.lowered and not case.peg:
+            raise ValueError(f"{name} lowered despite rejection by StarParser")
+        cases[name] = case
+    return cases
+
+
+def compare(old, new):
+    """Return each improvement, failing on any loss even if totals improved."""
+    errors = []
+    gains = []
+    for name in sorted(old.keys() | new.keys()):
+        if name not in old or name not in new:
+            errors.append(f"{name} {'added' if name in new else 'missing'}")
+            continue
+        before, after = old[name], new[name]
+        if before.sha256 != after.sha256 or before.go != after.go:
+            errors.append(f"{name} fixture bytes or Go decision changed")
+            continue
+        # On invalid input the only PEG improvement is rejection. Lowering
+        # invalid syntax is forbidden independently of the checked-in baseline.
+        if before.peg != after.peg:
+            result = "accepts" if after.peg else "rejects"
+            if after.peg == after.go:
+                gains.append(f"{name} StarParser now {result} the input correctly")
+            else:
+                errors.append(f"{name} StarParser now {result} the input incorrectly")
+        if before.lowered and not after.lowered:
+            errors.append(f"{name} no longer lowers")
+        if after.lowered and not before.lowered:
+            gains.append(f"{name} now lowers")
+    if errors:
+        raise ValueError("Corpus drift or regression\n" + "\n".join(errors))
+    return gains
+
+
+def check(base, promote):
+    expected = read(BASELINE.read_text())
+    if base:
+        path = BASELINE.relative_to(ROOT).as_posix()
+        reference = subprocess.check_output(
+            ["git", "show", "--end-of-options", f"{base}:{path}"], cwd=ROOT, text=True
+        )
+        compare(read(reference), expected)
+    results = subprocess.check_output(
+        [ROOT / "tools/probe", "--cases"], cwd=ROOT, text=True
+    )
+    actual = read(results)
+    gains = compare(expected, actual)
+    if gains:
+        print("\n".join(gains))
+        if not promote:
+            raise ValueError(
+                "New successes need review. Add focused tests, then run tools/corpus/check --promote"
+            )
+        with tempfile.NamedTemporaryFile(
+            mode="w", dir=BASELINE.parent, delete=False
+        ) as out:
+            out.write(results)
+            os.fchmod(out.fileno(), BASELINE.stat().st_mode & 0o777)
+        os.replace(out.name, BASELINE)
+        print(f"Promoted {len(gains)} improvements. Review the baseline diff.")
+    valid = [case for case in actual.values() if case.go]
+    invalid = [case for case in actual.values() if not case.go]
+    print(
+        f"Static corpus only. {len(valid)} Go-valid inputs, "
+        f"{sum(case.peg for case in valid)} parsed, "
+        f"{sum(case.lowered for case in valid)} lowered. "
+        f"{len(invalid)} Go-invalid inputs, "
+        f"{sum(case.peg for case in invalid)} parsed, 0 lowered."
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base", help="also protect every result from this Git revision"
+    )
+    parser.add_argument(
+        "--promote", action="store_true", help="record only improvements after review"
+    )
+    args = parser.parse_args()
+    try:
+        check(args.base, args.promote)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))
