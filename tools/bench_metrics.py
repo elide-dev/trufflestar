@@ -176,6 +176,9 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
     client = _Task("client", notes) if daemon else server
     pidfile = Path(output_base) / "server/server.pid.txt"
     data = bytearray()
+    chunks = []
+    waits = {}
+    next_wait = 0.1
     try:
         if daemon and (pid := _pid(pidfile)):
             server.attach(pid, reused=True)
@@ -191,6 +194,22 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
                 now = time.perf_counter()
                 if now >= next_sample:
                     client.sample()
+                    if (
+                        trace is not None
+                        and sys.platform == "linux"
+                        and now - started >= next_wait
+                    ):
+                        next_wait = now - started + 0.1
+                        try:
+                            tasks = Path(f"/proc/{proc.pid}/task")
+                            waits[round((now - started) * 1000)] = {
+                                "main": (tasks / str(proc.pid) / "wchan")
+                                .read_text()
+                                .strip(),
+                                "threads": len(list(tasks.iterdir())),
+                            }
+                        except OSError:
+                            pass  # The client may already have exited.
                     if daemon:
                         if server.pid:
                             server.sample()
@@ -205,7 +224,7 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
                     if not chunk:
                         break
                     if trace is not None:
-                        trace.append((len(data), time.perf_counter() - started))
+                        chunks.append((len(data), time.perf_counter() - started))
                     data.extend(chunk)
             # Darwin keeps the final task counters until the child is reaped.
             os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
@@ -225,8 +244,6 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
         server.close()
     if trace is not None:
         # Keep only allowlisted phases, never command lines or environment data.
-        chunks = list(trace)
-        trace.clear()
         for marker in (
             b"Running (pid=",
             b"Acquired the client lock",
@@ -235,14 +252,19 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
             b"Released the client-side locks",
             b"INFO: Analyzed target",
             b"INFO: Build completed successfully",
+            b"RECV_STATUS_ON_CLIENT",
+            b"grpc_completion_queue_destroy(",
+            b"grpc_call_unref(",
+            b"grpc_metadata_array_destroy(",
         ):
-            start = data.find(marker)
+            start = data.rfind(marker)
             if start >= 0:
                 end = start + len(marker)
                 elapsed = next(t for offset, t in reversed(chunks) if offset < end)
                 trace.append((marker.decode(), round(elapsed * 1000, 3)))
     result = subprocess.CompletedProcess(command, status, data.decode(errors="replace"))
     return result, dict(
+        **({"client_waits_ms": waits} if trace is not None else {}),
         seconds=seconds,
         server=server.report(),
         client=client.report() if daemon else None,

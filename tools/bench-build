@@ -142,13 +142,15 @@ def benchmark(work, args):
             result, metrics = measure(
                 command,
                 cwd=workspace,
-                env=env,
+                env=dict(env, GRPC_TRACE="api") if trace is not None else env,
                 output_base=output,
                 daemon="--batch" not in startup,
                 trace=trace,
             )
             log = result.stdout
             if result.returncode:
+                if trace is not None:
+                    sys.exit(f"Diagnostic client failed with exit {result.returncode}")
                 sys.exit(log)
             if trace is not None:
                 events = json.loads(profile.read_text())["traceEvents"]
