@@ -18,7 +18,6 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +40,7 @@ final class Builtins {
           "min",
           "max",
           "int",
+          "float",
           "zip",
           "enumerate",
           "reversed",
@@ -58,7 +58,7 @@ final class Builtins {
     if (name.equals("tuple")) return tuple(args, kwargs, at);
     if (name.equals("dict")) {
       arity(name, args, 0, 1, at);
-      var result = new LinkedHashMap<Object, Object>();
+      var result = Numbers.newDict();
       if (!args.isEmpty()) {
         if (!(args.get(0) instanceof Map<?, ?> map))
           throw new StarException("dict expects a mapping", at);
@@ -97,6 +97,11 @@ final class Builtins {
           reversed.add(item);
         }
         return new GuestList(reversed);
+      }
+      case "float" -> {
+        if (args.isEmpty() && kwargs.isEmpty()) return 0.0;
+        var a = bind(name, args, kwargs, at, 1, 1, "x");
+        return Numbers.parseFloat(a[0], at);
       }
       case "int" -> {
         var a = bind(name, args, kwargs, at, 1, 2, "x", "base");
@@ -221,7 +226,7 @@ final class Builtins {
           case "key" -> value == Values.NONE || isCallable(value) ? null : "callable or NoneType";
           case "reverse" -> value instanceof Boolean ? null : "bool";
           case "x" ->
-              value instanceof BigInteger || value instanceof Boolean || value instanceof String
+              value instanceof Number || value instanceof Boolean || value instanceof String
                   ? null
                   : "string, bool, int, or float";
           case "base", "start" -> value instanceof BigInteger ? null : "int";
@@ -345,6 +350,11 @@ final class Builtins {
       if (baseArg != null)
         throw new StarException("can't convert non-string with explicit base", at);
       if (value instanceof BigInteger n) return n;
+      if (value instanceof Double d) {
+        if (!Double.isFinite(d))
+          throw new StarException("can't convert float " + text(d, false, at) + " to int", at);
+        return Numbers.truncate(d);
+      }
       return Boolean.TRUE.equals(value) ? BigInteger.ONE : BigInteger.ZERO;
     }
     int base = baseArg == null ? 10 : StringMethods.intArg(baseArg, "base", at);

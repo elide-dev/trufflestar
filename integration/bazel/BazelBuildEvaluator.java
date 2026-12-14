@@ -15,6 +15,7 @@ import net.starlark.java.eval.Module;
 import net.starlark.java.eval.Mutability;
 import net.starlark.java.eval.Starlark;
 import net.starlark.java.eval.StarlarkCallable;
+import net.starlark.java.eval.StarlarkFloat;
 import net.starlark.java.eval.StarlarkInt;
 import net.starlark.java.eval.StarlarkList;
 import net.starlark.java.eval.StarlarkThread;
@@ -253,6 +254,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     if (value == null) return Starlark.NONE;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof BigInteger number) return StarlarkInt.of(number);
+    if (value instanceof Double number) return StarlarkFloat.of(number);
     if (value instanceof StarlarkEngine.Tuple tuple) return Tuple.copyOf(tuple.items());
     var mu = frozen ? null : thread.mutability();
     if (value instanceof List<?> list) return StarlarkList.copyOf(mu, list);
@@ -308,6 +310,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     if (value == Starlark.NONE) return null;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof StarlarkInt number) return number.toBigInteger();
+    if (value instanceof StarlarkFloat number) return number.toDouble();
     if (value instanceof Tuple || value instanceof StarlarkList<?> || value instanceof Dict<?, ?>)
       return value;
     if (value instanceof StarlarkValue nativeValue) {

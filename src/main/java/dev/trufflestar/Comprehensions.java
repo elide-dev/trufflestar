@@ -8,7 +8,6 @@ import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.SourceSection;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -87,7 +86,7 @@ final class Comprehensions {
 
     @TruffleBoundary
     private static Map<Object, Object> newDict() {
-      return new LinkedHashMap<>();
+      return Numbers.newDict();
     }
 
     @TruffleBoundary

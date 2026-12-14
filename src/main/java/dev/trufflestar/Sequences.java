@@ -15,7 +15,6 @@ import dev.trufflestar.Values.GuestList;
 import java.math.BigInteger;
 import java.util.AbstractList;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,7 +44,7 @@ final class Sequences {
       if (y instanceof BigInteger i) return repeat(x, i, at);
     }
     if (op == OperatorTy.BitOr && x instanceof Map<?, ?> a && y instanceof Map<?, ?> b) {
-      var result = new LinkedHashMap<Object, Object>(a);
+      var result = Numbers.newDict(a);
       result.putAll(b);
       return new GuestDict(result);
     }
@@ -76,12 +75,13 @@ final class Sequences {
   }
 
   static Map<Object, Object> dict(List<Object> keys, List<Object> values, Node at) {
-    var result = new LinkedHashMap<Object, Object>();
+    var result = Numbers.newDict();
     for (int i = 0; i < keys.size(); i++) {
       if (result.put(key(keys.get(i), at), values.get(i)) != null) {
-        if (keys.get(i) instanceof Tuple tuple)
+        if (keys.get(i) instanceof Tuple || keys.get(i) instanceof Number)
           throw new StarException(
-              "dictionary expression has duplicate key: " + StringMethods.text(tuple, true, at),
+              "dictionary expression has duplicate key: "
+                  + StringMethods.text(keys.get(i), true, at),
               at);
         throw new StarException("duplicate dictionary key", at);
       }
@@ -106,14 +106,14 @@ final class Sequences {
   static Object index(Object x, Object subscript, Node at) {
     if (x instanceof Map<?, ?> map) {
       Object result = map.get(key(subscript, at));
-      if (result == null && subscript instanceof Tuple tuple)
+      if (result == null && (subscript instanceof Tuple || subscript instanceof Double))
         throw new StarException(
-            "key " + StringMethods.text(tuple, true, at) + " not found in dictionary", at);
+            "key " + StringMethods.text(subscript, true, at) + " not found in dictionary", at);
       if (result == null) throw new StarException("key not found in dictionary", at);
       return result;
     }
     int n = length(x, at);
-    if (x instanceof Tuple) {
+    if (x instanceof Tuple || subscript instanceof Double) {
       if (!(subscript instanceof BigInteger number))
         throw new StarException("got " + type(subscript) + " for sequence index, want int", at);
       if (number.bitLength() > 31)
@@ -166,6 +166,7 @@ final class Sequences {
     }
 
     boolean contains(Object x, Node at) {
+      if (x instanceof Double) return false;
       if (!(x instanceof BigInteger n)) throw new StarException("expected int in range", at);
       if (n.bitLength() > 31) return false;
       long delta = n.longValue() - start;
@@ -245,7 +246,7 @@ final class Sequences {
     atMostOne("update", args, at);
     var state = StarLanguage.MODULES.get(at);
     state.checkMutable(dict, at);
-    var items = new LinkedHashMap<Object, Object>(dict);
+    var items = Numbers.newDict(dict);
     if (!args.isEmpty()) {
       Object arg = args.getFirst();
       if (arg instanceof Map<?, ?> entries) {

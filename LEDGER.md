@@ -43,7 +43,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | CPP-01 | open | CORE-04 | integration/native/sanitizers | Run ASan and UBSan on a focused extracted client or JNI fixture with positive and failing controls. Report toolchain, scope and runtime separately. | - |
 | HOST-02 | done | HOST-01 | BazelBuildEvaluator.java | Round-trip Label objects including external and remapped labels. Preserve owner context, equality and hashing. | integration/bazel/cases/HOST-02.owner.star |
 | VAL-01 | done | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | integration/bazel/cases/VAL-01.indexed.star |
-| VAL-02 | open | VAL-00 | Numbers.java | Check float literals and true division including zero, precision, infinities, coercion and hash equality. | - |
+| VAL-02 | done | VAL-00 | Numbers.java | Check float literals and true division including zero, precision, infinities, coercion and hash equality. | src/test/java/dev/trufflestar/ValuesTest.java |
 | VAL-03 | done | VAL-00 | Builtins.java | Match max, min, int, zip, enumerate, reversed and sorted key behavior with arity and error cases. | integration/bazel/cases/VAL-03.loaded-key.star |
 | VAL-04 | done | VAL-00 | StringMethods.java | Match format fields, percent formatting, split, strip, replace and bounds with invalid format cases. | integration/bazel/cases/VAL-04.tuple.star |
 | VAL-05 | done | VAL-00 | Sequences.java | Add real immutable hashable tuples, tuple keys, varargs and dictionary item pairs. Distinguish tuple and list equality. | src/test/java/dev/trufflestar/StarlarkEngineTest.java |

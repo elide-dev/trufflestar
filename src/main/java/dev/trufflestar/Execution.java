@@ -334,6 +334,7 @@ final class Execution {
       if (value instanceof String
           || value instanceof Boolean
           || value instanceof BigInteger
+          || value instanceof Double
           || value instanceof StarlarkEngine.Callable)
         return outbound ? host.toHost(value, true) : value;
 
@@ -434,7 +435,8 @@ final class Execution {
     private Map<Object, Object> copyEntries(Map<?, ?> dict, int depth, boolean reuse)
         throws HostException, InterruptedException {
       reserve(dict.size());
-      var items = new LinkedHashMap<Object, Object>();
+      var items =
+          transfer == Transfer.ARGUMENTS ? new LinkedHashMap<Object, Object>() : Numbers.newDict();
       for (var e : dict.entrySet()) {
         Object key = copy(e.getKey(), depth + 1);
         // A native host tuple may itself implement java.util.List. Validate nested

@@ -85,6 +85,7 @@ final class Values {
     if (x == NONE) return "NoneType";
     if (x instanceof Boolean) return "bool";
     if (x instanceof BigInteger) return "int";
+    if (x instanceof Double) return "float";
     if (x instanceof String) return "string";
     if (x instanceof Tuple) return "tuple";
     if (x instanceof List<?>) return "list";
@@ -99,6 +100,7 @@ final class Values {
     if (x == NONE) return false;
     if (x instanceof Boolean b) return b;
     if (x instanceof BigInteger i) return i.signum() != 0;
+    if (x instanceof Double d) return d != 0;
     if (x instanceof String s) return !s.isEmpty();
     if (x instanceof Tuple tuple) return !tuple.items().isEmpty();
     if (x instanceof List<?> list) return !list.isEmpty();
@@ -115,19 +117,21 @@ final class Values {
 
   @TruffleBoundary(transferToInterpreterOnException = false)
   static Object binary(OperatorTy op, Object x, Object y, Node at) {
+    if (op == OperatorTy.Mod && x instanceof String pattern)
+      return StringMethods.format(pattern, y, at);
+    if (op == OperatorTy.Div || x instanceof Double || y instanceof Double)
+      return Numbers.floating(op, x, y, at);
     if (x instanceof BigInteger a && y instanceof BigInteger b) {
       return Numbers.binary(op, a, b, at);
     }
-    if (op == OperatorTy.Mod && x instanceof String pattern)
-      return StringMethods.format(pattern, y, at);
     return Sequences.binary(op, x, y, at);
   }
 
   @TruffleBoundary(transferToInterpreterOnException = false)
   static boolean compare(CmpOpTy op, Object x, Object y, Node at) {
     return switch (op) {
-      case Eq -> x.equals(y);
-      case NotEq -> !x.equals(y);
+      case Eq -> equal(x, y);
+      case NotEq -> !equal(x, y);
       case Lt -> order(x, y, at) < 0;
       case Gt -> order(x, y, at) > 0;
       case LtE -> order(x, y, at) <= 0;
@@ -137,16 +141,35 @@ final class Values {
         if (y instanceof String s) found = s.contains(StringMethods.string(x, at));
         else if (y instanceof Map<?, ?> map) found = map.containsKey(key(x, at));
         else if (y instanceof Range range) found = range.contains(x, at);
-        else found = iterable(y, at).contains(x);
+        else found = iterable(y, at).stream().anyMatch(item -> equal(item, x));
         yield op == CmpOpTy.In ? found : !found;
       }
       default -> throw new StarException("unsupported comparison " + op, at);
     };
   }
 
+  private static boolean equal(Object x, Object y) {
+    if (x == y) return true;
+    if (x instanceof Tuple a && y instanceof Tuple b) return equal(a.items(), b.items());
+    if (x instanceof List<?> a && y instanceof List<?> b) {
+      if (a.size() != b.size()) return false;
+      for (int i = 0; i < a.size(); i++) if (!equal(a.get(i), b.get(i))) return false;
+      return true;
+    }
+    if (x instanceof Map<?, ?> a && y instanceof Map<?, ?> b) {
+      if (a.size() != b.size()) return false;
+      for (var e : a.entrySet()) {
+        Object other = b.get(e.getKey());
+        if (other == null || !equal(e.getValue(), other)) return false;
+      }
+      return true;
+    }
+    return Numbers.equal(x, y);
+  }
+
   static int order(Object x, Object y, Node at) {
     if (x instanceof String a && y instanceof String b) return a.compareTo(b);
-    if (x instanceof BigInteger a && y instanceof BigInteger b) return a.compareTo(b);
+    if (x instanceof Number a && y instanceof Number b) return Numbers.compare(a, b);
     if (x instanceof Boolean a && y instanceof Boolean b) return a.compareTo(b);
     if (x instanceof Tuple || y instanceof Tuple) {
       if (!(x instanceof Tuple a && y instanceof Tuple b))
@@ -155,7 +178,7 @@ final class Values {
     }
     if (x instanceof List<?> a && y instanceof List<?> b) {
       for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
-        if (!a.get(i).equals(b.get(i))) return order(a.get(i), b.get(i), at);
+        if (!equal(a.get(i), b.get(i))) return order(a.get(i), b.get(i), at);
       }
       return Integer.compare(a.size(), b.size());
     }
