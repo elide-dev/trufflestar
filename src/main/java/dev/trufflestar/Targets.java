@@ -14,6 +14,7 @@ import com.oracle.truffle.api.source.SourceSection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,6 +61,8 @@ final class Targets {
   }
 
   void resolve(StmtTy statement) {
+    // Writing a container element does not declare or shadow its receiver.
+    if (statement instanceof StmtTy.Assign && target(statement) instanceof ExprTy.Subscript) return;
     visitNames(
         target(statement),
         name -> {
@@ -68,7 +71,13 @@ final class Targets {
   }
 
   Binding binding(StmtTy statement) {
-    return binding(target(statement));
+    ExprTy lhs = target(statement);
+    if (statement instanceof StmtTy.Assign && lhs instanceof ExprTy.Subscript sub) {
+      if (sub.slice instanceof ExprTy.Slice) throw lowering.error(sub, "cannot assign a slice");
+      return new IndexBinding(
+          lowering.at(sub), lowering.expression(sub.value), lowering.expression(sub.slice));
+    }
+    return binding(lhs);
   }
 
   private Binding binding(ExprTy target) {
@@ -166,6 +175,61 @@ final class Targets {
 
   abstract static class Binding extends Node {
     abstract void write(VirtualFrame frame, Object value);
+  }
+
+  private static final class IndexBinding extends Binding {
+    private final SourceSection source;
+    @Child private Expression receiver;
+    @Child private Expression index;
+
+    IndexBinding(SourceSection source, Expression receiver, Expression index) {
+      this.source = source;
+      this.receiver = receiver;
+      this.index = index;
+    }
+
+    @Override
+    public SourceSection getSourceSection() {
+      return source;
+    }
+
+    @Override
+    void write(VirtualFrame frame, Object value) {
+      // Assign has evaluated the right-hand side. Evaluate receiver and index exactly once.
+      set(receiver.execute(frame), index.execute(frame), value);
+    }
+
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    private void set(Object container, Object key, Object value) {
+      Execution state = StarLanguage.MODULES.get(this);
+      if (container instanceof Map<?, ?> map) {
+        var copy = new LinkedHashMap<Object, Object>(map);
+        copy.put(Values.key(key, this, true), value);
+        state.replaceDict(container, copy, this);
+      } else if (container instanceof List<?> list) {
+        if (!(key instanceof java.math.BigInteger))
+          throw new StarException("got " + Values.type(key) + " for list index, want int", this);
+        int i = StringMethods.intArg(key, "list index", this);
+        if (i < 0) i += list.size();
+        if (i < 0 || i >= list.size())
+          throw new StarException(
+              "index out of range (index is "
+                  + key
+                  + ", but sequence has "
+                  + list.size()
+                  + " elements)",
+              this);
+        var copy = new ArrayList<Object>(list);
+        copy.set(i, value);
+        state.replaceList(container, copy, this);
+      } else {
+        throw new StarException(
+            "can only assign an element in a dictionary or a list, not in a '"
+                + Values.type(container)
+                + "'",
+            this);
+      }
+    }
   }
 
   static final class SlotBinding extends Binding {
