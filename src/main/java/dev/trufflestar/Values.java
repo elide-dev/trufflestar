@@ -78,7 +78,7 @@ final class Values {
   // Bound single large allocations, particularly nested repetition and range materialization.
   private static final int LIMIT = 1 << 20;
 
-  private static void checkSize(long size, Node at) {
+  static void checkSize(long size, Node at) {
     if (size > LIMIT) throw new StarException("result exceeds size limit of " + LIMIT, at);
   }
 
@@ -263,11 +263,16 @@ final class Values {
   }
 
   private static Object key(Object x, Node at) {
+    return key(x, at, false);
+  }
+
+  static Object key(Object x, Node at, boolean quoteType) {
     if (x instanceof List<?>
         || x instanceof Map<?, ?>
         || x instanceof Range
         || (x instanceof StarlarkEngine.HostValue value && !value.isHashable())) {
-      throw new StarException("unhashable type: " + type(x), at);
+      String name = type(x);
+      throw new StarException("unhashable type: " + (quoteType ? "'" + name + "'" : name), at);
     }
     return x;
   }

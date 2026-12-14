@@ -218,13 +218,51 @@ public final class StarLanguageTest {
   }
 
   @Test
-  public void rejectsUnsupportedComprehensionsAtTheirFullSpan() {
-    for (String comprehension :
-        List.of("[i for i in [] for j in []]", "{i: i for i in []}", "[i for i, j in []]")) {
-      var ex = failure("BUILD", "x = " + comprehension);
-      assertTrue(ex.isSyntaxError());
-      assertEquals(comprehension, ex.getSourceLocation().getCharacters().toString());
-    }
+  public void nestedComprehensionsReuseSlotsWithoutLeakingTheirNames() {
+    var first =
+        context
+            .eval(
+                source(
+                    "comps.star",
+                    """
+                    numbers = [0, 1]
+                    def repeat():
+                        out = []
+                        for i in numbers:
+                            out = out + [x for unused in [0] if i == 0 or x == "ok" for x in ["ok"]]
+                        return out
+                    x = ["first", "second"]
+                    result = [x for x in x for [x, y] in [[x + ".md", x]] if y != "second"]
+                    empty = [x for x in x for v in []]
+                    filegroup(name = "docs", srcs = repeat() + result + empty + x)
+                    """))
+            .getArrayElement(0);
+    assertEquals(
+        List.of("ok", "ok", "first.md", "first", "second"), first.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void comprehensionErrorsKeepScopesSpansAndLiteralSemantics() {
+    var unassigned = failure("BUILD", "x = 99\ny = [x for i in [1] if x == 99 for x in [0]]");
+    assertFalse(unassigned.isSyntaxError());
+    assertTrue(
+        unassigned.getMessage(),
+        unassigned.getMessage().contains("local variable 'x' is referenced before assignment."));
+    assertEquals(2, unassigned.getSourceLocation().getStartLine());
+    assertEquals(24, unassigned.getSourceLocation().getStartColumn());
+
+    var unpacking = failure("BUILD", "x = [i for i in [1] for [j, k] in [[1]]]");
+    assertFalse(unpacking.isSyntaxError());
+    assertTrue(unpacking.getMessage(), unpacking.getMessage().contains("too few values to unpack"));
+    assertEquals("[j, k]", unpacking.getSourceLocation().getCharacters().toString());
+
+    var unhashable = failure("BUILD", "x = {[i]: fail('must not run') for i in [1]}");
+    assertTrue(
+        unhashable.getMessage(), unhashable.getMessage().contains("unhashable type: 'list'"));
+    assertEquals("[i]", unhashable.getSourceLocation().getCharacters().toString());
+
+    var literal = failure("BUILD", "x = {'k': 1, 'k': 2}");
+    assertTrue(literal.getMessage(), literal.getMessage().contains("duplicate dictionary key"));
   }
 
   @Test

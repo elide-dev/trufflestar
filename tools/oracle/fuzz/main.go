@@ -67,9 +67,15 @@ func program(seed uint64, index int) (source, wantError string) {
 	case 2:
 		source = fmt.Sprintf("xs = range(%d, %d, %d)\nresult = [list(xs), %d in xs, len(xs), any(xs)]", start, stop, step, r.IntN(21)-10)
 	case 3:
-		source = fmt.Sprintf("x = %s\nresult = [[x * %d for x in range(%d) if x %% %d != 0], x]", x, start, r.IntN(25), r.IntN(5)+1)
+		source = fmt.Sprintf(`x = %s
+flat = [x * %d for x in range(%d) if x %% %d != 0]
+nested = [x + y for x in range(%d) if x %% 3 for y in range(x + 2) if y %% 2]
+result = [flat, nested, x]`, x, start, r.IntN(25), r.IntN(5)+1, r.IntN(9))
 	case 4:
-		source = fmt.Sprintf("d = {\"a\": %s, \"b\": %s}\nresult = [d.get(\"z\", None), d.keys(), d | {\"a\": %d}]", x, y, start)
+		source = fmt.Sprintf(`d = {"a": %s, "b": %s}
+pairs = [[i, i + %d] for i in range(%d)]
+by_key = {k %% %d: v for k, v in pairs if v != 0}
+result = [d.get("z", None), d.keys(), d | {"a": %d}, by_key]`, x, y, step, r.IntN(20), r.IntN(4)+1, start)
 	case 5:
 		source = fmt.Sprintf("x = %s\nresult = [(x if x else %s), (x == 0 or x // x), (True or fail(\"dead\"))]", x, y)
 	case 6:
