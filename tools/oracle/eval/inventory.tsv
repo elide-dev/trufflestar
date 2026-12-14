@@ -1,0 +1,95 @@
+case	host	dialect	go-error	guest
+eval/starlark/testdata/assign.star:1	assert	default	-	ok
+eval/starlark/testdata/assign.star:2	none	default	got int in sequence assignment	"got 'int' in sequence assignment (want 3-element sequence)"
+eval/starlark/testdata/assign.star:3	none	default	too few values to unpack	"too few values to unpack (got 0, want 2)"
+eval/starlark/testdata/assign.star:4	none	default	too few values to unpack	"too few values to unpack (got 1, want 2)"
+eval/starlark/testdata/assign.star:5	none	default	too few values to unpack	"too few values to unpack (got 2, want 3)"
+eval/starlark/testdata/assign.star:6	none	default	too many values to unpack	"too many values to unpack (got 3, want 2)"
+eval/starlark/testdata/assign.star:7	none	default	got int in sequence assignment	"got 'int' in sequence assignment (want 0-element sequence)"
+eval/starlark/testdata/assign.star:8	none	default	too many values to unpack	"too many values to unpack (got 1, want 0)"
+eval/starlark/testdata/assign.star:9	none	default	too many values to unpack	"too many values to unpack (got 2, want 0)"
+eval/starlark/testdata/assign.star:10	assert	default	-	ok
+eval/starlark/testdata/assign.star:11	none	default	got int in sequence assignment	"got 'int' in sequence assignment (want 3-element sequence)"
+eval/starlark/testdata/assign.star:12	none	default	too few values to unpack	"too few values to unpack (got 0, want 2)"
+eval/starlark/testdata/assign.star:13	none	default	too few values to unpack	"too few values to unpack (got 1, want 2)"
+eval/starlark/testdata/assign.star:14	none	default	too few values to unpack	"too few values to unpack (got 2, want 3)"
+eval/starlark/testdata/assign.star:15	none	default	too many values to unpack	"too many values to unpack (got 3, want 2)"
+eval/starlark/testdata/assign.star:16	none	default	got int in sequence assignment	"got 'int' in sequence assignment (want 0-element sequence)"
+eval/starlark/testdata/assign.star:17	none	default	too many values to unpack	"too many values to unpack (got 1, want 0)"
+eval/starlark/testdata/assign.star:18	none	default	too many values to unpack	"too many values to unpack (got 2, want 0)"
+eval/starlark/testdata/assign.star:19	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/assign.star:20	assert	default	-	ok
+eval/starlark/testdata/assign.star:21	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/assign.star:22	assert	default	-	ok
+eval/starlark/testdata/assign.star:23	assert	default	-	ok
+eval/starlark/testdata/assign.star:24	assert	default	-	skip indexed unpack targets
+eval/starlark/testdata/assign.star:25	none	default	global variable g referenced before assignment	"read before assignment"
+eval/starlark/testdata/assign.star:26	assert	default	-	skip nested closure
+eval/starlark/testdata/assign.star:27	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/assign.star:28	none	default	local variable x referenced before assignment	"read before assignment"
+eval/starlark/testdata/assign.star:29	none	default	global variable z referenced before assignment	skip top-level augmented assignment
+eval/starlark/testdata/assign.star:30	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/assign.star:31	assert	set	-	skip dialect
+eval/starlark/testdata/assign.star:32	none	default	local variable x referenced before assignment	"local variable 'x' is referenced before assignment."
+eval/starlark/testdata/assign.star:33	assert	default	-	ok
+eval/starlark/testdata/assign.star:34	assert,hasfields,freeze,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/assign.star:35	assert	default	-	skip indexed loop assignment
+eval/starlark/testdata/assign.star:36	assert	globalreassign	-	skip dialect
+eval/starlark/testdata/assign.star:37	none	default	global variable a referenced before assignment	skip top-level augmented assignment
+eval/starlark/testdata/assign.star:38	assert	globalreassign	-	skip dialect
+eval/starlark/testdata/assign.star:39	assert	globalreassign,loadbindsglobally	-	skip dialect
+eval/starlark/testdata/assign.star:40	assert	loadbindsglobally	global variable assert referenced before assignment	skip dialect
+eval/starlark/testdata/assign.star:41	assert	default	local variable assert referenced before assignment	skip load order
+eval/starlark/testdata/assign.star:42	assert	default	-	skip load order
+eval/starlark/testdata/assign.star:43	assert	loadbindsglobally	-	skip dialect
+eval/starlark/testdata/bazel.star:1	benchmark	default	-	skip host
+eval/starlark/testdata/benchmark.star:1	benchmark	set	-	skip dialect
+eval/starlark/testdata/bool.star:1	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/builtins.star:1	assert,hasfields,assert.fails	set	-	skip dialect
+eval/starlark/testdata/builtins.star:2	none	default	fail: $	"fail: "
+eval/starlark/testdata/builtins.star:3	none	default	fail: 1	"fail: 1"
+eval/starlark/testdata/builtins.star:4	none	default	fail: 1 2 3	"fail: 1 2 3"
+eval/starlark/testdata/builtins.star:5	none	default	fail: 1/2/3	"fail: 1/2/3"
+eval/starlark/testdata/bytes.star:1	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/control.star:1	assert,fibonacci	default	-	skip host
+eval/starlark/testdata/dict.star:1	assert,freeze,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/dict.star:2	none	default	unhashable type: list	skip dict literal error position
+eval/starlark/testdata/dict.star:3	none	default	duplicate key: "one"	skip dict literal duplicate diagnostic
+eval/starlark/testdata/dict.star:4	none	default	unhashable type: list	"unhashable type: 'list'"
+eval/starlark/testdata/dict.star:5	assert,freeze,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/float.star:1	assert,assert.fails	set	-	skip dialect
+eval/starlark/testdata/function.star:1	assert,hasfields,freeze,assert.fails	set	-	skip dialect
+eval/starlark/testdata/function.star:2	assert,freeze,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/function.star:3	assert	default	-	ok
+eval/starlark/testdata/function.star:4	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/function.star:5	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/function.star:6	assert	default	-	ok
+eval/starlark/testdata/function.star:7	assert	default	-	ok
+eval/starlark/testdata/function.star:8	assert	recursion	-	skip dialect
+eval/starlark/testdata/function.star:9	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/function.star:10	none	default	-	ok
+eval/starlark/testdata/function.star:11	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/function_param.star:1	function-params	default	-	skip host
+eval/starlark/testdata/int.star:1	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/json.star:1	assert,json,struct,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/json.star:2	none	default	-	skip empty
+eval/starlark/testdata/list.star:1	assert,hasfields,freeze,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/math.star:1	math,assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/misc.star:1	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/misc.star:2	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/misc.star:3	assert	default	-	ok
+eval/starlark/testdata/misc.star:4	none	default	get: unexpected keyword arguments	skip get accepts keyword default
+eval/starlark/testdata/misc.star:5	assert,freeze	default	-	skip host
+eval/starlark/testdata/misc.star:6	assert	default	matches not found in module	skip module visibility
+eval/starlark/testdata/misc.star:7	assert	default	len not found in module	skip module visibility
+eval/starlark/testdata/misc.star:8	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/misc.star:9	assert	default	name froze not found .*did you mean freeze	skip module visibility
+eval/starlark/testdata/module.star:1	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/paths.star:1	none	default	-	skip library
+eval/starlark/testdata/proto.star:1	assert,proto,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/recursion.star:1	assert,assert.fails	recursion	-	skip dialect
+eval/starlark/testdata/set.star:1	assert,freeze,assert.fails	set,globalreassign	-	skip dialect
+eval/starlark/testdata/string.star:1	assert,assert.fails	set	-	skip dialect
+eval/starlark/testdata/time.star:1	assert,time,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/tuple.star:1	assert,assert.fails	default	-	skip assert.fails
+eval/starlark/testdata/while.star:1	assert	while	-	skip dialect

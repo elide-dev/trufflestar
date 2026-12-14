@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Run both interpreters against complete chunks from the module pinned in go.mod.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+go -C tools/oracle test -mod=readonly ./eval
+root=$(go -C tools/oracle list -mod=readonly -m -f '{{.Dir}}' go.starlark.net)
+bazel build --config=host //tools/oracle/eval:fixtures
+go -C tools/oracle run -mod=readonly ./eval "$root" | bazel-bin/tools/oracle/eval/fixtures
