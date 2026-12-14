@@ -54,18 +54,41 @@ final class Frontend implements ParserCallbacks {
             throw new StarException("use + between adjacent strings", section(source, range));
           }
           String raw = lexer.getTokenCodePoints(token).toJavaString();
-          if (raw.charAt(0) != '\'' && raw.charAt(0) != '"') {
-            throw new StarException("string prefixes are unsupported", section(source, range));
-          }
-          // The parser removes escaped physical newlines, preserving indentation.
-          for (int i = 0; i < raw.length(); i++) {
-            if (raw.charAt(i) == '\\' && "\\'\"abfnrtv\n".indexOf(raw.charAt(++i)) < 0) {
-              throw new StarException("unsupported string escape", section(source, range));
-            }
-          }
+          validateString(source, range, raw);
         }
       }
       previousString = token.type == Token.Kind.STRING;
+    }
+  }
+
+  private static void validateString(Source source, SourceRange range, String raw) {
+    // Bazel accepts only the lowercase r prefix. The PEG parser handles raw quotes and newlines.
+    int quote = raw.startsWith("r") ? 1 : 0;
+    if (raw.charAt(quote) != '\'' && raw.charAt(quote) != '"') {
+      throw new StarException("string prefixes are unsupported", section(source, range));
+    }
+    if (quote == 1) return;
+
+    // The parser removes escaped physical newlines, preserving indentation.
+    for (int i = 0; i < raw.length(); i++) {
+      if (raw.charAt(i) != '\\') continue;
+      char escaped = raw.charAt(++i);
+      if ("\\'\"abfnrtv\n".indexOf(escaped) >= 0) continue;
+      if (escaped < '0' || escaped > '7') {
+        throw new StarException("unsupported string escape", section(source, range));
+      }
+      // The PEG parser also accepts octal escapes beyond Bazel's one-byte limit.
+      int value = escaped - '0';
+      for (int digits = 1; digits < 3; digits++) {
+        char next = raw.charAt(i + 1);
+        if (next < '0' || next > '7') break;
+        value = value * 8 + next - '0';
+        i++;
+      }
+      if (value > 255) {
+        throw new StarException(
+            "octal escape sequence out of range (maximum is \\377)", section(source, range));
+      }
     }
   }
 

@@ -53,6 +53,19 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void rawAndOctalStrings() {
+    var item =
+        build("filegroup(name='x', srcs=[r'\\q\\400', '\\1\\12\\1010\\377', r'it\\'s'])")
+            .getArrayElement(0);
+    assertEquals(
+        List.of("\\q\\400", "\1\nA0\u00ff", "it\\'s"), item.getMember("srcs").as(List.class));
+    for (String invalid :
+        List.of("'\\400'", "'\\777'", "'\\8'", "'\\x41'", "rb'x'", "r'a' 'b'", "r'\\'")) {
+      assertTrue(invalid, failure("BUILD", "x = " + invalid).isSyntaxError());
+    }
+  }
+
+  @Test
   public void immutableStructuredResult() {
     assertEquals(0, build("# empty package").getArraySize());
     var result =
@@ -400,7 +413,7 @@ public final class StarLanguageTest {
             "x = 'a' 'b'",
             "x = ('a'\n 'b')",
             "x = f'{abc}'",
-            "x = r's'",
+            "x = R's'",
             "x = b's'",
             "x = '\\q'",
             "x = [s for s in [] if s is None]",
