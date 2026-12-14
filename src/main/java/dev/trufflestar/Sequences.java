@@ -292,6 +292,24 @@ final class Sequences {
     var state = StarLanguage.MODULES.get(at);
     state.checkMutable(dict, at);
     var items = Numbers.newDict(dict);
+    addPairs("update", items, args, kwargs, at);
+    state.replaceDict(dict, items, at);
+    return NONE;
+  }
+
+  static GuestDict constructDict(List<Object> args, Map<String, Object> kwargs, Node at) {
+    atMostOne("dict", args, at);
+    var items = Numbers.newDict();
+    addPairs("dict", items, args, kwargs, at);
+    return new GuestDict(items);
+  }
+
+  private static void addPairs(
+      String operation,
+      Map<Object, Object> items,
+      List<Object> args,
+      Map<String, Object> kwargs,
+      Node at) {
     if (!args.isEmpty()) {
       Object arg = args.getFirst();
       if (arg instanceof Map<?, ?> entries) {
@@ -299,13 +317,16 @@ final class Sequences {
       } else {
         var pairs = iterableOrNull(arg);
         if (pairs == null)
-          throw new StarException("in update, got " + type(arg) + ", want iterable", at);
+          throw new StarException("in " + operation + ", got " + type(arg) + ", want iterable", at);
         for (int i = 0; i < pairs.size(); i++) {
+          Builtins.poll(i, at);
           Object entry = pairs.get(i);
           var pair = iterableOrNull(entry);
           if (pair == null)
             throw new StarException(
-                "in update, dictionary update sequence element #"
+                "in "
+                    + operation
+                    + ", dictionary update sequence element #"
                     + i
                     + " is not iterable ("
                     + type(entry)
@@ -313,7 +334,9 @@ final class Sequences {
                 at);
           if (pair.size() != 2)
             throw new StarException(
-                "in update, item #"
+                "in "
+                    + operation
+                    + ", item #"
                     + i
                     + " has length "
                     + pair.size()
@@ -326,12 +349,12 @@ final class Sequences {
     }
     // Keyword entries take precedence without moving an existing key.
     putEntries(items, kwargs, at);
-    state.replaceDict(dict, items, at);
-    return NONE;
   }
 
   private static void putEntries(Map<Object, Object> items, Map<?, ?> entries, Node at) {
+    int index = 0;
     for (var entry : entries.entrySet()) {
+      Builtins.poll(index++, at);
       items.put(entry.getKey(), entry.getValue());
       checkSize(items.size(), at);
     }

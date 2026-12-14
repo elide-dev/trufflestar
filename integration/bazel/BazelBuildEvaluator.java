@@ -146,18 +146,26 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
   // Only Starlark-visible fields and methods are accessible. A failed lookup has no
   // Bazel call frame, so let the guest attach its dot location to the diagnostic.
-  private Object attribute(Object value, String name) throws HostException, InterruptedException {
+  private Object attribute(Object value, String name, Object fallback)
+      throws HostException, InterruptedException {
     try {
-      return Starlark.getattr(thread.mutability(), thread.getSemantics(), value, name, null);
+      return Starlark.getattr(thread.mutability(), thread.getSemantics(), value, name, fallback);
     } catch (EvalException e) {
       throw new HostException(e.getMessage());
     }
   }
 
   @Override
+  public Object builtin(String name) throws HostException {
+    Object value = Starlark.UNIVERSE.get(name);
+    if (!(value instanceof StarlarkCallable)) throw new HostException("unknown builtin " + name);
+    return value;
+  }
+
+  @Override
   public Object bindMethod(Object receiver, String name)
       throws HostException, InterruptedException {
-    return attribute(receiver, name);
+    return attribute(receiver, name, null);
   }
 
   // Retain the original value, including owner mappings, provider identity and depset order.
@@ -171,7 +179,27 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
     @Override
     public Object attribute(String name) throws HostException, InterruptedException {
-      return BazelBuildEvaluator.this.attribute(value, name);
+      return BazelBuildEvaluator.this.attribute(value, name, null);
+    }
+
+    @Override
+    public Collection<String> attributeNames() {
+      return Starlark.dir(thread.mutability(), thread.getSemantics(), value);
+    }
+
+    @Override
+    public boolean hasAttribute(String name) throws HostException {
+      try {
+        return Starlark.hasattr(thread.getSemantics(), value, name);
+      } catch (EvalException e) {
+        throw new HostException(e.getMessage());
+      }
+    }
+
+    @Override
+    public Object attributeOrMissing(String name, Object missing)
+        throws HostException, InterruptedException {
+      return BazelBuildEvaluator.this.attribute(value, name, missing);
     }
 
     @Override

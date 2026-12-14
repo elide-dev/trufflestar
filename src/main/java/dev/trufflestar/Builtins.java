@@ -11,8 +11,8 @@ import static dev.trufflestar.Values.type;
 
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.Sequences.Range;
+import dev.trufflestar.StarlarkEngine.HostValue;
 import dev.trufflestar.StarlarkEngine.Tuple;
-import dev.trufflestar.Values.GuestDict;
 import dev.trufflestar.Values.GuestList;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.TreeSet;
 
 /** Builtin name resolution and calls, with arity checks shared by methods. */
 final class Builtins {
@@ -29,7 +30,12 @@ final class Builtins {
 
   static boolean isBuiltin(String name) {
     return switch (name) {
-      case "bool",
+      case "abs",
+          "hash",
+          "dir",
+          "getattr",
+          "hasattr",
+          "bool",
           "len",
           "range",
           "str",
@@ -56,17 +62,7 @@ final class Builtins {
 
   static Object call(String name, List<Object> args, Map<String, Object> kwargs, Node at) {
     if (name.equals("tuple")) return tuple(args, kwargs, at);
-    if (name.equals("dict")) {
-      arity(name, args, 0, 1, at);
-      var result = Numbers.newDict();
-      if (!args.isEmpty()) {
-        if (!(args.get(0) instanceof Map<?, ?> map))
-          throw new StarException("dict expects a mapping", at);
-        result.putAll(map);
-      }
-      result.putAll(kwargs);
-      return new GuestDict(result);
-    }
+    if (name.equals("dict")) return Sequences.constructDict(args, kwargs, at);
     if (name.equals("fail")) {
       if (!Set.of("sep").containsAll(kwargs.keySet()))
         throw new StarException("fail accepts only sep", at);
@@ -78,6 +74,40 @@ final class Builtins {
       throw new StarException("fail: " + message, at);
     }
     switch (name) {
+      case "abs" -> {
+        var x = bind(name, args, kwargs, at, 1, 1, "x")[0];
+        if (x instanceof BigInteger integer) return integer.abs();
+        return Math.abs((Double) x);
+      }
+      case "hash" -> {
+        String value = (String) bind(name, args, kwargs, at, 1, 1, "value")[0];
+        return BigInteger.valueOf(value.hashCode());
+      }
+      case "dir" -> {
+        Object x = bind(name, args, kwargs, at, 1, 1, "x")[0];
+        var names =
+            x instanceof HostValue host ? host.attributeNames() : Expression.BoundMethod.names(x);
+        checkSize(names.size(), at);
+        return new GuestList(List.copyOf(new TreeSet<>(names)));
+      }
+      case "getattr", "hasattr" -> {
+        boolean has = name.equals("hasattr");
+        Object[] a =
+            has
+                ? bind(name, args, kwargs, at, 2, 2, "x", "name")
+                : bind(name, args, kwargs, at, 3, 3, "x", "name", "default");
+        Object receiver = a[0];
+        String field = (String) a[1];
+        if (receiver instanceof HostValue host) {
+          var state = StarLanguage.MODULES.get(at);
+          if (has) return state.invoke(at, () -> host.hasAttribute(field));
+          return state.attribute(at, host, field, a[2]);
+        }
+        boolean exists = Expression.BoundMethod.names(receiver).contains(field);
+        if (has) return exists;
+        if (!exists && a[2] != null) return a[2];
+        return Expression.BoundMethod.bind(receiver, field, at);
+      }
       case "min", "max" -> {
         Object key = bind(name, List.of(), kwargs, at, 0, 0, "key")[0];
         List<?> items = args.size() == 1 ? elements(args.getFirst(), at) : args;
@@ -156,7 +186,7 @@ final class Builtins {
     };
   }
 
-  // Each fixed signature requires its first parameter. Variadic max/min bind only key here.
+  // Variadic max/min bind only the optional key here.
   private static Object[] bind(
       String name,
       List<Object> args,
@@ -202,8 +232,24 @@ final class Builtins {
         values[i] = value;
       }
     }
-    if (positional > 0 && values[0] == null) {
-      throw new StarException(name + "() missing 1 required positional argument: " + params[0], at);
+    int required =
+        switch (name) {
+          case "getattr", "hasattr" -> 2;
+          default -> Math.min(1, positional);
+        };
+    for (int i = 0; i < required; i++) {
+      if (values[i] == null) {
+        int missing = required - i;
+        throw new StarException(
+            name
+                + "() missing "
+                + missing
+                + " required positional argument"
+                + (missing == 1 ? "" : "s")
+                + ": "
+                + String.join(", ", List.of(params).subList(i, required)),
+            at);
+      }
     }
     return values;
   }
@@ -225,10 +271,17 @@ final class Builtins {
         switch (param) {
           case "key" -> value == Values.NONE || isCallable(value) ? null : "callable or NoneType";
           case "reverse" -> value instanceof Boolean ? null : "bool";
+          case "value", "name" -> value instanceof String ? null : "string";
           case "x" ->
-              value instanceof Number || value instanceof Boolean || value instanceof String
-                  ? null
-                  : "string, bool, int, or float";
+              switch (name) {
+                case "abs" ->
+                    value instanceof BigInteger || value instanceof Double ? null : "int or float";
+                case "int", "float" ->
+                    value instanceof Number || value instanceof Boolean || value instanceof String
+                        ? null
+                        : "string, bool, int, or float";
+                default -> null;
+              };
           case "base", "start" -> value instanceof BigInteger ? null : "int";
           default -> null;
         };
@@ -328,7 +381,7 @@ final class Builtins {
   }
 
   // Poll long builtin loops in blocks. Each user-supplied key call costs a full step.
-  private static void poll(int index, Node at) {
+  static void poll(int index, Node at) {
     if (index > 0 && (index & 1023) == 0 && at instanceof Expression.Call site) {
       StarLanguage.MODULES.get(site).step(site);
     }

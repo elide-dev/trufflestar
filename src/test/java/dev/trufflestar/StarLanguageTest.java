@@ -157,6 +157,47 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void builtinAliasesPreserveReceiversAndDictionaryValues() {
+    var result =
+        build(
+                """
+                positive, digest, create = abs, hash, dict
+                lookup, present, names = getattr, hasattr, dir
+                srcs = []
+                add = lookup(srcs, "append")
+                table = create([("files", srcs), ("other", [])], other = srcs)
+                add(str(positive(-42)))
+                lookup(table["other"], "append")(str(digest("abc")))
+                lookup({}, "files", table["files"]).append(names(srcs)[0])
+                filegroup(name = "yes" if present(srcs, "append") else "no", srcs = srcs)
+                """)
+            .getArrayElement(0);
+    assertEquals("yes", result.getMember("name").asString());
+    assertEquals(List.of("42", "96354", "append"), result.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void builtinArgumentFailuresUseAliasCallLocation() {
+    for (var call :
+        List.of(
+            "abs(False)",
+            "hash(None)",
+            "dict([(1, 2), 3])",
+            "dir()",
+            "getattr(1, 'missing')",
+            "hasattr([], 2)")) {
+      int start = call.indexOf('(');
+      var ex =
+          failure(
+              "BUILD", "alias = " + call.substring(0, start) + "\nalias" + call.substring(start));
+      assertFalse(ex.isSyntaxError());
+      assertEquals(2, ex.getSourceLocation().getStartLine());
+      assertEquals(6, ex.getSourceLocation().getStartColumn());
+      assertEquals("(", ex.getSourceLocation().getCharacters().toString());
+    }
+  }
+
+  @Test
   public void attributeErrorsPointToTheDotAndCallErrorsToTheOpeningParenthesis() {
     for (String expr :
         List.of("('x').missing", "{}.missing", "(1,).missing", "'x'.upper().missing")) {

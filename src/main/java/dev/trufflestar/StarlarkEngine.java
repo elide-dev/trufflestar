@@ -63,6 +63,21 @@ public final class StarlarkEngine {
       throw new HostException("'" + typeName() + "' value has no field or method '" + name + "'");
     }
 
+    /** Starlark-visible attributes and methods, including computed fields. */
+    default Collection<String> attributeNames() {
+      return List.of();
+    }
+
+    default boolean hasAttribute(String name) throws HostException, InterruptedException {
+      return attributeNames().contains(name);
+    }
+
+    /** Return the exact marker for a missing field, without swallowing lookup errors. */
+    default Object attributeOrMissing(String name, Object missing)
+        throws HostException, InterruptedException {
+      return hasAttribute(name) ? attribute(name) : missing;
+    }
+
     /** Plain data fields that may contain aliases to mutable arguments after a host call. */
     default Collection<String> mutableFieldNames() {
       return List.of();
@@ -144,6 +159,11 @@ public final class StarlarkEngine {
       Object storage = list ? new ArrayList<>() : new LinkedHashMap<>();
       return new PendingContainer(
           toHost(storage, frozen), contents -> updateContainer(storage, contents));
+    }
+
+    /** Resolve a first-class builtin in a host that exposes the Starlark universe. */
+    default Object builtin(String name) throws HostException {
+      throw new HostException("unsupported value crossing host boundary");
     }
 
     /** Encode a bound guest method after converting its receiver. */
