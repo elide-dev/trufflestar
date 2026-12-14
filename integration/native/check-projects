@@ -2,6 +2,7 @@
 """Compare pinned, trusted local Git snapshots with their stock Bazel and native workspace mode."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -50,13 +51,12 @@ def execute(args, work, mode, command, *targets):
     ]
     if args.output_user_root:
         flags.append(f"--output_user_root={args.output_user_root.resolve()}")
+    events = work.parent / f"{mode}.json"
     if native:
-        flags.extend(
-            [
-                "--host_jvm_args=-Dtrufflestar.workspace=true",
-                "--host_jvm_args=-Dtrufflestar.trace=true",
-            ]
-        )
+        flags.append("--host_jvm_args=-Dtrufflestar.workspace=true")
+        # A full function trace can add hundreds of MiB of progress events to BEP.
+        if command != "build":
+            flags.append("--host_jvm_args=-Dtrufflestar.trace=true")
     elif work.name == "komodo" and args.komodo_jdk:
         flags.append(f"--server_javabase={args.komodo_jdk.resolve()}")
     flags += [command, "--lockfile_mode=off"]
@@ -64,7 +64,11 @@ def execute(args, work, mode, command, *targets):
         flags.append("--output=label_kind")
     else:
         flags.append(f"--jobs={args.jobs}")
-        if native:
+        if command == "build":
+            flags.extend(
+                ["--nobuild", "--build_tests_only", f"--build_event_json_file={events}"]
+            )
+        elif native:
             flags.append("--nocache_test_results")
     print(work.name, mode, command, *targets, flush=True)
     with tempfile.TemporaryFile() as log:
@@ -91,12 +95,29 @@ def execute(args, work, mode, command, *targets):
             raise RuntimeError(
                 f"{work.name} {mode} {command} failed with exit {r.returncode}"
             )
-        if native and not activated:
+        if native and command != "build" and not activated:
             raise RuntimeError("No workspace activation marker")
     if command == "query":
         if not r.stdout.strip():
             raise RuntimeError("Empty query")
         return r.stdout
+    if command == "build":
+        with events.open() as stream:
+            entries = [
+                json.loads(line)
+                for line in stream
+                if '"targetConfigured"' in line or '"finished"' in line
+            ]
+        configured = {
+            row["id"]["targetConfigured"]["label"]
+            for row in entries
+            if "configured" in row and "targetConfigured" in row["id"]
+        }
+        if not configured or [
+            row["finished"]["exitCode"]["name"] for row in entries if "finished" in row
+        ] != ["SUCCESS"]:
+            raise RuntimeError("Missing configured tests or successful terminal event")
+        return sorted(configured)
     rows = [
         line.split()[0]
         for line in r.stdout.splitlines()
@@ -123,7 +144,13 @@ def main():
         help="Explicit pinned JDK for Komodo's stock launcher",
     )
     parser.add_argument("--jobs", type=int, default=8)
-    parser.add_argument("--query-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--query-only", action="store_true")
+    mode.add_argument(
+        "--analyze-tests",
+        action="store_true",
+        help="After querying, compare the configured test labels without running tests",
+    )
     args = parser.parse_args()
     args.binary = args.binary.resolve(strict=True)
     for name, rev, tests in PROJECTS:
@@ -132,9 +159,14 @@ def main():
         ) as scratch:
             work = Path(scratch).resolve() / name
             prepare(getattr(args, name).resolve(), rev, work)
-            for cmd, targets in [("query", ["//..."]), ("test", tests)]:
-                if cmd == "test" and args.query_only:
-                    continue
+            checks = [("query", ["//..."])]
+            if args.analyze_tests:
+                checks.append(
+                    ("build", ["//komodo/..." if name == "komodo" else "//..."])
+                )
+            elif not args.query_only:
+                checks.append(("test", tests))
+            for cmd, targets in checks:
                 stock = execute(args, work, "stock", cmd, *targets)
                 actual = execute(args, work, "native", cmd, *targets)
                 if stock != actual:

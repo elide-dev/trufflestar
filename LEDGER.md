@@ -70,7 +70,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | NATIVE-03 | open | NATIVE-01 | integration/native/toolchains | Exercise real Java, Rust, Go, Swift and Android fixtures independently. Record toolchain and image metadata failures separately. | - |
 | NATIVE-04 | done | CORE-04 | integration/native/client.patch | Preserve VM-shaped application arguments after the run separator in batch mode. Reject unsupported server JVM flags explicitly. | integration/native/check-arguments |
 | NATIVE-05 | open | CORE-04 | integration/native/platforms | Verify Linux arm64 and scope a Windows port. Exercise launch, extraction, sandbox, daemon reuse and shutdown per host. | - |
-| NATIVE-06 | open | CORE-04 | integration/native/check-scratch | Check real sandboxed actions and worker reuse on glibc and musl. Document optional profiler, tool and registry dependencies. | - |
+| NATIVE-06 | done | CORE-04 | integration/native/check-scratch | Check real sandboxed actions and worker reuse on glibc and musl. Document optional profiler, tool and registry dependencies. | integration/native/results/projects-973f6d9.md |
 | PERF-02 | open | BZL-02 PERF-01 | tools/bench-build | Measure hot module reuse, edits and unchanged builds on a held-out project with interpreter and JIT controls, instructions, RSS and tail latency. | - |
 <!-- /tasks -->
 
