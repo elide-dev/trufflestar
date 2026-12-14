@@ -91,7 +91,7 @@ The first two commands run an external Bzlmod consumer and compare the Bazel ada
 
 | Corpus and Go parse result | Inputs | Stock GraalPy PEG | Specialized PEG | Lowered |
 | --- | ---: | ---: | ---: | ---: |
-| Go evaluation fixtures, accepted | 94 | 38 | 92 | 19 |
+| Go evaluation fixtures, accepted | 94 | 38 | 92 | 31 |
 | rules_mx BUILD.bazel and .bzl files, accepted | 90 | 90 | 90 | 23 |
 | Go syntax fixtures, accepted | 13 | 10 | 10 | 6 |
 | Go syntax fixtures, rejected | 39 | 17 | 17 | 0 |
@@ -108,7 +108,7 @@ bazel test //:starlark_test \
 
 ## Limits
 
-The evaluator supports arbitrary-precision integers, booleans, None, strings, lists and dictionaries, indexing, string and list slicing, arithmetic, comparisons, short-circuit logic, conditionals, loops, single-clause filtered list comprehensions and functions with defaults, keyword-only parameters and argument expansion. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) and Bazel have dialect differences. Coverage remains partial.
+The evaluator supports arbitrary-precision integers, booleans, None, strings, lists and dictionaries, indexing, string and list slicing, arithmetic, comparisons, short-circuit logic, conditionals, loops, nested assignment and loop unpacking, single-clause filtered list comprehensions and functions with defaults, keyword-only parameters and argument expansion. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) and Bazel have dialect differences. Coverage remains partial.
 
 * Guest-side container mutation, tuple semantics, floats, multiple comprehension clauses, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use lists.
 * The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and still has conversion limitations.

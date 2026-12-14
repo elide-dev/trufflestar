@@ -3,12 +3,19 @@ package dev.trufflestar;
 import com.oracle.graal.python.pegparser.sst.ExprTy;
 import com.oracle.graal.python.pegparser.sst.SSTNode;
 import com.oracle.graal.python.pegparser.sst.StmtTy;
+import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.frame.FrameDescriptor;
 import com.oracle.truffle.api.frame.FrameSlotKind;
 import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.source.SourceSection;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Resolve names before lowering their reads and writes to frame slots. */
@@ -45,12 +52,46 @@ final class Targets {
   }
 
   void resolve(StmtTy statement) {
-    var name = requireName(target(statement));
-    if (!allowRebind || !locals.containsKey(name.id)) declare(name.id, name);
+    visitNames(
+        target(statement),
+        name -> {
+          if (!allowRebind || !locals.containsKey(name.id)) declare(name.id, name);
+        });
   }
 
   Binding binding(StmtTy statement) {
-    return new SlotBinding(locals.get(requireName(target(statement)).id));
+    return binding(target(statement));
+  }
+
+  private Binding binding(ExprTy target) {
+    if (target instanceof ExprTy.Name name) return new SlotBinding(locals.get(name.id));
+    var slots = new ArrayList<Integer>();
+    var pattern = pattern(target, slots);
+    return new SequenceBinding(pattern, slots.stream().mapToInt(Integer::intValue).toArray());
+  }
+
+  private Pattern pattern(ExprTy target, List<Integer> slots) {
+    if (target instanceof ExprTy.Name name) {
+      slots.add(locals.get(name.id));
+      return new Pattern(null, null);
+    }
+    var elements = elements(target);
+    var children = new Pattern[elements.length];
+    for (int i = 0; i < elements.length; i++) children[i] = pattern(elements[i], slots);
+    return new Pattern(lowering.at(target), children);
+  }
+
+  private void visitNames(ExprTy target, Consumer<ExprTy.Name> visit) {
+    if (target instanceof ExprTy.Name name) visit.accept(name);
+    else for (var element : elements(target)) visitNames(element, visit);
+  }
+
+  private ExprTy[] elements(ExprTy target) {
+    ExprTy[] items;
+    if (target instanceof ExprTy.List list) items = list.elements;
+    else if (target instanceof ExprTy.Tuple tuple) items = tuple.elements;
+    else throw lowering.error(target, "expected a single name");
+    return items == null ? new ExprTy[0] : items;
   }
 
   private ExprTy target(StmtTy statement) {
@@ -62,24 +103,33 @@ final class Targets {
         yield assign.targets[0];
       }
       case StmtTy.For loop -> loop.target;
-      case StmtTy.AugAssign assign -> assign.target;
+      case StmtTy.AugAssign assign -> {
+        if (!(assign.target instanceof ExprTy.Name)) {
+          throw lowering.error(assign.target, "expected a single name");
+        }
+        yield assign.target;
+      }
       default -> throw new IllegalArgumentException("statement has no binding target");
     };
   }
 
-  private ExprTy.Name requireName(ExprTy target) {
-    if (target instanceof ExprTy.Name name) return name;
-    throw lowering.error(target, "expected a single name");
-  }
-
-  Expression withTemporary(String name, Function<Binding, Expression> body) {
-    int slot = frame.addSlot(FrameSlotKind.Object, name, null);
-    Integer outer = locals.put(name, slot);
+  Expression withTemporary(ExprTy target, Function<Binding, Expression> body) {
+    var outer = new HashMap<String, Integer>();
     try {
-      return body.apply(new SlotBinding(slot));
+      visitNames(
+          target,
+          name -> {
+            if (!outer.containsKey(name.id)) {
+              int slot = frame.addSlot(FrameSlotKind.Object, name.id, null);
+              outer.put(name.id, locals.put(name.id, slot));
+            }
+          });
+      return body.apply(binding(target));
     } finally {
-      if (outer == null) locals.remove(name);
-      else locals.put(name, outer);
+      outer.forEach((name, slot) -> {
+        if (slot == null) locals.remove(name);
+        else locals.put(name, slot);
+      });
     }
   }
 
@@ -97,6 +147,69 @@ final class Targets {
     @Override
     void write(VirtualFrame frame, Object value) {
       frame.setObject(slot, value);
+    }
+  }
+
+  private static final class SequenceBinding extends Binding {
+    @Child private Pattern pattern;
+
+    @CompilationFinal(dimensions = 1)
+    private final int[] slots;
+
+    SequenceBinding(Pattern pattern, int[] slots) {
+      this.pattern = pattern;
+      this.slots = slots;
+    }
+
+    @Override
+    @ExplodeLoop
+    void write(VirtualFrame frame, Object value) {
+      // Check every nested pattern before committing any slot writes.
+      var values = new Object[slots.length];
+      pattern.unpack(value, values, 0);
+      for (int i = 0; i < slots.length; i++) frame.setObject(slots[i], values[i]);
+    }
+  }
+
+  private static final class Pattern extends Node {
+    private final SourceSection source;
+    @Children private final Pattern[] elements;
+
+    Pattern(SourceSection source, Pattern[] elements) {
+      this.source = source;
+      this.elements = elements;
+    }
+
+    @Override
+    public SourceSection getSourceSection() {
+      return source;
+    }
+
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    int unpack(Object value, Object[] values, int offset) {
+      if (elements == null) {
+        values[offset] = value;
+        return offset + 1;
+      }
+      var items = Values.iterableOrNull(value);
+      int want = elements.length;
+      if (items == null) {
+        throw new StarException(
+            "got '"
+                + Values.type(value)
+                + "' in sequence assignment (want "
+                + want
+                + "-element sequence)",
+            this);
+      }
+      int got = items.size();
+      if (got != want) {
+        String mismatch = got < want ? "few" : "many";
+        throw new StarException(
+            "too " + mismatch + " values to unpack (got " + got + ", want " + want + ")", this);
+      }
+      for (int i = 0; i < want; i++) offset = elements[i].unpack(items.get(i), values, offset);
+      return offset;
     }
   }
 }

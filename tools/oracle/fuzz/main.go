@@ -61,7 +61,7 @@ func program(seed uint64, index int) (source, wantError string) {
 	}
 	switch index % 9 {
 	case 0:
-		source = fmt.Sprintf("result = [%s, %s, ~%[1]s, %[1]s < %[2]s]", x, y)
+		source = fmt.Sprintf("x, [y, z] = [%s, [%s, ~%[1]s]]\nresult = [x, y, z, x < y]", x, y)
 	case 1:
 		source = fmt.Sprintf("xs = [%s, %s, %d]\nresult = [xs[%d], sorted(xs, reverse=True), xs * %d, xs%s]", x, y, start, r.IntN(6)-3, r.IntN(5), slice(r, start, stop, step))
 	case 2:
@@ -87,8 +87,13 @@ func program(seed uint64, index int) (source, wantError string) {
         if x %% 3:
             n += x
     return n
+def weighted(xs):
+    n = 0
+    for x, y in [[i, i + 1] for i in xs]:
+        n += x * y
+    return n
 xs = range(%d, %d, %d)
-result = [total(xs), total(*[xs], **{"bias": %s})]`, start, start, stop, step, x)
+result = [total(xs), total(*[xs], **{"bias": %s}), weighted(xs)]`, start, start, stop, step, x)
 	}
 	return source, ""
 }

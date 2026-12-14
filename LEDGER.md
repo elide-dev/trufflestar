@@ -47,7 +47,7 @@ For the next batch, merge the small refactors independently and rerun the planne
 | VAL-04 | open | VAL-00 | StringMethods.java | Match format fields, percent formatting, split, strip, replace and bounds with invalid format cases. | - |
 | VAL-05 | open | VAL-00 | Sequences.java | Add real immutable hashable tuples, tuple keys, varargs and dictionary item pairs. Distinguish tuple and list equality. | - |
 | AST-01 | done | AST-00 | Subscripts.java | Match slicing, defaults, clipping, negative steps and zero-step errors for strings and lists. | integration/bazel/cases/AST-01.bounds.star |
-| AST-02 | open | AST-00 | Targets.java | Support assignment and loop unpacking with arity checks before mutation and correct local slots. | - |
+| AST-02 | done | AST-00 | Targets.java | Support assignment and loop unpacking with arity checks before mutation and correct local slots. | integration/bazel/cases/AST-02.nested.star |
 | AST-03 | open | AST-00 | Comprehensions.java | Match nested generators, filters, dictionary comprehensions, shadowing, duplicate keys and step limits. | - |
 | AST-04 | open | AST-00 | Lowering.java Statement.java | Add lambda and captured-scope support where the selected dialect permits it. Test defaults, lifetime and recursion diagnostics. | - |
 | AST-05 | open | AST-00 | Expression.java Lowering.java | Implement general attribute reads and method binding with missing fields and source location parity. | - |

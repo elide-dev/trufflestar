@@ -56,7 +56,7 @@ final class Lowering {
         .getCallTarget();
   }
 
-  private SourceSection at(SSTNode node) {
+  SourceSection at(SSTNode node) {
     return Frontend.section(source, node.getSourceRange());
   }
 
