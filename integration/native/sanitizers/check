@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Exercise the actual batch transport loop from a patched Bazel 9.3.3 checkout."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+
+
+def check(source, compiler, work):
+    start = time.monotonic()
+    cpp = source / "src/main/cpp"
+    patch = (
+        (HERE.parent / "client.patch")
+        .read_text()
+        .split("--- a/src/main/cpp/startup_options.h")[0]
+    )
+    target = work / "blaze.cc"
+    target.write_bytes((cpp / "blaze.cc").read_bytes())
+    subprocess.run(["patch", "-p4"], cwd=work, input=patch, text=True, check=True)
+    text = target.read_text()
+    for name, begin, end in [
+        (
+            "classifier",
+            "static bool IsNativeImageOption(",
+            "static vector<string> GetServerExeArgs(",
+        ),
+        ("transport", "  bool application_args = false;", "  GoToWorkspace("),
+    ]:
+        i = text.index(begin)
+        (work / f"{name}.inc").write_text(text[i : text.index(end, i)])
+    print(subprocess.check_output([compiler, "--version"], text=True).splitlines()[0])
+    exe = work / "arguments"
+    subprocess.run(
+        [
+            compiler,
+            "-std=c++17",
+            "-O1",
+            "-g",
+            "-fno-omit-frame-pointer",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+            "-I",
+            work,
+            "-I",
+            source,
+            HERE / "arguments.cc",
+            cpp / "util/strings.cc",
+            "-o",
+            exe,
+        ],
+        check=True,
+        cwd=work,
+    )
+    ready = time.monotonic()
+    for args, marker in [
+        ([], None),
+        (["asan"], "AddressSanitizer: heap-buffer-overflow"),
+        (["ubsan"], "runtime error: signed integer overflow"),
+    ]:
+        r = subprocess.run(
+            [exe, *args],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env=dict(
+                os.environ,
+                ASAN_OPTIONS="abort_on_error=0:halt_on_error=1",
+                UBSAN_OPTIONS="halt_on_error=1",
+            ),
+        )
+        if (marker is None and (r.returncode or r.stderr)) or (
+            marker and (not r.returncode or marker not in r.stderr)
+        ):
+            raise RuntimeError(
+                f"unexpected sanitizer result {args} exit {r.returncode}\n{r.stderr[:1200]}"
+            )
+        print(marker or "Batch argument classifier and transport passed")
+    print(
+        f"Compile {ready - start:.2f}s, run including controls {time.monotonic() - ready:.2f}s"
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--cxx", default=os.environ.get("CXX", "clang++"))
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-sanitize-") as tmp:
+        check(args.source.resolve(), args.cxx, Path(tmp))

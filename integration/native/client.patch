@@ -136,20 +136,31 @@
    }
  
    // Pass in invocation policy as a startup argument for batch mode only.
-@@ -793,6 +744,12 @@
+@@ -793,8 +744,21 @@
                     &jvm_args_vector);
    }
  
+-  jvm_args_vector.insert(jvm_args_vector.end(), command_arguments.begin(),
+-                         command_arguments.end());
++  // Protect run's entire argument tail, including empty strings, repeated
++  // separators, and literal copies of the prefix. Daemon requests use gRPC.
++  bool application_args = false;
 +  for (const auto &arg : command_arguments) {
++    if (application_args) {
++      jvm_args_vector.push_back("--trufflestar-arg=" + arg);
++      continue;
++    }
 +    if (IsNativeImageOption(arg)) {
 +      BAZEL_DIE(blaze_exit_code::BAD_ARGV)
 +          << "Cannot pass Native Image VM options as command arguments";
 +    }
++    jvm_args_vector.push_back(arg);
++    application_args = command == "run" && arg == "--";
 +  }
-   jvm_args_vector.insert(jvm_args_vector.end(), command_arguments.begin(),
-                          command_arguments.end());
  
-@@ -1549,33 +1506,10 @@
+   GoToWorkspace(workspace_layout, workspace);
+
+@@ -1549,33 +1513,10 @@
  
    EnsureCorrectRunningVersion(startup_options, logging_info, blaze_server);
  
@@ -186,7 +197,7 @@
  
    if (KillRunningServerIfDifferentStartupOptions(
            startup_options, server_exe_args, logging_info, blaze_server) &&
-@@ -1663,6 +1597,13 @@
+@@ -1663,6 +1604,13 @@
    const string workspace = workspace_layout->GetWorkspace(cwd);
    ParseOptionsOrDie(cwd, workspace, *option_processor, argc, argv);
    StartupOptions *startup_options = option_processor->GetParsedStartupOptions();
@@ -239,7 +250,30 @@
  #include "src/main/cpp/util/errors.h"
  #include "src/main/cpp/util/exit_code.h"
  #include "src/main/cpp/util/file.h"
-@@ -574,26 +573,6 @@
+@@ -282,7 +281,21 @@
+     option_sources["server_javabase"] = rcfile;
+   } else if ((value = GetUnaryOption(arg, next_arg, "--host_jvm_args")) !=
+              nullptr) {
+-    host_jvm_args.push_back(value);
++    // Shared project rc files can tune a HotSpot server. This executable
++    // has a fixed collector and object layout. Reject explicit requests.
++    const string vm_arg(value);
++    if (vm_arg == "-XX:+UseG1GC" ||
++        vm_arg == "-XX:+UseCompactObjectHeaders" ||
++        blaze_util::starts_with(vm_arg, "-XX:G1PeriodicGCInterval=")) {
++      if (rcfile.empty()) {
++        *error = "Unsupported HotSpot option on native Bazel: " + vm_arg;
++        return blaze_exit_code::BAD_ARGV;
++      }
++      BAZEL_LOG(WARNING) << "Ignoring HotSpot tuning from " << rcfile
++                         << " on native Bazel: " << vm_arg;
++    } else {
++      host_jvm_args.push_back(value);
++    }
+     option_sources["host_jvm_args"] = rcfile;  // NB: This is incorrect
+   } else if ((value = GetUnaryOption(arg, next_arg, "--extra_classpath"))) {
+     extra_classpath = value;
+@@ -574,26 +587,6 @@
  void StartupOptions::AddJVMArgumentPrefix(const blaze_util::Path &javabase,
                                            std::vector<string> *result) const {}
  

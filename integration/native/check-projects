@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Compare pinned, trusted local Git snapshots with their stock Bazel and native workspace mode."""
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+
+PROJECTS = [
+    ("trufflecel", "b2d861b04420fa6640a98fe9a3390358fb4d76a7", ["//..."]),
+    (
+        "truffledata",
+        "1fb81a767beca3312c304011f137cd81e09a5776",
+        ["//tests:test", "//tests:compiled"],
+    ),
+    ("komodo", "a5c2f10eafaded5c2f56ddee490e5213674299e5", ["//komodo:test_smoke"]),
+]
+
+
+def prepare(source, rev, work):
+    work.mkdir()
+    with subprocess.Popen(
+        ["git", "-C", source, "archive", rev], stdout=subprocess.PIPE
+    ) as proc:
+        subprocess.run(["tar", "xf", "-", "-C", work], stdin=proc.stdout, check=True)
+        if proc.wait():
+            raise RuntimeError(f"missing revision {rev} in {source}")
+    # Leave the source checkout untouched. Use the default BuildBuddy compute profile.
+    rc = work / ".bazelrc"
+    rc.write_text(
+        "".join(
+            line
+            for line in rc.read_text().splitlines(keepends=True)
+            if not re.match(
+                r"\s*common:remote\s+--remote_exec_header=x-buildbuddy-platform\.(Pool|use-self-hosted-executors)=",
+                line,
+            )
+        )
+    )
+
+
+def execute(args, work, mode, command, *targets):
+    native = mode == "native"
+    flags = [
+        args.binary if native else "bazel",
+        "--batch",
+        f"--output_base={work.parent / mode}",
+    ]
+    if args.output_user_root:
+        flags.append(f"--output_user_root={args.output_user_root.resolve()}")
+    if native:
+        flags.extend(
+            [
+                "--host_jvm_args=-Dtrufflestar.workspace=true",
+                "--host_jvm_args=-Dtrufflestar.trace=true",
+            ]
+        )
+    elif work.name == "komodo" and args.komodo_jdk:
+        flags.append(f"--server_javabase={args.komodo_jdk.resolve()}")
+    flags += [command, "--lockfile_mode=off"]
+    if command == "query":
+        flags.append("--output=label_kind")
+    else:
+        flags.append(f"--jobs={args.jobs}")
+        if native:
+            flags.append("--nocache_test_results")
+    print(work.name, mode, command, *targets, flush=True)
+    with tempfile.TemporaryFile() as log:
+        r = subprocess.run(
+            [*flags, *targets],
+            cwd=work,
+            stdout=subprocess.PIPE,
+            stderr=log,
+            timeout=2400,
+        )
+        log.seek(0)
+        activated = False
+        for line in log:
+            if line.startswith(b"TruffleStar "):
+                if b"%<toplevel>" in line and re.search(
+                    rb"/(BUILD(\.bazel)?|MODULE\.bazel)%", line
+                ):
+                    activated = True
+            elif line.startswith(
+                (b"ERROR:", b"Error:", b"FATAL:", b"INFO: Streaming build results to:")
+            ):
+                print(line.decode(errors="replace").rstrip(), flush=True)
+        if r.returncode:
+            raise RuntimeError(
+                f"{work.name} {mode} {command} failed with exit {r.returncode}"
+            )
+        if native and not activated:
+            raise RuntimeError("No workspace activation marker")
+    if command == "query":
+        if not r.stdout.strip():
+            raise RuntimeError("Empty query")
+        return r.stdout
+    rows = [
+        line.split()[0]
+        for line in r.stdout.splitlines()
+        if line.startswith(b"//") and b" PASSED " in line
+    ]
+    if not rows:
+        raise RuntimeError("No passing test results")
+    return sorted(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    for name, _, _ in PROJECTS:
+        parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument(
+        "--output-user-root",
+        type=Path,
+        help="Use a case-sensitive cache and scratch directory on macOS",
+    )
+    parser.add_argument(
+        "--komodo-jdk",
+        type=Path,
+        help="Explicit pinned JDK for Komodo's stock launcher",
+    )
+    parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument("--query-only", action="store_true")
+    args = parser.parse_args()
+    args.binary = args.binary.resolve(strict=True)
+    for name, rev, tests in PROJECTS:
+        with tempfile.TemporaryDirectory(
+            prefix="ts-project-", dir=args.output_user_root
+        ) as scratch:
+            work = Path(scratch).resolve() / name
+            prepare(getattr(args, name).resolve(), rev, work)
+            for cmd, targets in [("query", ["//..."]), ("test", tests)]:
+                if cmd == "test" and args.query_only:
+                    continue
+                stock = execute(args, work, "stock", cmd, *targets)
+                actual = execute(args, work, "native", cmd, *targets)
+                if stock != actual:
+                    raise RuntimeError(f"{name} {cmd} differed")
+                print(
+                    name,
+                    rev,
+                    cmd,
+                    len(stock.splitlines()) if cmd == "query" else len(stock),
+                    "matched",
+                    flush=True,
+                )
+
+
+if __name__ == "__main__":
+    main()

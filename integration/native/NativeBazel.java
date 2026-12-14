@@ -29,6 +29,19 @@ public final class NativeBazel {
         BazelBuildEvaluator.buildCache = cache;
       }
     }
+    // The batch client quotes every argument after run's separator before
+    // Native Image parses VM options. Strip exactly one layer.
+    if (args.length > 0 && args[0].equals("--batch")) {
+      String prefix = "--trufflestar-arg=";
+      boolean tail = false;
+      for (int i = 1; i < args.length; i++) {
+        if (tail && args[i].startsWith(prefix)) {
+          args[i] = args[i].substring(prefix.length());
+        } else if (args[i].equals("--")) {
+          tail = true;
+        }
+      }
+    }
     Bazel.main(args);
   }
 }

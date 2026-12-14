@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Compare a custom test rule, application, command results and both BEP streams."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+
+
+def exercise(base, work, mode, binary):
+    out = base / mode
+    startup = [binary, "--ignore_all_rc_files", f"--output_base={out}"]
+    if mode == "workspace":
+        startup += [
+            "--host_jvm_args=-Dtrufflestar.workspace=true",
+            "--host_jvm_args=-Dtrufflestar.trace=true",
+        ]
+
+    diagnostics = []
+
+    def run(*args, exit_code=0):
+        r = subprocess.run(
+            [*startup, *args], cwd=work, text=True, capture_output=True, timeout=150
+        )
+        if r.returncode != exit_code:
+            raise RuntimeError(
+                f"{mode} {args}: exit {r.returncode}\n{r.stdout[-1000:]}\n{r.stderr[-2000:]}"
+            )
+        diagnostics.append(r.stderr)
+        return r.stdout.strip()
+
+    results = {}
+    target = "//:probe"
+    streams = []
+    expected = []
+    try:
+        if mode == "stock":
+            jar = Path(run("info", "install_base")) / "A-server.jar"
+            subprocess.run(
+                [
+                    "javac",
+                    "-proc:none",
+                    "-cp",
+                    jar,
+                    "-d",
+                    base,
+                    HERE / "ReadEvents.java",
+                ],
+                check=True,
+            )
+            (base / "server.jar").symlink_to(jar)
+        results["query"] = run("query", "--output=label_kind", target)
+        results["cquery"] = run("cquery", "--output=label", target)
+        results["aquery"] = run(
+            "aquery",
+            "--include_file_write_contents",
+            f'mnemonic("FileWrite", {target})',
+        )
+        if "probe.sh" not in results["aquery"]:
+            raise RuntimeError("missing executable write")
+        results["graph"] = json.loads(run("mod", "graph", "--output=json"))
+        run("build", target)
+        results["artifact"] = (work / "bazel-bin/probe.sh").read_bytes()
+        results["run"] = run("run", target, "--", "hello")
+        if results["run"].splitlines()[-1:] != ["probe hello"]:
+            raise RuntimeError(results["run"])
+        for code, status in ((0, "PASSED"), (3, "FAILED")):
+            proto = out / f"{code}.bin"
+            events = out / f"{code}.json"
+            run(
+                "test",
+                "--nocache_test_results",
+                f"--build_event_json_file={events}",
+                f"--build_event_binary_file={proto}",
+                target,
+                "--test_arg=" + ("fail" if code else "pass"),
+                exit_code=code,
+            )
+            rows = [json.loads(line) for line in events.read_text().splitlines()]
+            if [i for i, r in enumerate(rows) if r.get("lastMessage")] != [
+                len(rows) - 1
+            ]:
+                raise RuntimeError("incomplete JSON events")
+            if [
+                r["testSummary"]["overallStatus"] for r in rows if "testSummary" in r
+            ] != [status]:
+                raise RuntimeError("wrong test status")
+            if [
+                r["finished"]["exitCode"].get("code", 0)
+                for r in rows
+                if "finished" in r
+            ] != [code]:
+                raise RuntimeError("wrong exit code")
+            streams.append(proto)
+            expected.extend([f"test {status}", f"exit {code}", f"count {len(rows)}"])
+        summary = subprocess.check_output(
+            ["java", "-cp", f"{base}:{base}/server.jar", "ReadEvents", *streams],
+            text=True,
+        ).splitlines()
+        if summary != expected:
+            raise RuntimeError(f"binary and JSON disagree: {summary} vs {expected}")
+        if mode == "workspace" and "probe.bzl%_impl" not in (
+            "".join(diagnostics) + (out / "server/jvm.out").read_text(errors="replace")
+        ):
+            raise RuntimeError("missing rule activation")
+        print(mode, "matched JSON and binary events", summary, flush=True)
+        return results
+    finally:
+        run("shutdown")
+
+
+def check(binary, base):
+    work = base / "fixture"
+    work.mkdir()
+    (work / "MODULE.bazel").write_text('module(name="probe")\n')
+    (work / "BUILD.bazel").write_text(
+        'load(":probe.bzl","probe_test")\nprobe_test(name="probe")\n'
+    )
+    (work / "probe.bzl").write_text("""def _impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(out, "#!/bin/sh\\necho probe $1\\ntest x$1 != xfail\\n", is_executable=True)
+    return [DefaultInfo(executable=out)]
+
+probe_test = rule(implementation=_impl, test=True)
+""")
+    expected = exercise(base, work, "stock", "bazel")
+    for mode in ("disabled", "workspace"):
+        actual = exercise(base, work, mode, binary)
+        for key in expected:
+            if actual[key] != expected[key]:
+                raise RuntimeError(
+                    f"{key} differs in {mode}: {str(actual[key])[:300]} vs {str(expected[key])[:300]}"
+                )
+    print("Matched query, cquery, aquery, mod graph, build, run and test")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    with tempfile.TemporaryDirectory(prefix="ts-commands-") as temp:
+        check(parser.parse_args().binary.resolve(), Path(temp))

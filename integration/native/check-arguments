@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Check command-line transport and shared JVM startup settings in native Bazel."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def check(binary, root, stock):
+    workspace = root / "app"
+    workspace.mkdir()
+    (workspace / "MODULE.bazel").touch()
+    (workspace / "BUILD.bazel").write_text(
+        'genrule(name="args", srcs=["args.sh"], outs=["out.sh"], '
+        'cmd="cat $< >$@ && chmod +x $@", executable=True)\n'
+    )
+    (workspace / "args.sh").write_text('#!/bin/sh\nprintf "<%s>\\n" "$@"\n')
+    options = [
+        binary,
+        "--nosystem_rc",
+        "--nohome_rc",
+        f"--output_base={root}/out",
+    ]
+
+    def run(*args, success=True):
+        result = subprocess.run(
+            [*options, *args],
+            cwd=workspace,
+            text=True,
+            capture_output=True,
+            timeout=120,
+        )
+        if (result.returncode == 0) != success:
+            raise SystemExit(result.stderr + result.stdout)
+        return result
+
+    if not stock:
+        flags = [
+            "-XX:+UseG1GC",
+            "-XX:+UseCompactObjectHeaders",
+            "-XX:G1PeriodicGCInterval=60000",
+        ]
+        for flag in flags:
+            error = run("--batch", "--host_jvm_args=" + flag, "version", success=False)
+            if "Unsupported HotSpot option" not in error.stderr:
+                raise SystemExit(error.stderr)
+        (workspace / ".bazelrc").write_text(
+            "".join("startup --host_jvm_args=" + f + "\n" for f in flags)
+        )
+        version = run("--batch", "version")
+        if version.stderr.count("Ignoring HotSpot tuning") != len(flags):
+            raise SystemExit(version.stderr)
+        (workspace / ".bazelrc").unlink()
+    tail = [
+        "-Dtrufflestar.workspace=true",
+        "-Xmx2m",
+        "-Xss1m",
+        "-XX:+UseG1GC",
+        "--trufflestar-arg=literal",
+        "",
+        "two words",
+        "--",
+        "-Dafter=1",
+    ]
+    for batch in (True, False):
+        try:
+            result = run(
+                *(["--batch"] if batch else []),
+                "run",
+                "--lockfile_mode=off",
+                "//:args",
+                "--",
+                *tail,
+            )
+            if result.stdout.splitlines() != [f"<{arg}>" for arg in tail]:
+                raise SystemExit(
+                    f"run changed application arguments (batch={batch})\n"
+                    + result.stderr
+                    + result.stdout
+                )
+        finally:
+            if not batch:
+                run("shutdown")
+    print("Verified batch and daemon run arguments")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--stock", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-argv-") as temp:
+        check(args.binary.resolve(), Path(temp), args.stock)
