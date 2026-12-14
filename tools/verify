@@ -90,6 +90,7 @@ def main():
         ["bazel", "test", "--nocache_test_results", "--color=no", "//..."],
         ["tools/corpus/check", "--base", base],
         ["tools/fuzz/check"],
+        ["tools/oracle/eval/check"],
         ["integration/bazel/check"],
         ["tools/compare"],
         ["tools/check-consumer"],

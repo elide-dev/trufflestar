@@ -90,6 +90,7 @@ final class Sequences {
   static List<?> iterable(Object value, Node at) {
     var items = iterableOrNull(value);
     if (items == null) throw new StarException(type(value) + " is not iterable", at);
+    checkSize(items.size(), at);
     return items;
   }
 
@@ -125,6 +126,7 @@ final class Sequences {
           at);
     if (i < 0 || i >= n) throw new StarException("index out of range", at);
     if (x instanceof String s) return s.substring(i, i + 1);
+    if (x instanceof Range range) return range.elements().get(i);
     return iterable(x, at).get(i);
   }
 
@@ -142,8 +144,17 @@ final class Sequences {
       int stop = integer(args.get(args.size() == 1 ? 0 : 1), at);
       int step = args.size() == 3 ? integer(args.get(2), at) : 1;
       if (step == 0) throw new StarException("range step must not be zero", at);
+      return of(start, stop, step, at);
+    }
+
+    // A descriptor may be larger than the materialization budget. Only expanding it
+    // into guest storage is subject to the per-allocation limit.
+    static Range of(int start, int stop, int step, Node at) {
       long size = Math.max(0, Math.ceilDiv((long) stop - start, step));
-      checkSize(size, at);
+      if (size > Integer.MAX_VALUE) {
+        String descriptor = new Range(start, stop, step, 0).toString();
+        throw new StarException("len(" + descriptor + ") exceeds signed 32-bit range", at);
+      }
       return new Range(start, stop, step, (int) size);
     }
 
@@ -163,8 +174,7 @@ final class Sequences {
     }
 
     boolean contains(Object x, Node at) {
-      if (x instanceof Double) return false;
-      if (!(x instanceof BigInteger n)) throw new StarException("expected int in range", at);
+      if (!(x instanceof BigInteger n)) return false;
       if (n.bitLength() > 31) return false;
       long delta = n.longValue() - start;
       return delta % step == 0 && delta / step >= 0 && delta / step < size;

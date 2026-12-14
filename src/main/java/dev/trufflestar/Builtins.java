@@ -219,6 +219,7 @@ final class Builtins {
     if (param.equals("iterable") || param.equals("sequence")) {
       var items = Sequences.iterableOrNull(value);
       if (items == null) throw wrongType(name, param, value, "iterable", at);
+      checkSize(items.size(), at);
       return items;
     }
     String expected =
@@ -254,6 +255,7 @@ final class Builtins {
   private static List<?> elements(Object value, Node at) {
     var items = Sequences.iterableOrNull(value);
     if (items == null) throw new StarException("type '" + type(value) + "' is not iterable", at);
+    checkSize(items.size(), at);
     return items;
   }
 

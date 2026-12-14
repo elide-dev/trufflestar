@@ -57,7 +57,9 @@ public final class ValuesTest {
     assertEquals(call("range", ZERO), call("range", TWO, ONE));
     assertFalse(Values.truth(call("range", ZERO)));
     assertThrows(StarException.class, () -> call("range", ZERO, TWO, ZERO));
-    assertThrows(StarException.class, () -> call("range", BigInteger.valueOf(Integer.MAX_VALUE)));
+    var max = BigInteger.valueOf(Integer.MAX_VALUE);
+    assertEquals(max, call("len", call("range", max)));
+    assertThrows(StarException.class, () -> call("range", max.add(ONE)));
     assertThrows(StarException.class, () -> Values.index(range, TWO, AT));
   }
 
@@ -255,7 +257,7 @@ public final class ValuesTest {
     error(message, () -> call("enumerate", full));
     error(message, () -> call("int", "f".repeat(262145), BigInteger.valueOf(16)));
     assertEquals(List.of(), call("zip", full, List.of()));
-    error(message, () -> call("range", limit.add(ONE)));
+    error(message, () -> call("list", call("range", limit.add(ONE))));
     error(message, () -> Values.binary(OperatorTy.Mult, ONE.shiftLeft(1 << 20), TWO, AT));
     error(message, () -> Values.binary(OperatorTy.Mult, limit, List.of(ONE, TWO), AT));
     error(message, () -> Values.binary(OperatorTy.Mult, "ab", limit, AT));

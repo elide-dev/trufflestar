@@ -266,10 +266,17 @@ public final class StarLanguageTest {
 
   @Test
   public void tupleAllocationLimitsApplyBeforeMaterializingResults() {
-    for (var expr : List.of("(1, 2) * 1048576", "tuple(range(1048576)) + (1,)")) {
+    for (var expr :
+        List.of(
+            "(1, 2) * 1048576",
+            "tuple(range(1048576)) + (1,)",
+            "list(range(1048577))",
+            "sorted(range(1048577))",
+            "tuple(range(1048577))")) {
       var ex = failure("BUILD", "x = " + expr);
       assertTrue(ex.getMessage(), ex.getMessage().contains("result exceeds size limit"));
-      assertEquals(expr, ex.getSourceLocation().getCharacters().toString());
+      assertEquals(
+          expr.contains("1048577") ? "(" : expr, ex.getSourceLocation().getCharacters().toString());
     }
   }
 
