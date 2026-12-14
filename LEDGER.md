@@ -8,8 +8,8 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 
 Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it after each merge. Pick additional tasks only after checking dependencies and active worktrees. Prefer preventing wrong results over increasing raw parse counts.
 
-* Assign HOST-06 to exercise cancellation and repeated failures under load. Retain coverage for aliases, cycles and large range descriptors.
-* Assign NATIVE-01 independently to broaden command coverage. Keep the whole-workspace checks enabled and record failures separately from exact-package comparisons.
+* Assign NATIVE-02 to compare cache, execution and event uploads on a local service.
+* Assign NATIVE-03 independently to expand toolchain coverage. Keep the three pinned project checks separate from toolchain-specific reproducers.
 
 ## Worker contract
 
@@ -35,11 +35,11 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | LEX-01 | done | CORE-02 | Frontend.java pegparser.patch | Cover raw strings, escapes, Unicode identifiers and byte offsets. Retain the rejected syntax set and separate dialect differences. | src/test/java/dev/trufflestar/StarLanguageTest.java |
 | LEX-02 | done | CORE-02 | Frontend.java | Handle escaped physical newlines in ordinary and triple-quoted strings, preserve literal backslashes and reject unsupported escapes. | integration/bazel/cases/LEX-02.continuation.star |
 | GO-01 | done | CORE-02 | tools/oracle/eval | Classify all 94 Go eval fixtures by host, dialect and expected error. Execute a bounded supported subset with precise mismatch IDs. | tools/oracle/eval/check |
-| NATIVE-01 | open | CORE-04 | integration/native/commands | Reproduce custom rule build, run, test, query, cquery, aquery, mod graph and JSON and binary build events on stock and native, with the hook on and off. Compare outputs and exit codes. | - |
-| PKG-01 | open | - | PackageHost.java | Standalone load aliases, module cycles, glob exclusions, package boundaries and symlink behavior agree on a local package corpus. | - |
+| NATIVE-01 | done | CORE-04 | integration/native/commands | Reproduce custom rule build, run, test, query, cquery, aquery, mod graph and JSON and binary build events on stock and native, with the hook on and off. Compare outputs and exit codes. | integration/native/commands/check |
+| PKG-01 | done | - | PackageHost.java | Standalone load aliases, module cycles, glob exclusions, package boundaries and symlink behavior agree on a local package corpus. | tools/check-packages |
 | BZL-01 | done | CORE-01 | integration/bazel/module-fixtures | Capture stock traces for .bzl diamond loads, exports, private symbols, label remapping, extension edits and failures. Verify each module runs once. | integration/bazel/check-workspace |
 | PERF-01 | open | CORE-04 | tools/bench_metrics.py tools/bench-build | Explain the 780 ms warm outliers using a client/server trace. Reproduce and classify missing counters without admitting partial reports. Confirm on hwbench. | - |
-| CPP-01 | open | CORE-04 | integration/native/sanitizers | Run ASan and UBSan on a focused extracted client or JNI fixture with positive and failing controls. Report toolchain, scope and runtime separately. | - |
+| CPP-01 | done | CORE-04 | integration/native/sanitizers | Run ASan and UBSan on a focused extracted client or JNI fixture with positive and failing controls. Report toolchain, scope and runtime separately. | integration/native/sanitizers/check |
 | HOST-02 | done | HOST-01 | BazelBuildEvaluator.java | Round-trip Label objects including external and remapped labels. Preserve owner context, equality and hashing. | integration/bazel/cases/HOST-02.owner.star |
 | VAL-01 | done | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | integration/bazel/cases/VAL-01.indexed.star |
 | VAL-02 | done | VAL-00 | Numbers.java | Check float literals and true division including zero, precision, infinities, coercion and hash equality. | src/test/java/dev/trufflestar/ValuesTest.java |
@@ -59,7 +59,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | HOST-04 | done | AST-05 HOST-02 | BazelBuildEvaluator.java | Round-trip structs, depsets and providers using host identity, fields and callable semantics. | integration/bazel/cases/HOST-04.providers.star |
 | HOST-08 | done | HOST-04 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java | Round-trip range values with Bazel without materializing large ranges. Compare repr, equality, negative strides and nested values. | integration/bazel/cases/HOST-08.nested.star |
 | HOST-05 | done | HOST-01 | BazelBuildEvaluator.java BazelSmoke.java | Match macro call frames, load stacks, locations and step accounting. Prove a late error never replays rule registration. | integration/bazel/check-workspace |
-| HOST-06 | open | HOST-01 | StarlarkEngine.java Execution.java | Enforce per-evaluation bounds for deep, cyclic and large values and cancellation, including repeated failures on the same engine. | - |
+| HOST-06 | done | HOST-01 | StarlarkEngine.java Execution.java | Enforce per-evaluation bounds for deep, cyclic and large values and cancellation, including repeated failures on the same engine. | src/test/java/dev/trufflestar/StarlarkEngineTest.java |
 | HOST-07 | done | HOST-01 AST-03 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java Comprehensions.java Statement.java | Prevent loaded Bazel macros from mutating lists and dicts during guest iteration. Protect aliases, permit mutations of their elements, and release the guard on all exits. | integration/bazel/cases/HOST-07.active-list.star |
 | BZL-02 | done | BZL-01 HOST-02 HOST-03 HOST-05 VAL-01 | integration/bazel/module-loader | Add opt-in Skyframe extension execution with module identity, freezing, exports and repository mappings. Pass the stock traces. | integration/bazel/check-workspace |
 | BZL-03 | done | BZL-02 HOST-04 | integration/bazel/analysis | Exercise guest rule implementations, aspects, providers and transitions. Compare configured targets and actions using cquery and aquery. | integration/bazel/check-workspace |
@@ -68,7 +68,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | PKG-03 | done | PKG-02 BZL-03 BZL-04 GO-01 AST-01 AST-02 AST-03 AST-04 AST-06 AST-07 VAL-03 VAL-04 LEX-01 | integration/bazel/package-loading.patch | Compare whole-workspace opt-in on rules_mx, shared dependencies and a larger multi-package project. Check identical target graphs, actions and diagnostics. | integration/bazel/check-workspace |
 | NATIVE-02 | open | NATIVE-01 | integration/native/remote | Use an isolated local service for cache hits, remote execution, TLS and build event uploads. Compare failure behavior with stock. | - |
 | NATIVE-03 | open | NATIVE-01 | integration/native/toolchains | Exercise real Java, Rust, Go, Swift and Android fixtures independently. Record toolchain and image metadata failures separately. | - |
-| NATIVE-04 | open | CORE-04 | integration/native/client.patch | Preserve VM-shaped application arguments after the run separator in batch mode. Reject unsupported server JVM flags explicitly. | - |
+| NATIVE-04 | done | CORE-04 | integration/native/client.patch | Preserve VM-shaped application arguments after the run separator in batch mode. Reject unsupported server JVM flags explicitly. | integration/native/check-arguments |
 | NATIVE-05 | open | CORE-04 | integration/native/platforms | Verify Linux arm64 and scope a Windows port. Exercise launch, extraction, sandbox, daemon reuse and shutdown per host. | - |
 | NATIVE-06 | open | CORE-04 | integration/native/check-scratch | Check real sandboxed actions and worker reuse on glibc and musl. Document optional profiler, tool and registry dependencies. | - |
 | PERF-02 | open | BZL-02 PERF-01 | tools/bench-build | Measure hot module reuse, edits and unchanged builds on a held-out project with interpreter and JIT controls, instructions, RSS and tail latency. | - |

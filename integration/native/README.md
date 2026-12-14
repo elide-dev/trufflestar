@@ -120,8 +120,33 @@ The workflow keeps verified binaries for seven days and measurement JSON for 90 
 
 The Native Image work draws on [Bazel PR 30282](https://github.com/bazelbuild/bazel/pull/30282), its [9.3 port](https://github.com/wayvz-io/bazel/pull/1) and the upstream discussions of [charset registration](https://github.com/bazelbuild/bazel/pull/30284) and [Java runtime discovery](https://github.com/bazelbuild/bazel/pull/30286).
 
+## Project and command checks
+
+Run from the TruffleStar checkout with Bazelisk, a JDK 21 or newer and a configured BuildBuddy login. [The project check](check-projects) archives pinned commits from the three trusted local repositories. Each checkout must contain the listed revision. On macOS, use a case-sensitive directory with space for the extracted SDKs. Komodo's stock launcher needs its pinned Java installation. Supply `--komodo-jdk` with its absolute path if mise cannot resolve it in the temporary checkout.
+
+```sh
+integration/native/check-projects dist/bazel-native \
+  --trufflecel ../trufflecel --truffledata ../truffledata \
+  --komodo "$HOME/workspace/komodo-main" \
+  --output-user-root "$HOME/Library/Caches/komodo-bazel-volume/root"
+integration/native/commands/check dist/bazel-native
+integration/native/sanitizers/check /path/to/bazel-9.3.3
+```
+
+| Project | Revision | Tests after the whole-tree query |
+| --- | --- | --- |
+| trufflecel | b2d861b | `//...` |
+| truffledata | 1fb81a7 | `//tests:test //tests:compiled` |
+| komodo | a5c2f10 | `//komodo:test_smoke` |
+
+The project check compares `query --output=label_kind //...` byte for byte with the project's pinned stock Bazel and checks passing test labels. It requires a Truffle activation trace, disables cached test results for the native run and keeps the stock test cache available. The disposable rc files use default compute by removing the remote profile's pool and self-hosted routing headers. The checks use batch mode and disable lockfile writes. Pass `--query-only` for a shorter run.
+
+[The command check](commands/check) launches stock and native daemons with a custom executable test rule. It compares the generated file, application output, query results, configured labels, file-write actions and module graph. Passing and failing tests must produce the expected process exit, test status and complete JSON and binary build-event streams. A separate Java helper decodes the binary stream with the stock server's protobuf schema.
+
+[The sanitizer check](sanitizers/check) extracts the VM option classifier and batch argument loop from the patched C++ source. It uses Bazel's string helpers and substitutes a return for the fatal logger. On macOS arm64 with Elide Clang 23.1.6 (2026.12.2), compilation took 2.75 seconds and execution including ASan and UBSan failing controls took 0.79 seconds. This covers argument handling only. Pass `--cxx /path/to/clang++` to select the compiler.
+
 ## Current limits
 
-* Tested on Linux x86-64 and macOS arm64. Each daemon retains its own state until shutdown. The experimental TruffleStar evaluator handles one explicitly selected BUILD package.
+* Tested on Linux x86-64 and macOS arm64. Each daemon retains its own state until shutdown. Choose a single BUILD package, .bzl files or workspace mode. All three require an explicit selector.
 * `--host_jvm_args` accepts Native Image runtime properties and memory options. JVM debugging, a replacement server JDK and extra classpath entries are unsupported. The batch client quotes the application arguments after the `run` separator so the runtime cannot consume them as VM options. [The argument check](check-arguments) compares batch and daemon output. The native client warns and skips HotSpot G1 selection, G1 periodic collection intervals and compact object headers in shared rc files. It rejects those settings on the command line. The image uses its build-time collector and object layout.
 * This is an experimental build. The agent trace covers a small set of commands. Other rules, plugins, repository fetches and remote services can require more metadata. Check the [language limits](../../README.md#limits) before opting a package in.
