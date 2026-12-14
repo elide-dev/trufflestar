@@ -281,11 +281,18 @@ final class Execution {
                 BigInteger.valueOf(r.step())),
             node);
       }
+      if (outbound && value instanceof Expression.Builtin builtin) {
+        Object nativeBuiltin = host.builtin(builtin.name());
+        hostToGuest.put(nativeBuiltin, builtin);
+        return nativeBuiltin;
+      }
       if (outbound && value instanceof Expression.BoundMethod method)
         return copyGraph(method, depth, () -> bindMethod(method, depth));
-      if (!outbound
-          && value instanceof StarlarkEngine.Callable
-          && hostToGuest.get(raw) instanceof Expression.BoundMethod method) return method;
+      if (!outbound && value instanceof StarlarkEngine.Callable) {
+        Object original = hostToGuest.get(raw);
+        if (original instanceof Expression.BoundMethod || original instanceof Expression.Builtin)
+          return original;
+      }
       if (value instanceof StarlarkEngine.HostValue hostValue) {
         if (outbound) {
           Object original = host.toHost(hostValue, true);
@@ -517,6 +524,21 @@ final class Execution {
         if (!updates.converted.containsKey(arg)) updates.copy(arg, 0);
       }
     }
+  }
+
+  Object attribute(Node node, StarlarkEngine.HostValue value, String name, Object fallback) {
+    if (fallback == null) return invoke(node, () -> value.attribute(name));
+    // A guest fallback can be an unexportable function or an aliased container.
+    // It never needs to cross the host boundary.
+    return hostOperation(
+        node,
+        () -> {
+          Object missing = new Object();
+          Object result = value.attributeOrMissing(name, missing);
+          return result == missing
+              ? fallback
+              : new Conversion(node, Transfer.RESULT).copy(result, 0);
+        });
   }
 
   Object bindHostMethod(Node node, Object receiver, String name) {

@@ -599,6 +599,8 @@ final class StringMethods {
     }
     if (x instanceof Double d) return formatFloat(d, 'g');
     if (x instanceof Range || x instanceof BigInteger) return x.toString();
+    if (x instanceof Expression.Builtin builtin)
+      return "<built-in function " + builtin.name() + ">";
     if (x instanceof Expression.BoundMethod method)
       return "<built-in method " + method.name() + " of " + type(method.receiver()) + " value>";
     if (x instanceof StarlarkEngine.HostValue value) {

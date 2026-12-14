@@ -295,12 +295,16 @@ abstract class Expression extends Node {
       return name;
     }
 
+    static Set<String> names(Object value) {
+      if (value instanceof String) return STRINGS;
+      if (value instanceof List<?>) return LISTS;
+      if (value instanceof Map<?, ?>) return DICTS;
+      return Set.of();
+    }
+
     @TruffleBoundary(transferToInterpreterOnException = false)
     static Object bind(Object value, String name, Node site) {
-      if ((value instanceof String && STRINGS.contains(name))
-          || (value instanceof List<?> && LISTS.contains(name))
-          || (value instanceof Map<?, ?> && DICTS.contains(name)))
-        return new BoundMethod(value, name);
+      if (names(value).contains(name)) return new BoundMethod(value, name);
       // A host can expose additional methods and native spelling suggestions.
       if (value instanceof String || value instanceof List<?> || value instanceof Map<?, ?>)
         return StarLanguage.MODULES.get(site).bindHostMethod(site, value, name);
