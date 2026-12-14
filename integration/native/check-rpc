@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Check the command channel, streamed protobuf output and independent opt-outs."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+from rpc import classifier
+
+
+def check(binary, work, bemo):
+    (work / "MODULE.bazel").touch()
+    labels = [f"chunk_{i:05}" for i in range(1600)]
+    (work / "BUILD.bazel").write_text(
+        "".join(f'filegroup(name="{label}")\n' for label in labels)
+    )
+    # With full ordering, independent targets appear in reverse label order.
+    expected = "".join(f"//:{label}\n" for label in reversed(labels)).encode()
+    for transport in [True, False] if bemo else [False]:
+        for codec in (True, False):
+            output = work / f"out-{transport}-{codec}"
+            args = [
+                binary,
+                "--ignore_all_rc_files",
+                f"--output_base={output}",
+                "--host_jvm_args=-Dtrufflestar.rpc.trace=true",
+            ]
+            if not transport:
+                args.append("--host_jvm_args=-Dtrufflestar.bemo=false")
+            if not codec:
+                args.append("--host_jvm_args=-Dtrufflestar.truffledata=false")
+
+            def run(*command):
+                return subprocess.run(
+                    [*args, *command], cwd=work, capture_output=True, timeout=90
+                )
+
+            try:
+                query = run("query", "--order_output=full", "//:all")
+                if query.returncode or query.stdout != expected:
+                    raise SystemExit(
+                        f"Unexpected query result {query.returncode} {query.stderr!r}"
+                    )
+                error = run("query", "//:missing")
+                if error.returncode == 0 or b"missing" not in error.stderr:
+                    raise SystemExit("Missing target error did not reach the client")
+            finally:
+                run("shutdown").check_returncode()
+            log = (output / "java.log").read_text(errors="replace")
+            for marker, enabled in (
+                ("Bemo created native command channel", transport),
+                ("TruffleData encoded RunResponse", codec),
+            ):
+                if (marker in log) != enabled:
+                    raise SystemExit(f"Expected {marker!r} enabled={enabled}")
+            print(
+                f"Verified streamed output and errors with Bemo={transport}, TruffleData={codec}"
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--static-musl", action="store_true")
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-rpc-") as tmp:
+        check(options.binary.resolve(), Path(tmp), classifier(options.static_musl))

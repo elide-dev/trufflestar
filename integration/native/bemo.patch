@@ -14,7 +14,7 @@
          server =
 -            NettyServerBuilder.forAddress(address)
 +            BemoTransport.builder(address)
-                 .addService(this)
+                 .addService(RunResponseCodec.bind(this))
                  .directExecutor()
                  .build()
 @@ -458,7 +457,7 @@
@@ -23,7 +23,7 @@
          server =
 -            NettyServerBuilder.forAddress(address)
 +            BemoTransport.builder(address)
-                 .addService(this)
+                 .addService(RunResponseCodec.bind(this))
                  .directExecutor()
                  .build()
 @@ -492,6 +491,7 @@

@@ -8,6 +8,7 @@ import io.grpc.netty.NettyServerBuilder;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
 
 /** One event loop group per daemon, shared across IPv6 and IPv4 bind attempts. */
 final class BemoTransport {
@@ -20,11 +21,20 @@ final class BemoTransport {
       return builder;
     }
     if (group == null) {
-      group = new MultiThreadIoEventLoopGroup(
-          2, NativeIoHandler.newFactory(transport, 0, 128, 8 * 1024 * 1024));
+      group =
+          new MultiThreadIoEventLoopGroup(
+              2, NativeIoHandler.newFactory(transport, 0, 128, 8 * 1024 * 1024));
     }
-    return builder.bossEventLoopGroup(group).workerEventLoopGroup(group)
-        .channelFactory(NativeServerSocketChannel::new);
+    return builder
+        .bossEventLoopGroup(group)
+        .workerEventLoopGroup(group)
+        .channelFactory(() -> {
+          var channel = new NativeServerSocketChannel();
+          if (Boolean.getBoolean("trufflestar.rpc.trace")) {
+            Logger.getLogger("trufflestar.rpc").info("Bemo created native command channel");
+          }
+          return channel;
+        });
   }
 
   static void close() {

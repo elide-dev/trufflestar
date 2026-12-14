@@ -126,3 +126,23 @@
        expansion = {
          "--host_jvm_args=-agentlib:jdwp=transport=dt_socket,server=y,address=5005",
        })
+--- a/src/main/java/com/google/devtools/build/lib/server/GrpcServerImpl.java
++++ b/src/main/java/com/google/devtools/build/lib/server/GrpcServerImpl.java
+@@ -417,7 +417,7 @@
+       try {
+         server =
+             NettyServerBuilder.forAddress(address)
+-                .addService(this)
++                .addService(RunResponseCodec.bind(this))
+                 .directExecutor()
+                 .build()
+                 .start();
+@@ -459,7 +459,7 @@
+       try {
+         server =
+             NettyServerBuilder.forAddress(address)
+-                .addService(this)
++                .addService(RunResponseCodec.bind(this))
+                 .directExecutor()
+                 .build()
+                 .start();

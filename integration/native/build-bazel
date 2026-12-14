@@ -155,9 +155,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         [HERE / "MuslBazel.java", lib / "jni/JniLoader.java"] if static_musl else []
     )
     if rpc.classifier(static_musl):
-        sources.extend(
-            [HERE / "BemoTransport.java", lib / "server/GrpcServerImpl.java"]
-        )
+        sources.append(HERE / "BemoTransport.java")
     run(
         jdk / "bin/javac",
         "--release",
@@ -168,6 +166,8 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         "-d",
         classes,
         HERE / "NativeBazel.java",
+        HERE / "RunResponseCodec.java",
+        lib / "server/GrpcServerImpl.java",
         *sources,
         BRIDGE / "BazelBuildEvaluator.java",
         BRIDGE / "TruffleEvaluator.java",
@@ -178,6 +178,23 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         lib / "runtime/commands/info/JavaHomeInfoItem.java",
         lib / "bazel/repository/decompressor/CompressedTarFunction.java",
     )
+    tests = work / "rpc-tests"
+    run(
+        jdk / "bin/javac",
+        "-proc:none",
+        "-cp",
+        classpath,
+        "-d",
+        tests,
+        HERE / "RunResponseCodecTest.java",
+    )
+    run(
+        jdk / "bin/java",
+        "--sun-misc-unsafe-memory-access=allow",
+        "-cp",
+        str(tests) + os.pathsep + classpath,
+        "com.google.devtools.build.lib.server.RunResponseCodecTest",
+    )
     with ZipFile(server) as jar:
         data = jar.read("build-data.properties").decode("latin-1")
     (classes / "build-data.properties").write_text(
@@ -186,6 +203,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
     )
     image = work / "image"
     image.mkdir()
+    (image / "rpc-notices.txt").write_bytes(rpc.notices(rpc_jars))
     charset = "com.google.devtools.build.lib.bazel.repository.decompressor.CompressedTarFunction$MarkedIso88591Charset"
     run(
         jdk / "bin/native-image",
@@ -301,6 +319,7 @@ def package(client, image, install, output, *, helpers=None):
 
         add("bazel-server", (image / "bazel-server").read_bytes())
         add("build-label.txt", LABEL.encode())
+        add("rpc-notices.txt", (image / "rpc-notices.txt").read_bytes())
         for binary in sorted(image.iterdir()):
             if binary.suffix in (".so", ".dylib"):
                 if helpers is not None:

@@ -29,7 +29,7 @@ def dependencies(work, target):
     directory.mkdir(exist_ok=True)
     for url, digest in json.loads((HERE / "rpc.lock.json").read_text()):
         jar = directory / url.rsplit("/", 1)[1]
-        if not target:
+        if not target and not jar.name.startswith("truffledata-"):
             continue
         archive = any(jar.stem.endswith("-" + name) for name in PLATFORMS.values())
         if archive and not jar.stem.endswith("-" + target):
@@ -68,3 +68,13 @@ def without_netty(server, work):
             ):
                 dst.writestr(entry.filename, src.read(entry))
     return result
+
+
+def notices(jars):
+    parts = []
+    for jar in jars:
+        with ZipFile(jar) as src:
+            for entry in sorted(src.namelist()):
+                if entry.startswith(("META-INF/LICENSE", "META-INF/NOTICE")):
+                    parts.append(f"{jar.name} / {entry}\n".encode() + src.read(entry))
+    return b"\n".join(parts)

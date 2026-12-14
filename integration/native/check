@@ -153,6 +153,14 @@ def main():
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
         verify(binary, Path(tmp), args.static_musl)
+    subprocess.run(
+        [
+            ROOT / "integration/native/check-rpc",
+            binary,
+            *(["--static-musl"] if args.static_musl else []),
+        ],
+        check=True,
+    )
     subprocess.run([ROOT / "integration/native/check-daemon", binary], check=True)
     subprocess.run([ROOT / "integration/native/check-arguments", binary], check=True)
     subprocess.run([ROOT / "integration/native/worker/check", binary], check=True)

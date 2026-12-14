@@ -82,5 +82,13 @@
   [
     "https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns/4.2.22.Final/netty-resolver-dns-4.2.22.Final.jar",
     "74fdc42d0da477346d378211835cffdc226207c8218824261b6913665fddd4db"
+  ],
+  [
+    "https://maven.elide.dev/dev/elide/truffledata-core/0.23.0/truffledata-core-0.23.0.jar",
+    "afae3e2b7a5500c527d34c2dc83030bb710ec0fbbfe2281e1b6504c2ec4de68d"
+  ],
+  [
+    "https://maven.elide.dev/dev/elide/truffledata-protobuf-runtime/0.23.0/truffledata-protobuf-runtime-0.23.0.jar",
+    "6b9250607169ba3340298fc55dd8a94d37980563ec13c26425fc245312fe9b4a"
   ]
 ]
