@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -74,6 +75,78 @@ final class Execution {
     Object container = guestToHost.get(value);
     if (container != null) host.setIterating(container, false);
   }
+
+  @TruffleBoundary(transferToInterpreterOnException = false)
+  void checkMutable(Object receiver, Node at) {
+    // Plain host snapshots are read-only. Only tracked guest containers can be changed.
+    if (!(receiver instanceof Values.GuestList || receiver instanceof Values.GuestDict)
+        || frozen.contains(receiver)) {
+      throw new StarException("trying to mutate a frozen " + Values.type(receiver) + " value", at);
+    }
+    if (iterating.contains(receiver)) {
+      throw new StarException(
+          Values.type(receiver)
+              + " value is temporarily immutable due to active for-loop iteration",
+          at);
+    }
+  }
+
+  @TruffleBoundary(transferToInterpreterOnException = false)
+  void replaceList(Object receiver, List<?> items, Node at) {
+    checkMutable(receiver, at);
+    if (!(receiver instanceof Values.GuestList guest)) throw new StarException("expected list", at);
+    Values.checkSize(items.size(), at);
+    checkAcyclic(receiver, items, at);
+    guest.replace(items);
+    syncMutation(receiver, at);
+  }
+
+  @TruffleBoundary(transferToInterpreterOnException = false)
+  void replaceDict(Object receiver, Map<Object, Object> items, Node at) {
+    checkMutable(receiver, at);
+    if (!(receiver instanceof Values.GuestDict guest)) throw new StarException("expected dict", at);
+    Values.checkSize(items.size(), at);
+    checkAcyclic(receiver, items, at);
+    guest.replace(items);
+    syncMutation(receiver, at);
+  }
+
+  // Bazel permits recursive containers. Guest rendering, equality and host conversion require
+  // acyclic values, so reject cycles before publishing a replacement to any alias. Walk by
+  // identity without Java recursion. Finished nodes can be shared by arbitrarily many paths.
+  private static void checkAcyclic(Object receiver, Object replacement, Node at) {
+    record Visit(Object container, Iterator<?> children) {}
+    var active = new IdentityHashMap<Object, Boolean>();
+    var pending = new ArrayDeque<Visit>();
+    Object value = replacement;
+    while (true) {
+      Boolean visiting = active.get(value);
+      if (value == receiver || Boolean.TRUE.equals(visiting)) {
+        throw new StarException("cyclic guest value", at);
+      }
+      if (visiting == null) {
+        // Dict keys have already been checked for hashability and cannot contain mutable values.
+        Iterable<?> children =
+            switch (value) {
+              case Tuple tuple -> tuple.items();
+              case List<?> list -> list;
+              case Map<?, ?> map -> map.values();
+              default -> null;
+            };
+        if (children != null) {
+          active.put(value, true);
+          pending.push(new Visit(value, children.iterator()));
+        }
+      }
+      while (!pending.isEmpty() && !pending.peek().children().hasNext()) {
+        active.put(pending.pop().container(), false);
+      }
+      if (pending.isEmpty()) return;
+      value = pending.peek().children().next();
+    }
+  }
+
+  private void syncMutation(Object receiver, Node at) {}
 
   // Keep module loading, host code and its Java collections out of guest compilation.
   @TruffleBoundary(transferToInterpreterOnException = false)

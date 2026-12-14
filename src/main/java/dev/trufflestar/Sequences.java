@@ -190,10 +190,113 @@ final class Sequences {
     }
   }
 
+  private static void atMostOne(String name, List<Object> args, Node at) {
+    if (args.size() > 1)
+      throw new StarException(
+          name + "() accepts no more than 1 positional argument but got " + args.size(), at);
+  }
+
+  private static Object addItems(
+      List<?> list, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
+    boolean append = name.equals("append");
+    String param = append ? "item" : "items";
+    List<?> extra = args;
+    if (!append && !args.isEmpty()) {
+      Object arg = args.getFirst();
+      extra = iterableOrNull(arg);
+      if (extra == null)
+        throw new StarException(
+            "in call to extend(), parameter 'items' got value of type '"
+                + type(arg)
+                + "', want 'iterable'",
+            at);
+    }
+    if (!kwargs.isEmpty()) {
+      String key = kwargs.keySet().iterator().next();
+      if (key.equals(param))
+        throw new StarException(
+            name + "() got named argument for positional-only parameter '" + key + "'", at);
+      throw new StarException(
+          name
+              + "() got unexpected keyword argument '"
+              + key
+              + "'"
+              + StringMethods.keywordHint(key, List.of(param)),
+          at);
+    }
+    if (args.isEmpty())
+      throw new StarException(name + "() missing 1 required positional argument: " + param, at);
+    atMostOne(name, args, at);
+    var state = StarLanguage.MODULES.get(at);
+    state.checkMutable(list, at);
+    checkSize((long) list.size() + extra.size(), at);
+    // Build the replacement before committing so xs.extend(xs) reads the original once.
+    var items = new ArrayList<Object>(list.size() + extra.size());
+    items.addAll(list);
+    items.addAll(extra);
+    state.replaceList(list, items, at);
+    return NONE;
+  }
+
+  private static Object update(
+      Map<?, ?> dict, List<Object> args, Map<String, Object> kwargs, Node at) {
+    atMostOne("update", args, at);
+    var state = StarLanguage.MODULES.get(at);
+    state.checkMutable(dict, at);
+    var items = new LinkedHashMap<Object, Object>(dict);
+    if (!args.isEmpty()) {
+      Object arg = args.getFirst();
+      if (arg instanceof Map<?, ?> entries) {
+        putEntries(items, entries, at);
+      } else {
+        var pairs = iterableOrNull(arg);
+        if (pairs == null)
+          throw new StarException("in update, got " + type(arg) + ", want iterable", at);
+        for (int i = 0; i < pairs.size(); i++) {
+          Object entry = pairs.get(i);
+          var pair = iterableOrNull(entry);
+          if (pair == null)
+            throw new StarException(
+                "in update, dictionary update sequence element #"
+                    + i
+                    + " is not iterable ("
+                    + type(entry)
+                    + ")",
+                at);
+          if (pair.size() != 2)
+            throw new StarException(
+                "in update, item #"
+                    + i
+                    + " has length "
+                    + pair.size()
+                    + ", but exactly two elements are required",
+                at);
+          items.put(key(pair.get(0), at, true), pair.get(1));
+          checkSize(items.size(), at);
+        }
+      }
+    }
+    // Keyword entries take precedence without moving an existing key.
+    putEntries(items, kwargs, at);
+    state.replaceDict(dict, items, at);
+    return NONE;
+  }
+
+  private static void putEntries(Map<Object, Object> items, Map<?, ?> entries, Node at) {
+    for (var entry : entries.entrySet()) {
+      items.put(entry.getKey(), entry.getValue());
+      checkSize(items.size(), at);
+    }
+  }
+
   static Object method(
       Object receiver, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
     if (receiver instanceof Tuple)
       throw new StarException("'tuple' value has no field or method '" + name + "'", at);
+    if (receiver instanceof List<?> list && (name.equals("append") || name.equals("extend")))
+      return addItems(list, name, args, kwargs, at);
+    if (receiver instanceof Map<?, ?> dict && name.equals("update"))
+      return update(dict, args, kwargs, at);
     Builtins.rejectKeywords(name, kwargs, at);
     if (receiver instanceof Map<?, ?> map) {
       if (name.equals("get")) {
