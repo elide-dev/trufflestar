@@ -205,6 +205,7 @@ final class Builtins {
 
   private static boolean isCallable(Object value) {
     return value instanceof Expression.Builtin
+        || value instanceof Expression.BoundMethod
         || value instanceof Statement.Function
         || value instanceof StarlarkEngine.Callable;
   }

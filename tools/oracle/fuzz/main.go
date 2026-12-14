@@ -65,7 +65,7 @@ func program(seed uint64, index int) (source, wantError string) {
 	case 1:
 		source = fmt.Sprintf("xs = [%s, %s, %d]\nresult = [xs[%d], sorted(xs, reverse=True), xs * %d, xs%s]", x, y, start, r.IntN(6)-3, r.IntN(5), slice(r, start, stop, step))
 	case 2:
-		source = fmt.Sprintf("xs = range(%d, %d, %d)\nresult = [list(xs), %d in xs, len(xs), any(xs)]", start, stop, step, r.IntN(21)-10)
+		source = fmt.Sprintf("xs = range(%d, %d, %d)\nresult = [list(xs), %d in xs, len(xs), any(xs), zip(xs, reversed(xs)), enumerate(xs, -2)]", start, stop, step, r.IntN(21)-10)
 	case 3:
 		source = fmt.Sprintf(`x = %s
 flat = [x * %d for x in range(%d) if x %% %d != 0]
@@ -78,6 +78,14 @@ by_key = {k %% %d: v for k, v in pairs if v != 0}
 result = [d.get("z", None), d.keys(), d.items(), d | {"a": %d}, by_key]`, x, y, step, r.IntN(20), r.IntN(4)+1, start)
 	case 5:
 		source = fmt.Sprintf("x = %s\nresult = [(x if x else %s), (x == 0 or x // x), (True or fail(\"dead\"))]", x, y)
+	case 7:
+		source = fmt.Sprintf(`def by_bucket(n):
+    return n %% 3
+xs = [%s, %s, %d, %d]
+bucket = {i: by_bucket(i) for i in xs}
+lookup = bucket.get
+result = [sorted(xs, key=by_bucket, reverse=True), sorted(xs, key=lookup),
+          min(xs), max(*xs), int(str(xs[-1])), min(xs, key=lookup)]`, x, y, start, stop)
 	case 6:
 		// Keep strings ASCII so UTF-8 byte and UTF-16 code-unit indexing coincide.
 		const alphabet = "aB_ ./\\\"\t\n"

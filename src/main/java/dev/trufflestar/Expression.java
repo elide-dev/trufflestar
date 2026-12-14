@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 abstract class Expression extends Node {
   private final SourceSection source;
@@ -216,6 +217,96 @@ abstract class Expression extends Node {
     }
   }
 
+  static final class Attribute extends Expression {
+    @Child private Expression receiver;
+    private final String name;
+
+    Attribute(SourceSection source, Expression receiver, String name) {
+      super(source);
+      this.receiver = receiver;
+      this.name = name;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      var value = receiver.execute(frame);
+      if (value instanceof StarlarkEngine.HostValue host)
+        return StarLanguage.MODULES.get(this).invoke(this, () -> host.attribute(name));
+      return BoundMethod.bind(value, name, this);
+    }
+  }
+
+  // Reads bind the original receiver once. Distinct reads produce distinct method objects.
+  static final class BoundMethod {
+    private static final Set<String> STRINGS =
+        Set.of(
+            "capitalize",
+            "count",
+            "elems",
+            "endswith",
+            "find",
+            "format",
+            "index",
+            "isalnum",
+            "isalpha",
+            "isdigit",
+            "islower",
+            "isspace",
+            "istitle",
+            "isupper",
+            "join",
+            "lower",
+            "lstrip",
+            "partition",
+            "removeprefix",
+            "removesuffix",
+            "replace",
+            "rfind",
+            "rindex",
+            "rpartition",
+            "rsplit",
+            "rstrip",
+            "split",
+            "splitlines",
+            "startswith",
+            "strip",
+            "title",
+            "upper");
+    private static final Set<String> LISTS =
+        Set.of("append", "clear", "extend", "index", "insert", "pop", "remove");
+    private static final Set<String> DICTS =
+        Set.of("clear", "get", "items", "keys", "pop", "popitem", "setdefault", "update", "values");
+
+    private final Object receiver;
+    private final String name;
+
+    private BoundMethod(Object receiver, String name) {
+      this.receiver = receiver;
+      this.name = name;
+    }
+
+    Object receiver() {
+      return receiver;
+    }
+
+    String name() {
+      return name;
+    }
+
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    static Object bind(Object value, String name, Node site) {
+      if ((value instanceof String && STRINGS.contains(name))
+          || (value instanceof List<?> && LISTS.contains(name))
+          || (value instanceof Map<?, ?> && DICTS.contains(name)))
+        return new BoundMethod(value, name);
+      // A host can expose additional methods and native spelling suggestions.
+      if (value instanceof String || value instanceof List<?> || value instanceof Map<?, ?>)
+        return StarLanguage.MODULES.get(site).bindHostMethod(site, value, name);
+      throw new StarException(
+          "'" + Values.type(value) + "' value has no field or method '" + name + "'", site);
+    }
+  }
+
   record Builtin(String name) {}
 
   static final class Call extends Expression {
@@ -223,19 +314,17 @@ abstract class Expression extends Node {
     @Child private IndirectCallNode invoke = IndirectCallNode.create();
     @Children private final Expression[] values;
     private final List<String> names;
-    private final String method;
 
-    Call(
-        SourceSection source,
-        Expression callee,
-        String method,
-        Expression[] values,
-        List<String> names) {
+    Call(SourceSection source, Expression callee, Expression[] values, List<String> names) {
       super(source);
       this.callee = callee;
-      this.method = method;
       this.values = values;
       this.names = List.copyOf(names);
+    }
+
+    @TruffleBoundary
+    private StarException notCallable(Object fn) {
+      return new StarException("'" + Values.type(fn) + "' object is not callable", this);
     }
 
     private static final class Arguments {
@@ -280,17 +369,17 @@ abstract class Expression extends Node {
       }
       var args = arguments.args;
       var kwargs = arguments.kwargs;
-      if (method != null) return Values.method(fn, method, args, kwargs, this);
       return dispatch(fn, args, kwargs);
     }
 
     Object dispatch(Object fn, List<Object> args, Map<String, Object> kwargs) {
+      if (fn instanceof BoundMethod method)
+        return Values.method(method.receiver(), method.name(), args, kwargs, this);
       if (fn instanceof Builtin builtin) return Values.builtin(builtin.name(), args, kwargs, this);
       var state = StarLanguage.MODULES.get(this);
       if (fn instanceof StarlarkEngine.Callable callback)
         return state.call(this, callback, args, kwargs);
-      if (!(fn instanceof Statement.Function function))
-        throw new StarException("value is not callable", this);
+      if (!(fn instanceof Statement.Function function)) throw notCallable(fn);
       var slots = function.signature().bind(args, kwargs, function.defaults(), this);
       state.enterFunction(function, this);
       try {

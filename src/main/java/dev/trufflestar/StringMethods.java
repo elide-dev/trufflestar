@@ -510,6 +510,8 @@ final class StringMethods {
       return out.toString();
     }
     if (x instanceof Range || x instanceof BigInteger) return x.toString();
+    if (x instanceof Expression.BoundMethod method)
+      return "<built-in method " + method.name() + " of " + type(method.receiver()) + " value>";
     if (x instanceof StarlarkEngine.HostValue value) {
       String rendered = value.render(repr);
       if (rendered != null) return rendered;

@@ -230,6 +230,13 @@ final class Lowering {
     targets.declare(arg.arg, arg);
   }
 
+  private boolean isLexicallyBound(String name) {
+    for (Lowering scope = this; scope != null; scope = scope.parent) {
+      if (scope.targets.slot(name) != null) return true;
+    }
+    return false;
+  }
+
   private static boolean named(ExprTy expr, String name) {
     return expr instanceof ExprTy.Name id && name.equals(id.id);
   }
@@ -244,12 +251,7 @@ final class Lowering {
   }
 
   private Expression call(ExprTy.Call call) {
-    Expression callee;
-    String method = null;
-    if (call.func instanceof ExprTy.Attribute attr && !named(attr.value, "native")) {
-      callee = expression(attr.value);
-      method = attr.attr;
-    } else callee = expression(call.func);
+    var callee = expression(call.func);
     var values = new ArrayList<Expression>();
     var names = new ArrayList<String>();
     var seen = new HashSet<String>();
@@ -284,8 +286,7 @@ final class Lowering {
         && (!args.isEmpty() || (!names.contains("**") && !seen.equals(Set.of("name", "srcs"))))) {
       throw error(call, "expected filegroup(name = ..., srcs = ...)");
     }
-    return new Expression.Call(
-        callSite(call), callee, method, values.toArray(Expression[]::new), names);
+    return new Expression.Call(callSite(call), callee, values.toArray(Expression[]::new), names);
   }
 
   private String string(ExprTy expr) {
@@ -345,11 +346,19 @@ final class Lowering {
         return new Expression.Literal(section, new Expression.Builtin(name.id));
       throw error(expr, "undefined name: " + name.id);
     }
-    if (expr instanceof ExprTy.Attribute attr
-        && named(attr.value, "native")
-        && scope == Scope.FUNCTION
-        && state.host.isPredeclared("native." + attr.attr)) {
-      return new Expression.Predeclared(section, "native." + attr.attr);
+    if (expr instanceof ExprTy.Attribute attr) {
+      if (named(attr.value, "native")
+          && !isLexicallyBound("native")
+          && scope == Scope.FUNCTION
+          && state.host.isPredeclared("native." + attr.attr)) {
+        return new Expression.Predeclared(section, "native." + attr.attr);
+      }
+      // Bazel points missing fields at the dot, including chained and grouped reads.
+      int dot = section.getCharEndIndex() - 1;
+      var text = source.getCharacters();
+      while (dot > section.getCharIndex() && text.charAt(dot) != '.') dot--;
+      return new Expression.Attribute(
+          source.createSection(dot, 1), expression(attr.value), attr.attr);
     }
     if (expr instanceof ExprTy.Call call) return call(call);
     if (expr instanceof ExprTy.List list)

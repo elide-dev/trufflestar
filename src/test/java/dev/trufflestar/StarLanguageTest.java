@@ -94,6 +94,59 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void boundMethodsEvaluateTheReceiverOnceAndRetainIt() {
+    var targets =
+        context.eval(
+            source(
+                "methods.star",
+                """
+                def make():
+                    filegroup(name = "once", srcs = [])
+                    return {"name": "manual"}
+                def apply(native, key):
+                    read = native.get
+                    return read(key)
+                read = make().get
+                methods = [read("name").upper, "/".join]
+                filegroup(name = methods[0](), srcs = [
+                    methods[1]([read("name"), "first"]),
+                    apply({"item": "second"}, "item"),
+                    type(read),
+                    repr(read),
+                ])
+                """));
+    assertEquals(2, targets.getArraySize());
+    assertEquals("once", targets.getArrayElement(0).getMember("name").asString());
+    var result = targets.getArrayElement(1);
+    assertEquals("MANUAL", result.getMember("name").asString());
+    assertEquals(
+        List.of(
+            "manual/first",
+            "second",
+            "builtin_function_or_method",
+            "<built-in method get of dict value>"),
+        result.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void attributeErrorsPointToTheDotAndCallErrorsToTheOpeningParenthesis() {
+    for (String expr :
+        List.of("('x').missing", "{}.missing", "(1,).missing", "'x'.upper().missing")) {
+      String source = "x = " + expr + "(fail('argument evaluated'))";
+      var error = failure("BUILD", source);
+      assertFalse(error.isSyntaxError());
+      assertTrue(error.getMessage(), error.getMessage().contains("no field or method 'missing'"));
+      assertEquals(".", error.getSourceLocation().getCharacters().toString());
+      assertEquals(source.indexOf(".missing") + 1, error.getSourceLocation().getStartColumn());
+    }
+    var error = failure("BUILD", "upper = 'foo'.upper\nx = upper(42)");
+    assertFalse(error.isSyntaxError());
+    assertEquals(2, error.getSourceLocation().getStartLine());
+    assertEquals(10, error.getSourceLocation().getStartColumn());
+    assertEquals("(", error.getSourceLocation().getCharacters().toString());
+  }
+
+  @Test
   public void comprehensionHasItsOwnScope() {
     var first =
         build(
