@@ -30,7 +30,7 @@ final class Values {
     if (size > LIMIT) throw new StarException("result exceeds size limit of " + LIMIT, at);
   }
 
-  private static String type(Object x) {
+  static String type(Object x) {
     if (x instanceof StarlarkEngine.HostValue value) return value.typeName();
     if (x == NONE) return "NoneType";
     if (x instanceof Boolean) return "bool";
