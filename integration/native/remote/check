@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Compare stock and native Bazel builds against a disposable TLS loopback worker."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+
+HERE = Path(__file__).resolve().parent
+VERSION = (HERE.parents[2] / ".bazelversion").read_text().strip()
+LIFECYCLE = [
+    "BUILD_ENQUEUED",
+    "INVOCATION_ATTEMPT_STARTED",
+    "INVOCATION_ATTEMPT_FINISHED",
+    "BUILD_FINISHED",
+]
+CASES = {
+    "execute": 0,
+    "hit": 0,
+    "changed": 0,
+    "bad-read": 34,
+    "deny": 34,
+    "bad-tls": 34,
+    "bad-bes": 45,
+}
+
+
+def client(binary, output):
+    return [binary, "--batch", "--ignore_all_rc_files", f"--output_base={output}"]
+
+
+def exercise(root, cp, binary):
+    """Start each client with a private service, certificate, workspace and empty caches."""
+    root.mkdir()
+    work = root / "work"
+    work.mkdir()
+    (work / "MODULE.bazel").write_text('module(name = "loopback")\n')
+    (work / "BUILD.bazel").write_text(
+        'load(":probe.bzl", "probe")\nprobe(name = "test", src = "input")\n'
+    )
+    shutil.copyfile(HERE / "probe.bzl", work / "probe.bzl")
+    (work / "input").write_bytes(b"trufflestar remote probe\n")
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+            "-keyout",
+            "key.pem",
+            "-out",
+            "cert.pem",
+        ],
+        cwd=root,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    log = root / "rpc.log"
+    with (
+        log.open("w") as writer,
+        subprocess.Popen(
+            ["java", "-cp", cp, "Loopback"],
+            cwd=root,
+            stdin=subprocess.PIPE,
+            stdout=writer,
+        ) as server,
+    ):
+        try:
+            for _ in range(150):
+                first = log.read_text().partition("\n")
+                if first[1]:
+                    break
+                if server.poll() is not None:
+                    raise RuntimeError("loopback startup failed")
+                time.sleep(0.1)
+            else:
+                raise TimeoutError("no loopback port")
+            endpoint = f"grpcs://127.0.0.1:{int(first[0])}"
+            results = {}
+            # Only the service and input survive between cases. Every build has its own output base.
+            key = None
+            for case in CASES:
+                if case == "changed":
+                    (work / "input").write_bytes(b"changed input\n")
+                for fault in ("read", "bes"):
+                    marker = root / f"deny-{fault}"
+                    if case == f"bad-{fault}":
+                        marker.touch()
+                    else:
+                        marker.unlink(missing_ok=True)
+                key, outcome = run(root, binary, endpoint, case, key)
+                results[case] = outcome
+            return results
+        finally:
+            server.stdin.close()
+            try:
+                server.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+def run(root, binary, endpoint, case, key):
+    work = root / "work"
+    log = root / "rpc.log"
+    output = root / case
+    mode = root.name
+    invocation = str(uuid.uuid4())
+    args = client(binary, output)
+    if mode == "native":
+        args.extend(
+            [
+                "--host_jvm_args=-Dtrufflestar.workspace=true",
+                "--host_jvm_args=-Dtrufflestar.trace=true",
+            ]
+        )
+    args += [
+        "build",
+        "--lockfile_mode=off",
+        "--repository_disable_download",
+        "--disk_cache=",
+        "--remote_download_outputs=all",
+        "--remote_timeout=8s",
+        "--remote_retries=0",
+        "--noremote_local_fallback",
+        "--spawn_strategy=remote",
+        "--noremote_upload_local_results",
+        f"--remote_cache={endpoint}",
+        f"--remote_executor={endpoint}",
+        f"--invocation_id={invocation}",
+    ]
+    if case != "bad-tls":
+        args += [
+            f"--tls_certificate={root / 'cert.pem'}",
+            f"--bes_backend={endpoint}",
+            "--bes_timeout=10s",
+            "--build_event_upload_max_retries=0",
+            "--bes_upload_mode=wait_for_upload_complete",
+        ]
+    if case == "deny":
+        args += ["--remote_instance_name=deny", "--noremote_accept_cached"]
+    args += ["//:test"]
+    # A failed invocation must not see an older build's output through the convenience link.
+    (work / "bazel-bin").unlink(missing_ok=True)
+    offset = log.stat().st_size
+    result = subprocess.run(args, cwd=work, text=True, capture_output=True, timeout=90)
+    lines = log.read_bytes()[offset:].decode().splitlines()
+
+    def require(ok, reason):
+        if not ok:
+            raise RuntimeError(
+                f"{mode} {case}: {reason}, exit {result.returncode}, service {lines}\n"
+                + result.stderr[-2000:]
+            )
+
+    def records(name):
+        return [
+            row.removeprefix(name + " ") for row in lines if row.startswith(name + " ")
+        ]
+
+    code = result.returncode
+    require(code == CASES[case], f"expected exit {CASES[case]}")
+    if mode == "native":
+        require(
+            "/probe.bzl%_probe" in result.stderr, "missing workspace rule activation"
+        )
+
+    path = work / "bazel-bin/result"
+    data = (work / "input").read_bytes()
+    expected = hashlib.sha256(data.upper()).hexdigest()
+    if case in ("bad-tls", "deny", "bad-read"):
+        require(
+            not path.exists() and not records("executed") and not records("read"),
+            "unexpected fallback",
+        )
+    else:
+        require(
+            path.resolve().is_relative_to(output.resolve()),
+            "result outside fresh output base",
+        )
+        require(path.read_bytes() == data.upper(), "wrong output bytes")
+        require(records("read") == [expected], "missing or repeated result download")
+
+    if case == "bad-tls":
+        require(not lines, "untrusted TLS session reached an RPC handler")
+        require(
+            "Failed to query remote execution capabilities" in result.stderr
+            and re.search(r"certificate|ssl|PKIX", result.stderr, re.I),
+            "missing TLS diagnostic",
+        )
+    else:
+        require("capabilities" in lines, "missing capabilities request")
+        require(records("lifecycle") == LIFECYCLE, "incomplete BES lifecycle")
+        if case == "bad-bes":
+            require(
+                records("denied") == ["events"] and not records("events"),
+                "BES rejection missed",
+            )
+            require(
+                "PERMISSION_DENIED" in result.stderr
+                and "probe events rejected" in result.stderr,
+                "missing BES diagnostic",
+            )
+        else:
+            events = records("events")
+            require(
+                len(events) == 1
+                and re.fullmatch(rf"{invocation} [1-9]\d* {code}", events[0]),
+                "missing or incorrect terminal event",
+            )
+
+    if case in ("execute", "changed"):
+        misses = records("miss")
+        require(
+            len(misses) == 1 and misses[0] != key and not records("hit"),
+            "expected fresh action",
+        )
+        key = misses[0]
+        writes = records("write")
+        require(
+            key in writes and hashlib.sha256(data).hexdigest() in writes,
+            "missing CAS inputs",
+        )
+        require(
+            records("executed") == [f"{key} {expected}"], "expected one remote action"
+        )
+        require("1 remote." in result.stderr, "missing remote process")
+    elif case in ("hit", "bad-bes"):
+        require(
+            records("hit") == [key] and not records("miss") and not records("executed"),
+            "expected exactly one cache hit and no execution",
+        )
+        require("1 remote cache hit" in result.stderr, "missing remote cache hit")
+    elif case == "bad-read":
+        require(
+            records("hit") == [key]
+            and f"denied read {expected}" in lines
+            and "PERMISSION_DENIED" in result.stderr
+            and "probe download rejected" in result.stderr,
+            "missing output read rejection",
+        )
+    elif case == "deny":
+        require(
+            "denied execution" in lines
+            and "PERMISSION_DENIED: probe execution rejected" in result.stderr,
+            "missing execution rejection",
+        )
+    action = key if records("hit") or records("executed") else "-"
+    events = records("events")
+    count = events[0].split()[1] if events else "-"
+    print(
+        f"{mode} {case}: exit {code}, action {action[:12]}, "
+        f"executions {len(records('executed'))}, reads {len(records('read'))}, BES messages {count}",
+        flush=True,
+    )
+    return key, (code, action, records("read"), records("denied"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    args = parser.parse_args()
+    os.environ["USE_BAZEL_VERSION"] = VERSION
+    with tempfile.TemporaryDirectory(prefix="ts-rpc-") as tmp:
+        base = Path(tmp)
+        (base / "MODULE.bazel").touch()
+        install = subprocess.check_output(
+            [*client("bazel", base / "info"), "info", "install_base"],
+            cwd=base,
+            text=True,
+            timeout=90,
+        )
+        jar = Path(install.strip()) / "A-server.jar"
+        subprocess.run(
+            ["javac", "-proc:none", "-cp", jar, "-d", base, HERE / "Loopback.java"],
+            check=True,
+        )
+        cp = f"{base}{os.pathsep}{jar}"
+        expected = exercise(base / "stock", cp, "bazel")
+        actual = exercise(base / "native", cp, args.binary.resolve())
+        if actual != expected:
+            raise RuntimeError(f"RPC outcomes differ: {actual} vs {expected}")
+        print("PASS: stock and native execution, cache, TLS and BES outcomes match")
+
+
+if __name__ == "__main__":
+    main()
