@@ -4,13 +4,13 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 
 **Keep package selection opt-in.** The [mutation regression](integration/bazel/cases/HOST-01.mutation.star) now returns 1 on both evaluators. A [genrule check](integration/bazel/check-query) verifies that the macro-added input reaches the action. Never retry on a builder after a guest callback has run.
 
-## First parallel batch
+## Next parallel batch
 
-1. Give one contributor the mutation bug across the Java host boundary. Use the exact Bazel trace before generalizing container support.
-2. Extract independent AST constructors and binding helpers. Start the value dispatch refactor as soon as the mutation worker releases `Values.java`. Keep behavior unchanged in both refactors. These splits let later branches implement operators and syntax without editing the same switches.
-3. Independently improve token handling, classify the Go evaluation fixtures, exercise the standalone package host and turn the native command smoke tests into a replayable suite. These lanes can progress before the refactors land.
+Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it after each merge. Pick additional tasks only after checking dependencies and active worktrees. Prefer preventing wrong results over increasing raw parse counts.
 
-For the next batch, merge the small refactors independently and rerun the planner after each merge. This releases syntax, builtin, and bridge tasks as their prerequisites land. Prioritize semantic matches and incorrect results over raw parse counts. Run broader Bazel and platform checks concurrently with language work.
+* **Language compatibility.** The AST and value helpers are separate. The Go fixture inventory (GO-01) and token handling (LEX-01) can proceed independently. Coordinate any baseline promotions with the integrator.
+* **Host behavior.** The existing bridge preserves aliases and resolved labels. Test guest-side mutation (VAL-01) with real host callbacks. Schedule the evaluation limits (HOST-06) separately because both tasks edit `Execution.java`. Reserve the Bazel adapter for call frames and locations (HOST-05) before assigning another bridge task.
+* **Bazel and native coverage.** Capture extension traces (BZL-01) and command behavior (NATIVE-01) independently of interpreter changes. Use the native and stock checks below before expanding package selection.
 
 ## Worker contract
 
@@ -31,7 +31,7 @@ For the next batch, merge the small refactors independently and rerun the planne
 | CORE-04 | done | - | integration/native/check | Native daemon, JIT, Shenandoah and static musl smoke checks pass for the documented builds. | integration/native/results/README.md |
 | CORE-05 | done | CORE-04 | examples/buildbuddy | A macOS arm64 native client executes a TruffleStar genrule on BuildBuddy default compute, retrieves its result in a new output base and runs the four Java tests remotely. | integration/native/README.md |
 | HOST-01 | done | CORE-01 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java Values.java | Preserve aliases and nested mutations across calls. The mutation case returns 1, two references see the same write, frozen inputs stay frozen and each callback runs once. | integration/bazel/cases/HOST-01.aliases.star |
-| VAL-00 | open | - | Values.java | Extract per-type helpers for sequences, numbers, string methods and builtins. Keep operator results, allocation checks and errors unchanged. | - |
+| VAL-00 | done | - | Values.java | Extract per-type helpers for sequences, numbers, string methods and builtins. Keep operator results, allocation checks and errors unchanged. | src/test/java/dev/trufflestar/ValuesTest.java |
 | AST-00 | done | - | Lowering.java Expression.java Statement.java | Split target binding, subscript and comprehension lowering into independent helpers. Preserve source spans, slot layout and current rejections. | src/test/java/dev/trufflestar/StarLanguageTest.java |
 | LEX-01 | open | CORE-02 | Frontend.java pegparser.patch | Cover raw strings, escapes, Unicode identifiers and byte offsets. Retain the rejected syntax set and separate dialect differences. | - |
 | GO-01 | open | CORE-02 | tools/oracle/eval | Classify all 94 Go eval fixtures by host, dialect and expected error. Execute a bounded supported subset with precise mismatch IDs. | - |

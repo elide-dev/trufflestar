@@ -99,4 +99,59 @@ public final class ValuesTest {
         StarException.class,
         () -> Values.binary(OperatorTy.Mult, BigInteger.valueOf(Integer.MAX_VALUE), "xx", AT));
   }
+
+  private static void error(String message, Runnable action) {
+    var failure = assertThrows(StarException.class, action::run);
+    assertEquals(message, failure.getMessage());
+    assertSame(AT, failure.getLocation());
+  }
+
+  @Test
+  public void dispatchPreservesMixedOperationsAndShallowCopies() {
+    var child = Values.list(List.of(ONE));
+    var left = Values.list(List.of(child));
+    var both = (List<?>) Values.binary(OperatorTy.Add, left, left, AT);
+    assertNotSame(left, both);
+    assertSame(child, both.get(0));
+    assertSame(child, both.get(1));
+    assertEquals(List.of(), Values.binary(OperatorTy.Mult, left, ONE.negate(), AT));
+    assertEquals("xx", Values.binary(OperatorTy.Mult, TWO, "x", AT));
+    assertEquals("1", Values.binary(OperatorTy.Mod, "%s", ONE, AT));
+    assertEquals(ZERO, Values.binary(OperatorTy.Mod, TWO, ONE, AT));
+    assertEquals(BigInteger.valueOf(3), Values.binary(OperatorTy.BitOr, ONE, TWO, AT));
+    var merged = Values.binary(OperatorTy.BitOr, Map.of("x", ONE), Map.of("x", TWO), AT);
+    assertEquals(Map.of("x", TWO), merged);
+    assertEquals(true, Values.unary(UnaryOpTy.Not, Values.NONE, AT));
+  }
+
+  @Test
+  public void allocationLimitsSurviveDispatch() {
+    var limit = BigInteger.valueOf(1 << 20);
+    String message = "result exceeds size limit of 1048576";
+    assertEquals(limit, call("len", call("range", limit)));
+    error(message, () -> call("range", limit.add(ONE)));
+    error(message, () -> Values.binary(OperatorTy.Mult, ONE.shiftLeft(1 << 20), TWO, AT));
+    error(message, () -> Values.binary(OperatorTy.Mult, limit, List.of(ONE, TWO), AT));
+    error(message, () -> Values.binary(OperatorTy.Mult, "ab", limit, AT));
+    error(message, () -> method("a".repeat(1024), "replace", "a", "b".repeat(1025)));
+  }
+
+  @Test
+  public void failuresKeepMessagesAndCallSites() {
+    error("division by zero", () -> Values.binary(OperatorTy.Mod, ONE, ZERO, AT));
+    error("invalid shift count", () -> Values.binary(OperatorTy.RShift, TWO, ONE.negate(), AT));
+    error("cannot repeat bool", () -> Values.binary(OperatorTy.Mult, true, ONE, AT));
+    error("range expects 1 to 3 arguments, got 0", () -> call("range"));
+    error("fail: 1 2", () -> call("fail", ONE, TWO));
+    error("key not found in dictionary", () -> Values.index(Map.of(), "k", AT));
+    error("unhashable type: list", () -> method(Map.of(), "get", List.of()));
+    error("expected string, got int", () -> method(",", "join", List.of(ONE)));
+    error(
+        "join does not accept named arguments",
+        () -> Values.method(",", "join", List.of(), Map.of("items", List.of()), AT));
+    error(
+        "get does not accept named arguments",
+        () -> Values.method(Map.of(), "get", List.of(), Map.of("key", "k"), AT));
+    error("incomplete format specifier", () -> Values.binary(OperatorTy.Mod, "%", ONE, AT));
+  }
 }
