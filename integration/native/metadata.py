@@ -21,11 +21,25 @@ def service_names(jars):
                             yield provider
 
 
-def supplement(server: Path, output: Path, jars=(), *, static_musl=False):
+def netty_initializers():
+    # Netty 4.2 LeakPresenceDetector checks for a literal <clinit> stack frame.
+    # EE preserves that name for classes registered with their declared members.
+    for name in ("Http2CodecUtil", "DefaultHttp2FrameWriter"):
+        yield {
+            "type": "io.netty.handler.codec.http2." + name,
+            "allDeclaredMethods": True,
+            "allDeclaredFields": True,
+            "allDeclaredConstructors": True,
+        }
+
+
+def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=False):
     # The agent only sees members accessed by the training commands. Include
     # the options, events and rule implementations for other packages too.
     metadata = json.loads(output.read_text())
     reflection = metadata["reflection"]
+    if bemo:
+        reflection.extend(netty_initializers())
     reflection.append({"type": {"proxy": ["java.lang.reflect.TypeVariable"]}})
     # The JIT trace identifies a BUILD compilation by the Java root class.
     # Keep both names stable in EE images with advanced obfuscation.

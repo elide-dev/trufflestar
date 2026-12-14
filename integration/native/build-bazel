@@ -450,6 +450,7 @@ def main():
             config / "reachability-metadata.json",
             jars,
             static_musl=args.static_musl,
+            bemo=bool(target),
         )
         client = compile_client(
             work,
