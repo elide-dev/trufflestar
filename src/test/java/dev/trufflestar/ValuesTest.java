@@ -108,6 +108,29 @@ public final class ValuesTest {
   }
 
   @Test
+  public void characterPredicatesFollowBazelCaseAndWhitespaceRules() {
+    for (String name :
+        List.of("isalpha", "isalnum", "isdigit", "isspace", "isupper", "islower", "istitle"))
+      assertEquals(false, method("", name));
+    assertEquals(true, method("\u0085\u00a0\u2008", "isspace"));
+    assertEquals(false, method("\u001c", "isspace"));
+    assertEquals(false, method("é", "isalpha"));
+    assertEquals(true, method("٣", "isdigit"));
+    assertEquals(false, method("٣", "islower"));
+    assertEquals("Éa", method("ÉA", "lower"));
+    assertEquals("éA", method("éa", "upper"));
+    assertEquals("Usa-B2C", method("USA-b2c", "title"));
+    var elements = (List<?>) method("ab", "elems");
+    assertEquals(List.of("a", "b"), elements);
+    assertThrows(UnsupportedOperationException.class, elements::clear);
+    error(
+        "partition() missing 1 required positional argument: sep", () -> method("ab", "partition"));
+    error(
+        "isalpha() got unexpected keyword argument 'bad'",
+        () -> Values.method("a", "isalpha", List.of(), Map.of("bad", ONE), AT));
+  }
+
+  @Test
   public void replacementFieldsKeepTheirOwnNumbering() {
     assertEquals(
         "{a} x b",
@@ -241,6 +264,8 @@ public final class ValuesTest {
     error(message, () -> StringMethods.format("%s!", large, AT));
     error(message, () -> StringMethods.format("%r", "\f".repeat(1 << 19), AT));
     error(message, () -> method(large, "split", "a"));
+    error(message, () -> method(large + "b", "elems"));
+    error(message, () -> method(large + "b", "title"));
     error(message, () -> method("abc", "replace", "", large, ONE));
     assertEquals(large, method("aaa", "replace", "aaa", large, ONE));
     assertEquals(large, method("{}", "format", large));
@@ -256,9 +281,11 @@ public final class ValuesTest {
     error("fail: 1 2", () -> call("fail", ONE, TWO));
     error("key \"k\" not found in dictionary", () -> Values.index(Map.of(), "k", AT));
     error("unhashable type: 'list'", () -> method(Map.of(), "get", List.of()));
-    error("expected string, got int", () -> method(",", "join", List.of(ONE)));
     error(
-        "join does not accept named arguments",
+        "expected string for sequence element 0, got '1' of type int",
+        () -> method(",", "join", List.of(ONE)));
+    error(
+        "join() got unexpected keyword argument 'items'",
         () -> Values.method(",", "join", List.of(), Map.of("items", List.of()), AT));
     error(
         "get() got named argument for positional-only parameter 'key'",

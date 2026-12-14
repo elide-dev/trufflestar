@@ -1,6 +1,5 @@
 package dev.trufflestar;
 
-import static dev.trufflestar.Builtins.arity;
 import static dev.trufflestar.Sequences.iterable;
 import static dev.trufflestar.Values.NONE;
 import static dev.trufflestar.Values.checkSize;
@@ -202,30 +201,119 @@ final class StringMethods {
         int end = bound(a[2], "end", s.length(), s.length(), at);
         return search(s.substring(start, Math.max(start, end)), start, name, a[0], at);
       }
-    }
-    Builtins.rejectKeywords(name, kwargs, at);
-    switch (name) {
-      case "lower", "upper" -> {
-        arity(name, args, 0, 0, at);
-        return name.equals("lower") ? s.toLowerCase(Locale.ROOT) : s.toUpperCase(Locale.ROOT);
+      case "lower", "upper", "capitalize", "title" -> {
+        bind(name, args, kwargs, at, 0, List.of());
+        checkSize(s.length(), at);
+        return changeCase(s, name);
+      }
+      case "isalpha", "isalnum", "isdigit", "isspace", "isupper", "islower", "istitle" -> {
+        bind(name, args, kwargs, at, 0, List.of());
+        return classify(s, name);
+      }
+      case "elems" -> {
+        bind(name, args, kwargs, at, 0, List.of());
+        checkSize(s.length(), at);
+        var chars = new ArrayList<String>(s.length());
+        for (int i = 0; i < s.length(); i++) chars.add(String.valueOf(s.charAt(i)));
+        return Collections.unmodifiableList(chars);
+      }
+      case "partition", "rpartition" -> {
+        var a = bind(name, args, kwargs, at, 1, List.of("sep"));
+        String sep = (String) a[0];
+        if (sep.isEmpty()) throw new StarException("empty separator", at);
+        boolean first = name.equals("partition");
+        int pos = first ? s.indexOf(sep) : s.lastIndexOf(sep);
+        if (pos < 0) return new Tuple(first ? List.of(s, "", "") : List.of("", "", s));
+        return new Tuple(List.of(s.substring(0, pos), sep, s.substring(pos + sep.length())));
       }
       case "join" -> {
-        arity(name, args, 1, 1, at);
+        var a = bind(name, args, kwargs, at, 1, List.of("elements"));
         var result = new StringJoiner(s);
-        for (Object item : iterable(args.get(0), at)) {
-          result.add(string(item, at));
+        int index = 0;
+        for (Object item : (List<?>) a[0]) {
+          if (!(item instanceof String str))
+            throw new StarException(
+                "expected string for sequence element "
+                    + index
+                    + ", got '"
+                    + text(item, false, at)
+                    + "' of type "
+                    + type(item),
+                at);
+          result.add(str);
           checkSize(result.length(), at);
+          index++;
         }
         return result.toString();
       }
       case "removeprefix", "removesuffix" -> {
-        arity(name, args, 1, 1, at);
-        String part = string(args.get(0), at);
-        if (name.equals("removeprefix")) return s.startsWith(part) ? s.substring(part.length()) : s;
+        boolean prefix = name.equals("removeprefix");
+        var a = bind(name, args, kwargs, at, 1, List.of(prefix ? "prefix" : "suffix"));
+        String part = (String) a[0];
+        if (prefix) return s.startsWith(part) ? s.substring(part.length()) : s;
         return s.endsWith(part) ? s.substring(0, s.length() - part.length()) : s;
       }
       default -> throw new StarException("unsupported string method " + name, at);
     }
+  }
+
+  private static boolean asciiLower(char c) {
+    return c >= 'a' && c <= 'z';
+  }
+
+  private static boolean asciiUpper(char c) {
+    return c >= 'A' && c <= 'Z';
+  }
+
+  // Bazel uses ASCII case conversion except for title and the first char of capitalize.
+  private static String changeCase(String s, String name) {
+    char[] chars = s.toCharArray();
+    boolean previousLetter = false;
+    for (int i = 0; i < chars.length; i++) {
+      char c = chars[i];
+      if (name.equals("title")) {
+        if (Character.isLetter(c)) {
+          if (!previousLetter && Character.isLowerCase(c)) chars[i] = Character.toUpperCase(c);
+          if (previousLetter && Character.isUpperCase(c)) chars[i] = Character.toLowerCase(c);
+          previousLetter = true;
+        } else previousLetter = false;
+      } else if (name.equals("upper")) {
+        if (asciiLower(c)) chars[i] = Character.toUpperCase(c);
+      } else if (i == 0 && name.equals("capitalize")) {
+        chars[i] = Character.toUpperCase(c);
+      } else if (asciiUpper(c)) chars[i] = Character.toLowerCase(c);
+    }
+    return new String(chars);
+  }
+
+  private static boolean classify(String s, String name) {
+    if (s.isEmpty()) return false;
+    boolean previousCased = false;
+    boolean anyCased = false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean lower = asciiLower(c);
+      boolean upper = asciiUpper(c);
+      boolean cased = upper || lower;
+      boolean match =
+          switch (name) {
+            case "isalpha" -> cased;
+            case "isalnum" -> cased || Character.isDigit(c);
+            case "isdigit" -> Character.isDigit(c);
+            case "isspace" -> (c >= 9 && c <= 13) || c == 0x85 || Character.isSpaceChar(c);
+            case "isupper" -> !lower;
+            case "islower" -> !upper;
+            case "istitle" -> !cased || lower == previousCased;
+            default -> throw new AssertionError(name);
+          };
+      if (!match) return false;
+      previousCased = cased;
+      anyCased |= cased;
+    }
+    return switch (name) {
+      case "islower", "isupper", "istitle" -> anyCased;
+      default -> true;
+    };
   }
 
   // Bind positional arguments before keywords. Only split and rsplit have named parameters.
@@ -242,6 +330,7 @@ final class StringMethods {
       values[i] = checked(name, params.get(i), args.get(i), at);
     }
     if (args.size() > max) {
+      if (max == 0) throw new StarException(name + "() got unexpected positional argument", at);
       throw new StarException(
           name
               + "() accepts no more than "
@@ -313,8 +402,13 @@ final class StringMethods {
   }
 
   private static Object checked(String name, String param, Object value, Node at) {
+    if (param.equals("elements")) {
+      var items = Sequences.iterableOrNull(value);
+      if (items != null) return items;
+    }
     String expected =
         switch (param) {
+          case "elements" -> "iterable";
           case "keepends" -> value instanceof Boolean ? null : "bool";
           case "maxsplit", "count" -> value instanceof BigInteger ? null : "int";
           case "start", "end" ->
