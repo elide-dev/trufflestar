@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench_metrics import _Task, _linux_total
+from bench_metrics import _Task, _linux_total, server_log_timing
 
 READ = runpy.run_path(str(Path(__file__).with_name("report-bench")))["read"]
 
@@ -31,6 +31,19 @@ class CounterChecks(unittest.TestCase):
                     _linux_total([1])
         with mock.patch("os.read", return_value=struct.pack("=QQQ", 100, 10, 10)):
             self.assertEqual(_linux_total([1, 2]), 200)
+
+    def test_command_thread_timing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "java.log"
+            path.write_text(
+                "261214 23:59:59.990:I 63 [com.google.devtools.build.lib.server.GrpcServerImpl.executeCommand] [build, secret]\n"
+                "261215 00:00:00.100:I 64 [com.google.devtools.build.lib.server.Ignored] unrelated\n"
+                "261215 00:00:00.590:I 63 [com.google.devtools.build.lib.server.CommandManager$RunningCommand.close] Finished command\n"
+            )
+            result = server_log_timing(path)
+            self.assertEqual(result["dispatch_to_close_ms"], 600)
+            self.assertEqual(result["longest_gap_ms"], 600)
+            self.assertNotIn("secret", str(result))
 
     def test_reject_non_baselines(self):
         with tempfile.TemporaryDirectory() as tmp:

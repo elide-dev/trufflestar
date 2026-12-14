@@ -12,8 +12,10 @@ compare instruction counts across these two collection methods.
 """
 
 import ctypes
+from datetime import datetime
 import os
 from pathlib import Path
+import re
 import select
 import struct
 import subprocess
@@ -154,6 +156,44 @@ class _Task:
             rss_start_bytes=self.start,
             rss_end_bytes=self.end,
         )
+
+
+def server_log_timing(path):
+    """Summarize the last build on the command thread without exporting log text."""
+    events = []
+    thread = None
+    pattern = re.compile(
+        r"^(\d{6} \d{2}:\d{2}:\d{2}\.\d+):\w (\d+) "
+        r"\[com\.google\.devtools\.build\.lib\.([\w.$]+)\]"
+    )
+    with path.open(errors="replace") as stream:
+        for line in stream:
+            match = pattern.match(line)
+            if not match:
+                continue
+            stamp, tid, source = match.groups()
+            if source == "server.GrpcServerImpl.executeCommand" and "] [build," in line:
+                events.clear()
+                thread = tid
+            if tid != thread:
+                continue
+            events.append((datetime.strptime(stamp, "%y%m%d %H:%M:%S.%f"), source))
+            if source == "server.CommandManager$RunningCommand.close":
+                thread = None
+    if not events or thread is not None:
+        raise ValueError("Expected a completed build in Bazel's server log")
+    gap, before, after = max(
+        ((b - a).total_seconds(), first, second)
+        for (a, first), (b, second) in zip(events, events[1:])
+    )
+    return {
+        "dispatch_to_close_ms": round(
+            (events[-1][0] - events[0][0]).total_seconds() * 1000
+        ),
+        "longest_gap_ms": round(gap * 1000),
+        "before": before,
+        "after": after,
+    }
 
 
 def _pid(path):

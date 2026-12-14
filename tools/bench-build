@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-from bench_metrics import measure
+from bench_metrics import measure, server_log_timing
 from bench_sample import ROOT, SELECT, VERSION, build_options, sample
 
 
@@ -260,6 +260,9 @@ def benchmark(work, args):
                             server_log.read_text(errors="replace")[-8192:],
                             file=sys.stderr,
                         )
+            if daemon and args.diagnose:
+                # Native Bazel can buffer its final command log until shutdown.
+                warm["command_thread"] = server_log_timing(output / "java.log")
             pair = row(cold, warm)
             measurements[name].append(pair)
             observations[name].append({"cold": cold, "warm": warm})
