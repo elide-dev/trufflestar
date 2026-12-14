@@ -134,6 +134,35 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void returnedLambdasRetainIndependentFramesAndFreezePrivateLocals() throws Exception {
+    var host = new Host();
+    host.sources.put(
+        ":defs.bzl",
+        """
+        prefix = "value"
+        def make(arg):
+            cell = [arg]
+            f = lambda: lambda suffix=arg: [prefix, cell, suffix]
+            arg = "after"
+            return f()
+        a = make("one")
+        b = make("two")
+        """);
+    host.run(
+        """
+        load(":defs.bzl", "a", "b")
+        record(a(), b(suffix="override"))
+        """);
+    assertEquals(
+        List.of(
+            List.of("value", List.of("one"), "after"),
+            List.of("value", List.of("two"), "override")),
+        host.calls.getFirst());
+    var cell = (List<?>) ((List<?>) host.calls.getFirst().getFirst()).get(1);
+    assertThrows(UnsupportedOperationException.class, cell::clear);
+  }
+
+  @Test
   public void cyclesAreReportedAtLoadAndFunctionSites() {
     var host = new Host();
     host.sources.put(":a.bzl", "load(':b.bzl','B')\nA = B");
@@ -272,8 +301,7 @@ public final class StarlarkEngineTest {
               return Map.of(key, "bad");
             }
           };
-      var error =
-          assertThrows(EvaluationException.class, () -> host.run("record()\nrecord()"));
+      var error = assertThrows(EvaluationException.class, () -> host.run("record()\nrecord()"));
       assertEquals(
           key instanceof Tuple ? "unhashable type: 'list'" : "unhashable key", error.getMessage());
       assertEquals(new Location("test.star", 1, 7), error.location());
@@ -297,7 +325,8 @@ public final class StarlarkEngineTest {
                               t = %s
                           return t
                       record(tree())
-                      """.formatted(child)));
+                      """
+                          .formatted(child)));
       assertTrue(error.getMessage(), error.getMessage().contains("too deeply nested"));
       assertTrue(host.calls.isEmpty());
     }
@@ -319,8 +348,7 @@ public final class StarlarkEngineTest {
             return cyclic;
           }
         };
-    var cycle =
-        assertThrows(EvaluationException.class, () -> returning.run("record()\nrecord()"));
+    var cycle = assertThrows(EvaluationException.class, () -> returning.run("record()\nrecord()"));
     assertTrue(cycle.getMessage(), cycle.getMessage().contains("cyclic"));
     assertEquals(new Location("test.star", 1, 7), cycle.location());
     assertEquals(1, returning.calls.size());

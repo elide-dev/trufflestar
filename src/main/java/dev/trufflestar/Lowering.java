@@ -26,15 +26,14 @@ final class Lowering {
   private final Source source;
   private final Scope scope;
   private final Targets targets;
-  private final Map<String, Integer> globals;
+  private final Lowering parent;
   private final Execution state;
 
-  private Lowering(
-      StarLanguage language, Source source, Scope scope, Map<String, Integer> globals) {
+  private Lowering(StarLanguage language, Source source, Scope scope, Lowering parent) {
     this.language = language;
     this.source = source;
     this.scope = scope;
-    this.globals = globals;
+    this.parent = parent;
     targets = new Targets(this, scope == Scope.FUNCTION);
     state = StarLanguage.MODULES.get(null);
   }
@@ -43,7 +42,7 @@ final class Lowering {
     String name = source.getName();
     Scope scope =
         name.endsWith(".bzl") ? Scope.MODULE : name.endsWith(".star") ? Scope.SCRIPT : Scope.BUILD;
-    var file = new Lowering(language, source, scope, Map.of());
+    var file = new Lowering(language, source, scope, null);
     file.resolve(module.body);
     var exports = Map.copyOf(file.targets.locals()); // Loaded names are file-local.
     var body = file.block(module.body, 0);
@@ -183,9 +182,17 @@ final class Lowering {
     var args = def.args;
     if (!items(def.decoratorList).isEmpty()
         || def.returns != null
-        || !items(def.typeParams).isEmpty()
-        || !items(args.posOnlyArgs).isEmpty()) throw error(def, "unsupported function signature");
-    var function = new Lowering(language, source, Scope.FUNCTION, targets.locals());
+        || !items(def.typeParams).isEmpty()) throw error(def, "unsupported function signature");
+    return new Statement.Assign(
+        at(def),
+        new Targets.SlotBinding(targets.slot(def.name)),
+        closure(def, def.name, args, def.body, null));
+  }
+
+  private Expression closure(
+      SSTNode node, String name, ArgumentsTy args, StmtTy[] statements, ExprTy result) {
+    if (!items(args.posOnlyArgs).isEmpty()) throw error(node, "unsupported function signature");
+    var function = new Lowering(language, source, Scope.FUNCTION, this);
     var params = new ArrayList<String>();
     var all = new ArrayList<>(items(args.args));
     int positional = all.size();
@@ -201,16 +208,21 @@ final class Lowering {
     for (var expr : items(args.defaults)) defaults[index++] = expression(expr);
     for (var expr : items(args.kwDefaults))
       defaults[index++] = expr == null ? null : expression(expr);
-    function.resolve(def.body);
-    var body = function.block(def.body, 0);
+    Statement.Block body;
+    if (result == null) {
+      function.resolve(statements);
+      body = function.block(statements, 0);
+    } else {
+      body =
+          new Statement.Block(
+              new Statement[] {new Statement.Return(at(result), function.expression(result))});
+    }
     var root =
-        new Statement.FunctionRoot(
-            language, at(def), function.targets.descriptor(), def.name, body);
+        new Statement.FunctionRoot(language, at(node), function.targets.descriptor(), name, body);
     var signature =
         new Statement.Signature(
-            def.name, List.copyOf(params), positional, args.varArg != null, args.kwArg != null);
-    return new Statement.Define(
-        at(def), targets.slot(def.name), root.getCallTarget(), signature, defaults);
+            name, List.copyOf(params), positional, args.varArg != null, args.kwArg != null);
+    return new Statement.Closure(at(node), root.getCallTarget(), signature, defaults);
   }
 
   private void parameter(ArgTy arg) {
@@ -318,11 +330,16 @@ final class Lowering {
           };
       return new Expression.Literal(section, value);
     }
+    if (expr instanceof ExprTy.Lambda lambda)
+      return closure(lambda, "lambda", lambda.args, null, lambda.body);
     if (expr instanceof ExprTy.Name name) {
       Integer slot = targets.slot(name.id);
       if (slot != null) return targets.read(section, name.id, slot);
-      Integer global = globals.get(name.id);
-      if (global != null) return new Expression.Read(section, global, true);
+      int depth = 1;
+      for (Lowering outer = parent; outer != null; outer = outer.parent, depth++) {
+        Integer captured = outer.targets.slot(name.id);
+        if (captured != null) return new Expression.Read(section, captured, depth);
+      }
       if (state.host.isPredeclared(name.id)) return new Expression.Predeclared(section, name.id);
       if (Values.isBuiltin(name.id))
         return new Expression.Literal(section, new Expression.Builtin(name.id));

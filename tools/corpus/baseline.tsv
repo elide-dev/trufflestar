@@ -28,7 +28,7 @@ eval/starlark/testdata/assign.star:26	7df47ef7accb98bf24c40fbea5bc7e2a083a4fa503
 eval/starlark/testdata/assign.star:27	ddd72b08c5dce687bc9e8a6dab9eec785565088cab660c64765632924367db73	true	true	false
 eval/starlark/testdata/assign.star:28	c93eba4a25708546a32ae02d68aad7094dec54b9f9ef06d1171eedb5fa0ee432	true	true	true
 eval/starlark/testdata/assign.star:29	afa9014a867a0254e9eff004613a5cda31599b7222d6bd431e0520f5096db40b	true	true	false
-eval/starlark/testdata/assign.star:30	9a8f2824549d9650a085da11cbff48e0e553a9560caf0b3bd6c7d9fc119bbbbb	true	true	false
+eval/starlark/testdata/assign.star:30	9a8f2824549d9650a085da11cbff48e0e553a9560caf0b3bd6c7d9fc119bbbbb	true	true	true
 eval/starlark/testdata/assign.star:31	74893219df7420b210d0faf9630256ebb4368cab659822ea60e608f88c38e674	true	true	true
 eval/starlark/testdata/assign.star:32	2216a998d160d9b0043c533f40dda35771e7878bd7759ffe9e1bbd8449f4263d	true	true	true
 eval/starlark/testdata/assign.star:33	aa4dd798af398aeaaaf8ab0059b84146f0dc0b0c10d96bcf7190f20397fa2c17	true	true	true
@@ -56,13 +56,13 @@ eval/starlark/testdata/dict.star:1	62e706ff3e03e60acef21beb8d81d7bd973f0f49d55d2
 eval/starlark/testdata/dict.star:2	2124cfd7ec0ba78b76fccb11bb6988c24c5e4131cb286cd6003ca5c903197b87	true	true	true
 eval/starlark/testdata/dict.star:3	f8b05891dab39b7495b8bbca796277c1b0532e79a79a0dfa6c85cd266aef0c61	true	true	true
 eval/starlark/testdata/dict.star:4	7e00b3debca1bd472a20c61ea7815aee6eae71ba9fc461d7231a29cd5ab42bd8	true	true	true
-eval/starlark/testdata/dict.star:5	7d9b882d35b41545d160c06bca347f8fc23f422866db53fca40cf965b25334f9	true	true	false
+eval/starlark/testdata/dict.star:5	7d9b882d35b41545d160c06bca347f8fc23f422866db53fca40cf965b25334f9	true	true	true
 eval/starlark/testdata/float.star:1	d8e94b03752a9eebbf6b75cc556ce6730552b87f892d87ef41376c0ff7833569	true	true	false
 eval/starlark/testdata/function.star:1	03c23fe2b29213d828ab17094ad188a9374c716b8a116ebf78bac01d433b1799	true	true	false
-eval/starlark/testdata/function.star:2	a9e8812bf1453a39962b790e3c62f291e78657b253de3e04474dd16b2c3040af	true	true	false
-eval/starlark/testdata/function.star:3	611899dee6f97f91f3772334976ed56cbcd85cc1708d562218f892c3fa8c2120	true	true	false
-eval/starlark/testdata/function.star:4	f1ed962f710048a6ecd55a311c86d445203fce6abc1e30b2bed3d9b4706629b5	true	true	false
-eval/starlark/testdata/function.star:5	c3386286a339922fb445348c99ad42fd62332a95a441f7e1793b24a3c2d9178b	true	true	false
+eval/starlark/testdata/function.star:2	a9e8812bf1453a39962b790e3c62f291e78657b253de3e04474dd16b2c3040af	true	true	true
+eval/starlark/testdata/function.star:3	611899dee6f97f91f3772334976ed56cbcd85cc1708d562218f892c3fa8c2120	true	true	true
+eval/starlark/testdata/function.star:4	f1ed962f710048a6ecd55a311c86d445203fce6abc1e30b2bed3d9b4706629b5	true	true	true
+eval/starlark/testdata/function.star:5	c3386286a339922fb445348c99ad42fd62332a95a441f7e1793b24a3c2d9178b	true	true	true
 eval/starlark/testdata/function.star:6	6b0eadeb3ad2814d54f78b314790013149420b0674d1d6283f73da76987dd0b1	true	true	true
 eval/starlark/testdata/function.star:7	30d89c64d9c6572214f300f7d8a1f772acbf4454e90062be4fb9defa906218cf	true	true	true
 eval/starlark/testdata/function.star:8	6ef5af2f385f50309af063a9700ee3c84cef914c8d57707c75f1c66b5091a867	true	true	false
@@ -82,7 +82,7 @@ eval/starlark/testdata/misc.star:4	2ee6f2716a4874fa4589242679908e6dd04e44e454fe3
 eval/starlark/testdata/misc.star:5	913ad38788b4fe23b06e2f4f1dc0aad1e53cb1fb0fac238483227bc6d812cd44	true	true	true
 eval/starlark/testdata/misc.star:6	7e041bb489b79a40e62d1a4c6ac18309a141d06ae62f363dba236501c464eb5d	true	true	true
 eval/starlark/testdata/misc.star:7	70ccb2afc8034aa8103f6425833b7854ce79d35225e611fc945a4a318e93196f	true	true	true
-eval/starlark/testdata/misc.star:8	b221727caefff67f0fc35a3a2a21995c85174ddd93e16a8f9bdc8e6bc85d31cc	true	true	false
+eval/starlark/testdata/misc.star:8	b221727caefff67f0fc35a3a2a21995c85174ddd93e16a8f9bdc8e6bc85d31cc	true	true	true
 eval/starlark/testdata/misc.star:9	2d87fce8e2cd85940480243891f30e5ed1382551395695e1cd9393984d1b709d	true	true	true
 eval/starlark/testdata/module.star:1	83940ca757bf89d001497c7b7df771f8f3dfdcea3569d911d3a8f5a504f32c03	true	true	false
 eval/starlark/testdata/paths.star:1	010100387bcc2eee552e9556927b08b736b6053a06a111f7932a33e8fd0e5bba	true	true	false
@@ -91,7 +91,7 @@ eval/starlark/testdata/recursion.star:1	b999c9f30de08ecb1599c79ff37efac9d83d4e7f
 eval/starlark/testdata/set.star:1	c71156f9e352272c1cba1358fd04f46d70dd326e61c89ef482a0dc7a4bd0cf3e	true	true	false
 eval/starlark/testdata/string.star:1	368a6db5af84c3b3324c09c3495071cfc6596f2e75b783d03d4abbdc2e87ff22	true	true	false
 eval/starlark/testdata/time.star:1	cc970b8a3bcde74512ca5f0ff1411a650a4f77ee837fe30b3d9e45ae3b0be30d	true	true	false
-eval/starlark/testdata/tuple.star:1	2b5ee0a2bced5231e0f8daaaf4d35f80af056c5f0d12ee6bb31eab3173218ac5	true	true	false
+eval/starlark/testdata/tuple.star:1	2b5ee0a2bced5231e0f8daaaf4d35f80af056c5f0d12ee6bb31eab3173218ac5	true	true	true
 eval/starlark/testdata/while.star:1	c559f418e05c4a45331706c0dbf3c72b6b73805e5b2336dc77e4bd74b25a8cb5	true	true	false
 syntax/syntax/testdata/errors.star:1	9ccfae6fc4772f57ffb9e908613d12e6d2aa96f0c43861f17ab570d8819c219f	false	false	false
 syntax/syntax/testdata/errors.star:2	7af1a925ef20345ade0e53c4d4ab6b25b78ebd333809e7fe2702c43ad5f2f2da	false	true	false

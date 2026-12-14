@@ -47,7 +47,7 @@ final class Targets {
 
   Expression read(SourceSection source, String name, int slot) {
     if (comprehensionSlots.contains(slot)) return new ComprehensionRead(source, name, slot);
-    return new Expression.Read(source, slot, false);
+    return new Expression.Read(source, slot, 0);
   }
 
   int declare(String name, SSTNode site) {
@@ -168,7 +168,7 @@ final class Targets {
     abstract void write(VirtualFrame frame, Object value);
   }
 
-  private static final class SlotBinding extends Binding {
+  static final class SlotBinding extends Binding {
     private final int slot;
 
     SlotBinding(int slot) {

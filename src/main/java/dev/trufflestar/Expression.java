@@ -46,17 +46,19 @@ abstract class Expression extends Node {
 
   static final class Read extends Expression {
     private final int slot;
-    private final boolean global;
+    private final int depth;
 
-    Read(SourceSection source, int slot, boolean global) {
+    Read(SourceSection source, int slot, int depth) {
       super(source);
       this.slot = slot;
-      this.global = global;
+      this.depth = depth;
     }
 
     @Override
+    @ExplodeLoop
     Object execute(VirtualFrame frame) {
-      Frame scope = global ? (MaterializedFrame) frame.getArguments()[0] : frame;
+      Frame scope = frame;
+      for (int i = 0; i < depth; i++) scope = (MaterializedFrame) scope.getArguments()[0];
       Object value = scope.getValue(slot);
       if (value == null) throw new StarException("read before assignment", this);
       return value;
@@ -287,7 +289,7 @@ abstract class Expression extends Node {
       var slots = function.signature().bind(args, kwargs, function.defaults(), this);
       state.enterFunction(function, this);
       try {
-        return invoke.call(function.target(), function.globals(), slots);
+        return invoke.call(function.target(), function.enclosing(), slots);
       } finally {
         state.leaveFunction(function);
       }

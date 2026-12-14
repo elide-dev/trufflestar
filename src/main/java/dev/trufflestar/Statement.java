@@ -258,22 +258,16 @@ abstract class Statement extends Node {
   }
 
   record Function(
-      Signature signature, RootCallTarget target, MaterializedFrame globals, Object[] defaults) {}
+      Signature signature, RootCallTarget target, MaterializedFrame enclosing, Object[] defaults) {}
 
-  static final class Define extends Statement {
-    private final int slot;
+  static final class Closure extends Expression {
     private final RootCallTarget target;
     private final Signature signature;
     @Children private final Expression[] defaults;
 
-    Define(
-        SourceSection source,
-        int slot,
-        RootCallTarget target,
-        Signature signature,
-        Expression[] defaults) {
+    Closure(
+        SourceSection source, RootCallTarget target, Signature signature, Expression[] defaults) {
       super(source);
-      this.slot = slot;
       this.target = target;
       this.signature = signature;
       this.defaults = defaults;
@@ -281,12 +275,12 @@ abstract class Statement extends Node {
 
     @Override
     @ExplodeLoop
-    void execute(VirtualFrame frame, Execution state) {
+    Object execute(VirtualFrame frame) {
       var values = new Object[defaults.length];
       for (int i = 0; i < defaults.length; i++) {
         if (defaults[i] != null) values[i] = defaults[i].execute(frame);
       }
-      frame.setObject(slot, new Function(signature, target, frame.materialize(), values));
+      return new Function(signature, target, frame.materialize(), values);
     }
   }
 
@@ -319,7 +313,8 @@ abstract class Statement extends Node {
 
     @Override
     public Object execute(VirtualFrame frame) {
-      // Argument zero is the defining module frame. Argument one holds the bound parameter slots.
+      // Argument zero is the lexically enclosing frame. Argument one holds the bound parameter
+      // slots.
       var slots = (Object[]) frame.getArguments()[1];
       for (int i = 0; i < slots.length; i++) frame.setObject(i, slots[i]);
       try {

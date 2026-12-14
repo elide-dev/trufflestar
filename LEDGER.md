@@ -50,7 +50,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | AST-01 | done | AST-00 | Subscripts.java | Match slicing, defaults, clipping, negative steps and zero-step errors for strings and lists. | integration/bazel/cases/AST-01.bounds.star |
 | AST-02 | done | AST-00 | Targets.java | Support assignment and loop unpacking with arity checks before mutation and correct local slots. | integration/bazel/cases/AST-02.nested.star |
 | AST-03 | done | AST-00 | Comprehensions.java | Match nested generators, filters, dictionary comprehensions, shadowing, duplicate keys and step limits. | src/test/java/dev/trufflestar/StarLanguageTest.java |
-| AST-04 | open | AST-00 | Lowering.java Statement.java | Add lambda and captured-scope support where the selected dialect permits it. Test defaults, lifetime and recursion diagnostics. | - |
+| AST-04 | done | AST-00 | Lowering.java Statement.java | Add lambda and captured-scope support where the selected dialect permits it. Test defaults, lifetime and recursion diagnostics. | integration/bazel/cases/AST-04.closure.star |
 | AST-05 | open | AST-00 | Expression.java Lowering.java | Implement general attribute reads and method binding with missing fields and source location parity. | - |
 | AST-06 | open | AST-00 VAL-02 | Lowering.java Execution.java BazelBuildEvaluator.java | Wire float literals and division to numeric helpers. Match stock syntax, conversion and errors. | - |
 | AST-07 | done | AST-00 VAL-05 | Lowering.java Expression.java | Wire tuple literals, slicing and tuple-producing expressions to the immutable tuple type. | integration/bazel/cases/AST-07.slices.star |

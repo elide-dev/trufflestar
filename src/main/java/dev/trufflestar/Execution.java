@@ -3,6 +3,7 @@ package dev.trufflestar;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.TruffleLanguage;
 import com.oracle.truffle.api.TruffleSafepoint;
+import com.oracle.truffle.api.frame.MaterializedFrame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.Source;
 import dev.trufflestar.StarlarkEngine.HostException;
@@ -46,7 +47,8 @@ final class Execution {
   @TruffleBoundary(transferToInterpreterOnException = false)
   void enterFunction(Statement.Function function, Node site) {
     if (!active.add(function.target())) {
-      throw new StarException("recursive call to " + function.signature().name(), site);
+      throw new StarException(
+          "function '" + function.signature().name() + "' called recursively", site);
     }
   }
 
@@ -101,13 +103,21 @@ final class Execution {
 
     // Values captured by a loaded function (including private globals and defaults) freeze too.
     var pending = new ArrayDeque<Object>();
-    var frame = module.globals();
-    for (int i = 0; i < frame.getFrameDescriptor().getNumberOfSlots(); i++) {
-      if (frame.getValue(i) != null) pending.add(frame.getValue(i));
-    }
+    // A returned lambda may retain a private local from a completed call. The enclosing
+    // frames can point back to the same functions, so visit each frame only once.
+    var frames = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+    pending.add(module.globals());
     while (!pending.isEmpty()) {
       Object value = pending.removeLast();
-      if (value instanceof Statement.Function fn) {
+      if (value instanceof MaterializedFrame frame) {
+        if (!frames.add(frame)) continue;
+        for (int i = 0; i < frame.getFrameDescriptor().getNumberOfSlots(); i++) {
+          if (frame.getValue(i) != null) pending.add(frame.getValue(i));
+        }
+        if (frame.getArguments().length != 0
+            && frame.getArguments()[0] instanceof MaterializedFrame outer) pending.add(outer);
+      } else if (value instanceof Statement.Function fn) {
+        pending.add(fn.enclosing());
         for (Object arg : fn.defaults()) if (arg != null) pending.add(arg);
       } else if ((value instanceof Tuple || value instanceof List<?> || value instanceof Map<?, ?>)
           && frozen.add(value)) {

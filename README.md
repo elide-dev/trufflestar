@@ -91,7 +91,7 @@ The first two commands run an external Bzlmod consumer and compare the Bazel ada
 
 | Corpus and Go parse result | Inputs | Stock GraalPy PEG | Specialized PEG | Lowered |
 | --- | ---: | ---: | ---: | ---: |
-| Go evaluation fixtures, accepted | 94 | 38 | 92 | 45 |
+| Go evaluation fixtures, accepted | 94 | 38 | 92 | 53 |
 | rules_mx BUILD.bazel and .bzl files, accepted | 90 | 90 | 90 | 24 |
 | Go syntax fixtures, accepted | 13 | 10 | 10 | 7 |
 | Go syntax fixtures, rejected | 39 | 17 | 17 | 0 |
@@ -108,10 +108,10 @@ bazel test //:starlark_test \
 
 ## Limits
 
-The evaluator supports arbitrary-precision integers, booleans, None, strings, lists, immutable tuples and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. List and dictionary comprehensions accept multiple generators and filters.
+The evaluator supports arbitrary-precision integers, booleans, None, strings, lists, immutable tuples and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops, lambdas with lexical capture and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. List and dictionary comprehensions accept multiple generators and filters.
 
 Indexing and slicing strings use Bazel's UTF-16 code units. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) uses byte offsets for strings, so generated comparisons of indexing and slicing use ASCII. Other dialect differences remain.
 
-* Guest-side container mutation, floats, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use tuples. String methods include positional and named formatting, percent formatting, splitting, replacement and bounded searches.
+* Guest-side container mutation, floats, many builtins and full string syntax remain open. Lowercase raw strings and octal escapes up to `\377` are accepted. Identifiers are ASCII. Variadic arguments and dictionary item pairs use tuples. String methods include positional and named formatting, percent formatting, splitting, replacement and bounded searches.
 * The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and still has conversion limitations.
 * Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. The published timings cover small fixtures. Concurrent package loads and whole-workspace compatibility remain open.
