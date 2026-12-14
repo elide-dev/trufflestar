@@ -154,3 +154,8 @@ The project check compares `query --output=label_kind //...` byte for byte with 
 * Tested on Linux x86-64 and macOS arm64. Each daemon retains its own state until shutdown. Choose a single BUILD package, .bzl files or workspace mode. All three require an explicit selector.
 * `--host_jvm_args` accepts Native Image runtime properties and memory options. JVM debugging, a replacement server JDK and extra classpath entries are unsupported. The batch client quotes the application arguments after the `run` separator so the runtime cannot consume them as VM options. [The argument check](check-arguments) compares batch and daemon output. The native client warns and skips HotSpot G1 selection, G1 periodic collection intervals and compact object headers in shared rc files. It rejects those settings on the command line. The image uses its build-time collector and object layout.
 * This is an experimental build. The agent trace covers a small set of commands. Other rules, plugins, repository fetches and remote services can require more metadata. Check the [language limits](../../README.md#limits) before opting a package in.
+
+## Additional native checks
+
+* [Independent toolchains](toolchains/README.md) build and inspect Java, Rust, Go, Swift and Android artifacts in three evaluator modes.
+* [Host qualification](platforms/README.md) describes the arm64 build and the remaining Windows work.

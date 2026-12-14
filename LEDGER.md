@@ -9,7 +9,7 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it after each merge. Pick additional tasks only after checking dependencies and active worktrees. Prefer preventing wrong results over increasing raw parse counts.
 
 * Assign NATIVE-02 to compare cache, execution and event uploads on a local service.
-* Assign NATIVE-03 independently to expand toolchain coverage. Keep the pinned project checks separate from toolchain-specific reproducers.
+* Assign NATIVE-05 independently for Linux arm64 qualification and Windows scope.
 
 ## Worker contract
 
@@ -67,7 +67,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | PKG-02 | done | HOST-01 HOST-05 | StarlarkEngine.java integration/bazel/package-loading.patch | Replace the single-source cache with bounded per-module caching. Prove isolation with concurrent loads, different namespaces and invalidations. | src/test/java/dev/trufflestar/StarlarkEngineTest.java |
 | PKG-03 | done | PKG-02 BZL-03 BZL-04 GO-01 AST-01 AST-02 AST-03 AST-04 AST-06 AST-07 VAL-03 VAL-04 LEX-01 | integration/bazel/package-loading.patch | Compare whole-workspace opt-in on rules_mx, shared dependencies and a larger multi-package project. Check identical target graphs, actions and diagnostics. | integration/bazel/check-workspace |
 | NATIVE-02 | open | NATIVE-01 | integration/native/remote | Use an isolated local service for cache hits, remote execution, TLS and build event uploads. Compare failure behavior with stock. | - |
-| NATIVE-03 | open | NATIVE-01 | integration/native/toolchains | Exercise real Java, Rust, Go, Swift and Android fixtures independently. Record toolchain and image metadata failures separately. | - |
+| NATIVE-03 | done | NATIVE-01 | integration/native/toolchains | Exercise real Java, Rust, Go, Swift and Android fixtures independently. Record toolchain and image metadata failures separately. | integration/native/toolchains/README.md |
 | NATIVE-04 | done | CORE-04 | integration/native/client.patch | Preserve VM-shaped application arguments after the run separator in batch mode. Reject unsupported server JVM flags explicitly. | integration/native/check-arguments |
 | NATIVE-05 | open | CORE-04 | integration/native/platforms | Verify Linux arm64 and scope a Windows port. Exercise launch, extraction, sandbox, daemon reuse and shutdown per host. | - |
 | NATIVE-06 | done | CORE-04 | integration/native/check-scratch | Check real sandboxed actions and worker reuse on glibc and musl. Document optional profiler, tool and registry dependencies. | integration/native/results/projects-973f6d9.md |
