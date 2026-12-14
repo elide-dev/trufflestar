@@ -188,6 +188,14 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
         "-J-XX:NewRatio=4",
         "-J--sun-misc-unsafe-memory-access=allow",
         "--initialize-at-build-time=dev.trufflestar,io.netty.util.internal.shaded.org.jctools,"
+        # Only the empty target cache is initialized here. Each frame and
+        # selector comes from the running server.
+        + "net.starlark.java.syntax.TokenKind,"
+        + "net.starlark.java.eval.TruffleEvaluator,"
+        + "net.starlark.java.eval.TruffleEvaluator$Block,"
+        + "net.starlark.java.eval.TruffleEvaluator$Step,"
+        + "net.starlark.java.eval.TruffleEvaluator$Expr,"
+        + "net.starlark.java.eval.TruffleEvaluator$Failure,"
         + charset,
         "--initialize-at-run-time=" + charset + "$Marker",
         # Netty's bundled configuration initializes io.netty at build time.

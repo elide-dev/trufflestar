@@ -54,7 +54,7 @@ final class TruffleEvaluator extends ResolvedProgram {
 
   @TruffleBoundary
   private void trace() {
-    System.err.println(getName());
+    if (Boolean.getBoolean("trufflestar.trace")) System.err.println(getName());
   }
 
   @Override
@@ -65,13 +65,18 @@ final class TruffleEvaluator extends ResolvedProgram {
   @Override
   public Object execute(VirtualFrame frame) {
     Frame fr = (Frame) frame.getArguments()[0];
-    if (Boolean.getBoolean("trufflestar.trace")) trace();
+    trace();
     try {
       body.run(fr);
       return fr.result;
     } catch (EvalException | InterruptedException ex) {
       throw new Failure(ex);
     }
+  }
+
+  @TruffleBoundary
+  private static boolean truth(Object value) {
+    return Starlark.truth(value);
   }
 
   private static final class Block extends Node {
@@ -84,13 +89,18 @@ final class TruffleEvaluator extends ResolvedProgram {
       for (int i = 0; i < steps.length; i++) steps[i] = new Step(body.get(i));
     }
 
+    @TruffleBoundary
+    private static void export(Frame fr, Statement statement)
+        throws EvalException, InterruptedException {
+      Eval.postAssign(fr, statement, true, false);
+    }
+
     @ExplodeLoop
     TokenKind run(Frame fr) throws EvalException, InterruptedException {
-
       for (Step step : steps) {
         TokenKind flow = step.run(fr);
         if (flow != TokenKind.PASS) return flow;
-        if (exports) Eval.postAssign(fr, step.statement, true, false);
+        if (exports) export(fr, step.statement);
       }
       return TokenKind.PASS;
     }
@@ -121,6 +131,11 @@ final class TruffleEvaluator extends ResolvedProgram {
     }
 
     @TruffleBoundary
+    private void before(Frame fr) throws EvalException, InterruptedException {
+      Eval.beforeStatement(fr, statement);
+    }
+
+    @TruffleBoundary
     private TokenKind primitive(Frame fr) throws EvalException, InterruptedException {
       return Eval.exec(fr, statement);
     }
@@ -128,11 +143,23 @@ final class TruffleEvaluator extends ResolvedProgram {
     TokenKind run(Frame fr) throws EvalException, InterruptedException {
       // Def/load, augmented assignment, bare return and flow use Bazel's primitive operations.
       if (value == null) return primitive(fr);
-      Eval.beforeStatement(fr, statement);
+      before(fr);
       if (statement instanceof IfStatement) {
-        Block chosen = Starlark.truth(value.run(fr)) ? first : second;
+        Block chosen = truth(value.run(fr)) ? first : second;
         return chosen == null ? TokenKind.PASS : chosen.run(fr);
       }
+      if (statement instanceof ForStatement || statement instanceof AssignmentStatement)
+        return write(fr);
+      if (statement instanceof ReturnStatement) {
+        fr.result = value.run(fr);
+        return TokenKind.RETURN;
+      }
+      value.run(fr);
+      return TokenKind.PASS;
+    }
+
+    @TruffleBoundary
+    private TokenKind write(Frame fr) throws EvalException, InterruptedException {
       if (statement instanceof ForStatement loop) {
         Object collection = value.run(fr);
         Iterable<?> iterable;
@@ -164,11 +191,6 @@ final class TruffleEvaluator extends ResolvedProgram {
           fr.setErrorLocation(assign.getOperatorLocation());
           throw e;
         }
-      } else if (statement instanceof ReturnStatement) {
-        fr.result = value.run(fr);
-        return TokenKind.RETURN;
-      } else {
-        value.run(fr);
       }
       return TokenKind.PASS;
     }
@@ -306,8 +328,38 @@ final class TruffleEvaluator extends ResolvedProgram {
     Object run(Frame fr) throws EvalException, InterruptedException {
       // Atomic reads, empty literals and lambda creation share Bazel's semantics.
       if (inputs.length == 0) return atomic(fr);
+      count(fr);
+      if (syntax instanceof BinaryOperatorExpression || syntax instanceof ConditionalExpression) {
+        Object left = inputs[0].run(fr);
+        if (syntax instanceof ConditionalExpression) return inputs[truth(left) ? 1 : 2].run(fr);
+        if (syntax instanceof BinaryOperatorExpression op) {
+          if (op.getOperator() == TokenKind.AND) return truth(left) ? inputs[1].run(fr) : left;
+          if (op.getOperator() == TokenKind.OR) return truth(left) ? left : inputs[1].run(fr);
+          Object right = inputs[1].run(fr);
+          try {
+            return binary(op.getOperator(), left, right, fr.thread);
+          } catch (EvalException e) {
+            operatorError(fr, op);
+            throw e;
+          }
+        }
+      }
+      return composite(fr);
+    }
+
+    @TruffleBoundary
+    private static void operatorError(Frame fr, BinaryOperatorExpression op) {
+      fr.setErrorLocation(op.getOperatorLocation());
+    }
+
+    @TruffleBoundary
+    private static void count(Frame fr) throws EvalException {
       if (++fr.thread.steps >= fr.thread.stepLimit)
         throw new EvalException("Starlark computation cancelled: too many steps");
+    }
+
+    @TruffleBoundary
+    private Object composite(Frame fr) throws EvalException, InterruptedException {
       if (syntax instanceof Comprehension comp) {
         Dict<Object, Object> dict = comp.isDict() ? Dict.of(fr.thread.mutability()) : null;
         StarlarkList<Object> list =
@@ -358,21 +410,6 @@ final class TruffleEvaluator extends ResolvedProgram {
         return result;
       }
       Object left = inputs[0].run(fr);
-      if (syntax instanceof ConditionalExpression)
-        return inputs[Starlark.truth(left) ? 1 : 2].run(fr);
-      if (syntax instanceof BinaryOperatorExpression op) {
-        if (op.getOperator() == TokenKind.AND)
-          return Starlark.truth(left) ? inputs[1].run(fr) : left;
-        if (op.getOperator() == TokenKind.OR)
-          return Starlark.truth(left) ? left : inputs[1].run(fr);
-        Object right = inputs[1].run(fr);
-        try {
-          return binary(op.getOperator(), left, right, fr.thread);
-        } catch (EvalException e) {
-          fr.setErrorLocation(op.getOperatorLocation());
-          throw e;
-        }
-      }
       if (syntax instanceof IndexExpression index) {
         Object key = inputs[1].run(fr);
         try {
