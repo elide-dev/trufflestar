@@ -159,3 +159,16 @@ The project check compares `query --output=label_kind //...` byte for byte with 
 
 * [Independent toolchains](toolchains/README.md) build and inspect Java, Rust, Go, Swift and Android artifacts in three evaluator modes.
 * [Host qualification](platforms/README.md) describes the arm64 build and the remaining Windows work.
+* [Loopback execution](remote/README.md) compares TLS, cache invalidation, execution, downloads and build events with stock Bazel.
+
+## Diagnose unchanged builds
+
+Use a successful main push run that still has a verified glibc artifact. The diagnostic job uses only the dedicated hardware runner for measurements.
+
+```sh
+gh workflow run benchmarks.yml --ref main -f diagnose=true -f verified_run_id="$BUILD_RUN_ID"
+```
+
+The `warm-rpc-diagnostics` artifact contains client output times since process launch and Bazel phase times relative to server command initialization. Client timestamps record when the parent read each marker. Linux samples the client main thread's wait channel and process thread count every 100 ms during stalls. A wait channel of `0` is inconclusive. Raw gRPC traffic and profile files stay out of the artifact.
+
+The idle control verifies rejection of a stopped process with zero retired instructions. An unavailable, zero or multiplexed counter during an actual trial still fails the job. Diagnostic traces and newly recorded incomplete samples are ineligible for comparison via `tools/report-bench`.
