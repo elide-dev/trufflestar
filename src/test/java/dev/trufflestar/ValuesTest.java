@@ -100,6 +100,97 @@ public final class ValuesTest {
         () -> Values.binary(OperatorTy.Mult, BigInteger.valueOf(Integer.MAX_VALUE), "xx", AT));
   }
 
+  @Test
+  public void replacementFieldsKeepTheirOwnNumbering() {
+    assertEquals(
+        "{a} x b",
+        Values.method("{{{}}} {name} {}", "format", List.of("a", "b"), Map.of("name", "x"), AT));
+    assertEquals("b a b", method("{01} {0} {1}", "format", "a", "b"));
+    assertEquals("a", method("{-0}", "format", "a"));
+    assertEquals("{}", method("{{}}", "format", "unused"));
+    error(
+        "Cannot mix manual and automatic numbering of positional fields",
+        () -> method("{}{0}", "format", ONE));
+    error("No replacement found for index -1", () -> method("{-1}", "format", ONE));
+    error("Missing argument '2147483648'", () -> method("{2147483648}", "format"));
+    error("Missing argument ':02'", () -> method("{:02}", "format", ONE));
+    error("Invalid character '[' inside replacement field", () -> method("{a[0]}", "format"));
+  }
+
+  @Test
+  public void percentConversionsKeepListsAsSingleValues() {
+    assertEquals("100%", StringMethods.formatPercent("100%%", List.of(), AT));
+    assertEquals(
+        "1:%:\"x\":False",
+        StringMethods.formatPercent("%d:%%:%r:%s", List.of(ONE, "x", false), AT));
+    assertEquals("[\"x\"]", StringMethods.format("%s", List.of("x"), AT));
+    assertEquals(
+        "\"\\x00\\x0c\\t\\n\\r\\\\\\\"\"", StringMethods.format("%r", "\000\f\t\n\r\\\"", AT));
+    assertEquals(
+        "ffffffff7fffffff", StringMethods.format("%x", BigInteger.valueOf(-2147483649L), AT));
+    assertEquals("-10000000000000000", StringMethods.format("%x", ONE.shiftLeft(64).negate(), AT));
+    assertEquals("1E+17", StringMethods.format("%G", BigInteger.TEN.pow(17), AT));
+    assertEquals("2.000000e+00", StringMethods.format("%e", TWO, AT));
+    error(
+        "not enough arguments for format pattern \"%s\": ()",
+        () -> StringMethods.formatPercent("%s", List.of(), AT));
+    error(
+        "not enough arguments for format pattern \"%s%s%s\": (1, 2)",
+        () -> StringMethods.formatPercent("%s%s%s", List.of(ONE, TWO), AT));
+  }
+
+  @Test
+  public void separatorsAndCountsAreLiteralAndBounded() {
+    assertEquals(List.of("", "", ""), method(".*.*", "split", ".*", ONE.negate()));
+    assertEquals(
+        List.of("a/b", ""),
+        Values.method("a/b/", "rsplit", List.of("/"), Map.of("maxsplit", ONE), AT));
+    assertEquals(List.of("", "ab", ""), method("\rab\r\n\n", "splitlines"));
+    assertEquals("x", method("\205\240x\013", "strip"));
+    assertEquals("\u2003x\u2003", method("\u2003x\u2003", "strip"));
+    assertEquals("!a!b", method("ab", "replace", "", "!", TWO));
+    assertEquals("a", method("aaa", "replace", "aa", ""));
+    assertEquals("!", method("", "replace", "", "!"));
+    assertEquals("xab", method("abab", "replace", "ab", "x", ONE));
+    error(
+        "in call to split(), parameter 'sep' got value of type 'int', want 'string'",
+        () -> Values.method("a", "split", List.of("a"), Map.of("sep", TWO), AT));
+    error(
+        "strip() got unexpected keyword argument 'char' (did you mean 'chars'?)",
+        () -> Values.method("a", "strip", List.of(), Map.of("char", "a"), AT));
+    error(
+        "split() got multiple values for argument 'sep'",
+        () -> Values.method("a", "split", List.of("a"), Map.of("sep", "b"), AT));
+    error(
+        "replace() missing 2 required positional arguments: old, new",
+        () -> method("a", "replace"));
+    error(
+        "in call to strip(), parameter 'chars' got value of type 'int', want 'string or NoneType'",
+        () -> method("a", "strip", ZERO));
+    error(
+        "got 2147483648 for maxsplit, want value in signed 32-bit range",
+        () -> method("", "split", ",", ONE.shiftLeft(31)));
+  }
+
+  @Test
+  public void searchClampsBoundsAndReportsAbsolutePositions() {
+    assertEquals(ONE, method("abc", "find", "b", TWO.negate(), Values.NONE));
+    assertEquals(ONE.negate(), method("abc", "rfind", "bc", ZERO, TWO));
+    assertEquals(TWO, method("abc", "rfind", "", TWO, ZERO));
+    assertEquals(TWO, method("aaaa", "count", "aa"));
+    assertEquals(ONE, method("abc", "count", "", TWO, ZERO));
+    assertEquals(true, method("abc", "endswith", "a", BigInteger.valueOf(Integer.MIN_VALUE), ONE));
+    assertEquals(false, method("abc", "startswith", "ab", ZERO, ONE));
+    assertTrue(StringMethods.matches("abc", "startswith", List.of("z", "ab"), AT));
+    error(
+        "at index 1 of sub, got element of type int, want string",
+        () -> StringMethods.matches("abc", "endswith", List.of("c", ONE), AT));
+    error("substring not found", () -> method("abc", "rindex", "c", ZERO, ONE));
+    error(
+        "in call to find(), parameter 'end' got value of type 'bool', want 'int or NoneType'",
+        () -> method("", "find", "", ZERO, true));
+  }
+
   private static void error(String message, Runnable action) {
     var failure = assertThrows(StarException.class, action::run);
     assertEquals(message, failure.getMessage());
@@ -133,6 +224,14 @@ public final class ValuesTest {
     error(message, () -> Values.binary(OperatorTy.Mult, ONE.shiftLeft(1 << 20), TWO, AT));
     error(message, () -> Values.binary(OperatorTy.Mult, limit, List.of(ONE, TWO), AT));
     error(message, () -> Values.binary(OperatorTy.Mult, "ab", limit, AT));
+    String large = "a".repeat(1 << 20);
+    error(message, () -> method("{0}{0}", "format", large));
+    error(message, () -> StringMethods.format("%s!", large, AT));
+    error(message, () -> StringMethods.format("%r", "\f".repeat(1 << 19), AT));
+    error(message, () -> method(large, "split", "a"));
+    error(message, () -> method("abc", "replace", "", large, ONE));
+    assertEquals(large, method("aaa", "replace", "aaa", large, ONE));
+    assertEquals(large, method("{}", "format", large));
     error(message, () -> method("a".repeat(1024), "replace", "a", "b".repeat(1025)));
   }
 
@@ -152,6 +251,8 @@ public final class ValuesTest {
     error(
         "get does not accept named arguments",
         () -> Values.method(Map.of(), "get", List.of(), Map.of("key", "k"), AT));
-    error("incomplete format specifier", () -> Values.binary(OperatorTy.Mod, "%", ONE, AT));
+    error(
+        "incomplete format pattern ends with %: \"%\"",
+        () -> Values.binary(OperatorTy.Mod, "%", ONE, AT));
   }
 }
