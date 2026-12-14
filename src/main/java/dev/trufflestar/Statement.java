@@ -92,19 +92,19 @@ abstract class Statement extends Node {
   }
 
   static final class Assign extends Statement {
-    private final int slot;
+    @Child private Targets.Binding target;
     @Child private Expression value;
 
-    Assign(SourceSection source, int slot, Expression value) {
+    Assign(SourceSection source, Targets.Binding target, Expression value) {
       super(source);
-      this.slot = slot;
+      this.target = target;
       this.value = value;
     }
 
     @Override
     void execute(VirtualFrame frame, Execution state) {
       Object result = value.execute(frame);
-      if (slot >= 0) frame.setObject(slot, result);
+      if (target != null) target.write(frame, result);
     }
   }
 
@@ -154,13 +154,13 @@ abstract class Statement extends Node {
   }
 
   static final class Loop extends Statement {
-    private final int slot;
+    @Child private Targets.Binding target;
     @Child private Expression iterable;
     @Child private Block body;
 
-    Loop(SourceSection source, int slot, Expression iterable, Block body) {
+    Loop(SourceSection source, Targets.Binding target, Expression iterable, Block body) {
       super(source);
-      this.slot = slot;
+      this.target = target;
       this.iterable = iterable;
       this.body = body;
     }
@@ -169,7 +169,7 @@ abstract class Statement extends Node {
     void execute(VirtualFrame frame, Execution state) {
       for (var item : Values.iterationItems(iterable.execute(frame), this)) {
         state.step(this);
-        frame.setObject(slot, item);
+        target.write(frame, item);
         try {
           body.run(frame, state);
         } catch (LoopControl flow) {

@@ -82,6 +82,83 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void functionTargetsShareSlotsWithParametersAndBranches() {
+    var first =
+        context
+            .eval(
+                source(
+                    "targets.star",
+                    """
+                    def collect(x):
+                        for x in [x, "two"]:
+                            if x == "one":
+                                saved = x
+                            x += ".md"
+                        return [saved, x]
+                    filegroup(name = "docs", srcs = collect("one"))
+                    """))
+            .getArrayElement(0);
+    assertEquals(List.of("one", "two.md"), first.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void rejectsUnpackingAtTheTargetSpan() {
+    var ex = failure("BUILD", "(a, b) = [1, 2]");
+    assertTrue(ex.isSyntaxError());
+    assertTrue(ex.getMessage(), ex.getMessage().contains("expected a single name"));
+    assertEquals("(a, b)", ex.getSourceLocation().getCharacters().toString());
+  }
+
+  @Test
+  public void subscriptsPreserveValueKindsAndErrorSpan() {
+    var first =
+        build(
+                """
+                names = {"docs": ["one", "two"]}
+                filegroup(name = "docs", srcs = [names["docs"][-1], "abc"[1]])
+                """)
+            .getArrayElement(0);
+    assertEquals(List.of("two", "b"), first.getMember("srcs").as(List.class));
+
+    var ex = failure("BUILD", "x = ['📘'][1]");
+    assertFalse(ex.isSyntaxError());
+    assertTrue(ex.getMessage(), ex.getMessage().contains("index out of range"));
+    assertEquals("['📘'][1]", ex.getSourceLocation().getCharacters().toString());
+  }
+
+  @Test
+  public void rejectsSlicingAtTheSliceSpan() {
+    var ex = failure("BUILD", "x = [1, 2][1:]");
+    assertTrue(ex.isSyntaxError());
+    assertTrue(
+        ex.getMessage(), ex.getMessage().contains("unsupported syntax in BUILD scope: Slice"));
+    assertEquals("1:", ex.getSourceLocation().getCharacters().toString());
+  }
+
+  @Test
+  public void comprehensionFiltersAndNestedExpressionsUseTheirOwnSlots() {
+    var first =
+        build(
+                """
+                x = ["one", "two"]
+                y = [[x + ".md" for x in [x]][0] + x for x in x if x != "two"]
+                filegroup(name = "docs", srcs = y + x)
+                """)
+            .getArrayElement(0);
+    assertEquals(List.of("one.mdone", "one", "two"), first.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void rejectsUnsupportedComprehensionsAtTheirFullSpan() {
+    for (String comprehension :
+        List.of("[i for i in [] for j in []]", "{i: i for i in []}", "[i for i, j in []]")) {
+      var ex = failure("BUILD", "x = " + comprehension);
+      assertTrue(ex.isSyntaxError());
+      assertEquals(comprehension, ex.getSourceLocation().getCharacters().toString());
+    }
+  }
+
+  @Test
   public void macroSeesItsDefiningModuleAndEachPackageGetsFreshState() {
     context.eval(
         source(
