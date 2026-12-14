@@ -22,7 +22,7 @@ final class Comprehensions {
     // The iterable sees the outer binding, while filters and the element see the new slot.
     var iterable = lowering.expression(generator.iter);
     return targets.withTemporary(
-        name.id,
+        name,
         target -> {
           var filters = lowering.expressions(generator.ifs);
           var element = lowering.expression(comp.element);

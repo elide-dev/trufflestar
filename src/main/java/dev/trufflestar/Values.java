@@ -243,10 +243,16 @@ final class Values {
   }
 
   static List<?> iterable(Object value, Node at) {
+    var items = iterableOrNull(value);
+    if (items == null) throw new StarException(type(value) + " is not iterable", at);
+    return items;
+  }
+
+  static List<?> iterableOrNull(Object value) {
     if (value instanceof List<?> list) return list;
     if (value instanceof Map<?, ?> map) return List.copyOf(map.keySet());
     if (value instanceof Range range) return range.elements();
-    throw new StarException(type(value) + " is not iterable", at);
+    return null;
   }
 
   @TruffleBoundary(transferToInterpreterOnException = false)

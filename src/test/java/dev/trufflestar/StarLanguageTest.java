@@ -102,11 +102,50 @@ public final class StarLanguageTest {
   }
 
   @Test
-  public void rejectsUnpackingAtTheTargetSpan() {
-    var ex = failure("BUILD", "(a, b) = [1, 2]");
-    assertTrue(ex.isSyntaxError());
-    assertTrue(ex.getMessage(), ex.getMessage().contains("expected a single name"));
-    assertEquals("(a, b)", ex.getSourceLocation().getCharacters().toString());
+  public void unpacksNestedTargetsInAssignmentsAndLoops() {
+    var first =
+        context
+            .eval(
+                source(
+                    "targets.star",
+                    """
+                    a, [b, c] = ["one", ["two", "three"]]
+                    def collect(a):
+                        for [a, (b, tail)] in [[a, ["second", []]], ["last", ["final", []]]]:
+                            if a == "one":
+                                first = a + b
+                            [] = tail
+                        return [first, a, b]
+                    filegroup(name = "docs", srcs = collect(a) + [b, c])
+                    """))
+            .getArrayElement(0);
+    assertEquals(
+        List.of("onesecond", "last", "final", "two", "three"),
+        first.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void reportsUnpackingFailuresAtTheirTargetSpans() {
+    var nested = failure("BUILD", "a, [b, c] = [1, [2]]");
+    assertFalse(nested.isSyntaxError());
+    assertTrue(
+        nested.getMessage(),
+        nested.getMessage().contains("too few values to unpack (got 1, want 2)"));
+    assertEquals("[b, c]", nested.getSourceLocation().getCharacters().toString());
+
+    var loop =
+        failure("targets.star", "def f():\n    for (a, b) in [[1, 2, 3]]:\n        pass\nf()");
+    assertFalse(loop.isSyntaxError());
+    assertTrue(
+        loop.getMessage(), loop.getMessage().contains("too many values to unpack (got 3, want 2)"));
+    assertEquals("(a, b)", loop.getSourceLocation().getCharacters().toString());
+    assertEquals(2, loop.getSourceLocation().getStartLine());
+
+    var unsupported = failure("BUILD", "a[0], b = [1, 2]");
+    assertTrue(unsupported.isSyntaxError());
+    assertTrue(
+        unsupported.getMessage(), unsupported.getMessage().contains("expected a single name"));
+    assertEquals("a[0]", unsupported.getSourceLocation().getCharacters().toString());
   }
 
   @Test
