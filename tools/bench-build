@@ -134,16 +134,33 @@ def benchmark(work, args):
         if output is None:
             log = run(command)
         else:
+            trace = None
+            if args.diagnose and not cold and "--batch" not in startup:
+                trace = []
+                profile = output / "warm.json"
+                command = [*startup, "--client_debug", *flags, f"--profile={profile}"]
             result, metrics = measure(
                 command,
                 cwd=workspace,
                 env=env,
                 output_base=output,
                 daemon="--batch" not in startup,
+                trace=trace,
             )
             log = result.stdout
             if result.returncode:
                 sys.exit(log)
+            if trace is not None:
+                events = json.loads(profile.read_text())["traceEvents"]
+                phases = {
+                    e["name"]: e["ts"] / 1000
+                    for e in events
+                    if e.get("cat") == "build phase marker"
+                }
+                if "Complete build" not in phases or not trace:
+                    sys.exit("Missing client or server trace")
+                metrics["client_output_ms"] = dict(trace)
+                metrics["server_phases_ms"] = phases
         # A daemon can skip package evaluation on a cache hit.
         activated = "TruffleStar evaluating " in log
         if (
@@ -206,6 +223,7 @@ def benchmark(work, args):
         "arch": platform.machine(),
         "cpu": cpu_name(),
         "kernel": platform.release(),
+        "diagnostic": args.diagnose,
         "bazel": VERSION,
         "sha256": {label: digest(path) for label, path in binaries.items()},
     }
@@ -295,6 +313,9 @@ if __name__ == "__main__":
         "--require-metrics",
         action="store_true",
         help="fail for unavailable instruction or RSS measurements",
+    )
+    parser.add_argument(
+        "--diagnose", action="store_true", help="trace warm RPCs outside baseline runs"
     )
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--json", type=Path)

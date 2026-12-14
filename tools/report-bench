@@ -19,6 +19,8 @@ METRICS = (
 
 def read(path):
     data = json.loads(path.read_text())
+    if data.get("metadata", {}).get("diagnostic"):
+        raise ValueError("Diagnostic traces cannot be used for performance comparisons")
     columns = data["columns"]
     if len(set(columns)) != len(columns) or not {"cold_s", "warm_s"} <= set(columns):
         raise ValueError(f"Invalid benchmark columns in {path}")

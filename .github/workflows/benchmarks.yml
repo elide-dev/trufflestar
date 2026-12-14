@@ -3,6 +3,10 @@ name: Native Bazel benchmarks
 on:
   workflow_dispatch:
     inputs:
+      diagnose:
+        description: Trace warm daemon RPCs on hwbench and omit performance comparisons
+        type: boolean
+        default: false
       qualify_arm64:
         description: Build and verify Linux arm64 glibc without benchmarking
         type: boolean
@@ -29,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trufflestar-linux-amd64-hwbench-${{ inputs.qualify_arm64 && 'arm64' || inputs.static_musl && 'musl' || 'glibc' }}
+  group: trufflestar-linux-amd64-hwbench-${{ inputs.diagnose && 'diagnostic' || inputs.qualify_arm64 && 'arm64' || inputs.static_musl && 'musl' || 'glibc' }}
   cancel-in-progress: false
 
 jobs:
@@ -50,9 +54,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - name: Check build selection
-        if: (inputs.static_musl && inputs.qualify_arm64) || ((inputs.static_musl || inputs.qualify_arm64) && inputs.verified_run_id != '')
+        if: ((inputs.static_musl || inputs.diagnose) && inputs.qualify_arm64) || ((inputs.static_musl || inputs.qualify_arm64) && inputs.verified_run_id != '')
         run: |
-          echo "::error::Select only one of static_musl, qualify_arm64 or verified_run_id."
+          echo "::error::Use qualify_arm64 alone. A static musl build needs a fresh profile."
           exit 1
 
       - name: Install build dependencies
@@ -215,15 +219,22 @@ jobs:
           echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
           echo "XDG_CACHE_HOME=$RUNNER_TEMP/home/.cache" >> "$GITHUB_ENV"
 
-      - name: Measure five cold and unchanged builds per configuration
+      - name: Measure cold and unchanged builds
         shell: bash
+        env:
+          DIAGNOSE: ${{ inputs.diagnose }}
         run: |
+          options=(--runs 5)
+          if [[ "$DIAGNOSE" == true ]]; then
+            options=(--diagnose --native-only --daemons --runs 15)
+          fi
           tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
-            --runs 5 --require-metrics --json "$RUNNER_TEMP/build.json"
+            "${options[@]}" --require-metrics --json "$RUNNER_TEMP/build.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || (failure() && inputs.diagnose)
         with:
-          name: bazel-ee-pgo-linux-amd64-hwbench
+          name: ${{ inputs.diagnose && 'warm-rpc-diagnostics' || 'bazel-ee-pgo-linux-amd64-hwbench' }}
           path: ${{ runner.temp }}/build.json
           if-no-files-found: error
           overwrite: true
@@ -231,7 +242,7 @@ jobs:
 
   report:
     needs: measure
-    if: ${{ !cancelled() && needs.measure.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.diagnose && needs.measure.result == 'success' }}
     env:
       ARTIFACT: bazel-ee-pgo-linux-amd64-hwbench
     runs-on: ubuntu-24.04

@@ -62,12 +62,17 @@ def _linux_counters(pid, fds):
 
 
 def _linux_total(fds):
-    total = 0
+    total = active = 0
     for fd in fds:
         count, enabled, running = struct.unpack("=QQQ", os.read(fd, 24))
         if enabled != running:
-            raise OSError("perf counter was multiplexed or unscheduled")
+            raise OSError(f"perf multiplexed or unscheduled ({running}/{enabled} ns)")
+        active += running
         total += count
+    if not total:
+        raise OSError(
+            f"zero instructions across {len(fds)} events, {active} ns running"
+        )
     return total
 
 
@@ -159,7 +164,7 @@ def _pid(path):
         return None
 
 
-def measure(command, *, cwd, env, output_base, daemon):
+def measure(command, *, cwd, env, output_base, daemon, trace=None):
     """Return (CompletedProcess with merged text output, JSON-ready metrics).
 
     Use a fresh output_base for cold, then reuse it without restarting the
@@ -199,6 +204,8 @@ def measure(command, *, cwd, env, output_base, daemon):
                     chunk = os.read(proc.stdout.fileno(), 65536)
                     if not chunk:
                         break
+                    if trace is not None:
+                        trace.append((len(data), time.perf_counter() - started))
                     data.extend(chunk)
             # Darwin keeps the final task counters until the child is reaped.
             os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
@@ -216,6 +223,24 @@ def measure(command, *, cwd, env, output_base, daemon):
     finally:
         client.close()
         server.close()
+    if trace is not None:
+        # Keep only allowlisted phases, never command lines or environment data.
+        chunks = list(trace)
+        trace.clear()
+        for marker in (
+            b"Running (pid=",
+            b"Acquired the client lock",
+            b"Trying to connect to server",
+            b"Connected (server pid=",
+            b"Released the client-side locks",
+            b"INFO: Analyzed target",
+            b"INFO: Build completed successfully",
+        ):
+            start = data.find(marker)
+            if start >= 0:
+                end = start + len(marker)
+                elapsed = next(t for offset, t in reversed(chunks) if offset < end)
+                trace.append((marker.decode(), round(elapsed * 1000, 3)))
     result = subprocess.CompletedProcess(command, status, data.decode(errors="replace"))
     return result, dict(
         seconds=seconds,
