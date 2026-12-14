@@ -610,4 +610,92 @@ public final class StarlarkEngineTest {
     assertTrue(host.calls.isEmpty());
     assertEquals(11, host.steps);
   }
+
+  @Test
+  public void guestKeysRunOnceInInputOrderAndPreserveTies() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def size(value):
+            record(value)
+            return len(value)
+        xs = ["a", "bc", "d", "ef"]
+        record(sorted(xs, key = size, reverse = True), xs)
+        record(min("bc", "ef", key = size), max(("a", "d"), key = size))
+        """);
+    assertEquals(
+        List.of(
+            List.of("a"),
+            List.of("bc"),
+            List.of("d"),
+            List.of("ef"),
+            List.of(List.of("bc", "ef", "a", "d"), List.of("a", "bc", "d", "ef")),
+            List.of("bc"),
+            List.of("ef"),
+            List.of("a"),
+            List.of("d"),
+            List.of("bc", "a")),
+        host.calls);
+  }
+
+  @Test
+  public void hostKeysKeepTheBuiltinCallSiteAndStopImmediatelyOnCancellation() {
+    var cancelled = new InterruptedException("cancel key");
+    var host =
+        new Host() {
+          @Override
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at)
+              throws InterruptedException {
+            assertEquals(new Location("test.star", 1, 7), at);
+            assertTrue(kwargs.isEmpty());
+            calls.add(args);
+            if (calls.size() == 2) throw cancelled;
+            return args.getFirst();
+          }
+        };
+    var failure =
+        assertThrows(
+            InterruptedException.class, () -> host.run("sorted(['b', 'a', 'c'], key = record)"));
+    assertSame(cancelled, failure);
+    assertEquals(List.of(List.of("b"), List.of("a")), host.calls);
+  }
+
+  @Test
+  public void keyBudgetStopsBeforeTheNextCallback() {
+    var host =
+        new Host() {
+          @Override
+          public long maxSteps() {
+            return 2;
+          }
+        };
+    var failure =
+        assertThrows(
+            EvaluationException.class, () -> host.run("max(['a', 'b', 'c'], key = record)"));
+    assertEquals(new Location("test.star", 1, 4), failure.location());
+    assertTrue(
+        failure.getMessage(), failure.getMessage().contains("evaluation step limit exceeded"));
+    assertEquals(List.of(List.of("a")), host.calls);
+    assertEquals(3, host.steps);
+  }
+
+  @Test
+  public void keyErrorsPreserveGuestFunctionLocationWithoutReplayingWork() {
+    var host = new Host();
+    var failure =
+        assertThrows(
+            EvaluationException.class,
+            () ->
+                host.run(
+                    """
+                    def key(x):
+                        record(x)
+                        return int(x)
+                    sorted(["1", "oops", "2"], key = key)
+                    """));
+    assertEquals(new Location("test.star", 3, 15), failure.location());
+    assertTrue(failure.getMessage(), failure.getMessage().contains("invalid base-10 literal"));
+    assertEquals(List.of(List.of("1"), List.of("oops")), host.calls);
+  }
 }

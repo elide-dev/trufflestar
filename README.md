@@ -91,7 +91,7 @@ The first two commands run an external Bzlmod consumer and compare the Bazel ada
 
 | Corpus and Go parse result | Inputs | Stock GraalPy PEG | Specialized PEG | Lowered |
 | --- | ---: | ---: | ---: | ---: |
-| Go evaluation fixtures, accepted | 94 | 38 | 92 | 53 |
+| Go evaluation fixtures, accepted | 94 | 38 | 92 | 54 |
 | rules_mx BUILD.bazel and .bzl files, accepted | 90 | 90 | 90 | 24 |
 | Go syntax fixtures, accepted | 13 | 10 | 10 | 7 |
 | Go syntax fixtures, rejected | 39 | 17 | 17 | 0 |
