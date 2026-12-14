@@ -1,4 +1,5 @@
 # bazel value [16, 19, 12, 31, 32]
+# dialect script
 x = 10
 factory = lambda y: lambda z, offset = x: y + z + offset
 add = factory(5)

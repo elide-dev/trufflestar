@@ -104,12 +104,30 @@ def check(base, options):
         # Bazelisk would otherwise use the source checkout's bootstrap version.
         workspace = options.source.resolve()
         packages = options.packages or [
-            "//tools/build_defs/repo",
-            "//tools/osx",
-            "//third_party/grpc/bazel",
-            "//src/test/java/com/google/devtools/build/lib/skyframe",
-            "//src/main/java/net/starlark/java/eval",
+            "//src/conditions",
+            "//src/main/cpp",
+            "//src/main/java/com/google/devtools/build/lib/analysis",
+            "//src/main/java/com/google/devtools/build/lib/bazel",
             "//src/main/java/com/google/devtools/build/lib/cmdline",
+            "//src/main/java/com/google/devtools/build/lib/packages",
+            "//src/main/java/com/google/devtools/build/lib/rules/cpp",
+            "//src/main/java/com/google/devtools/build/lib/rules/java",
+            "//src/main/java/com/google/devtools/build/lib/skyframe",
+            "//src/main/java/com/google/devtools/build/lib/vfs",
+            "//src/main/java/net/starlark/java/eval",
+            "//src/main/java/net/starlark/java/lib/json",
+            "//src/main/java/net/starlark/java/syntax",
+            "//src/test/java/com/google/devtools/build/lib/skyframe",
+            "//third_party/grpc/bazel",
+            "//third_party/java/proguard",
+            "//tools/android",
+            "//tools/build_defs/cc",
+            "//tools/build_defs/pkg",
+            "//tools/build_defs/repo",
+            "//tools/cpp",
+            "//tools/jdk",
+            "//tools/osx",
+            "//tools/python",
         ]
     else:
         shutil.copytree(ROOT / "examples", workspace / "examples")
@@ -135,14 +153,14 @@ def check(base, options):
         (inputs / "input.txt").write_text("input\n")
         (inputs / "BUILD.bazel").write_text('exports_files(["input.txt"])\n')
         (inputs / "defs.bzl").write_text(
-            'SPEC = (Label(":input.txt"), "result")\n'
+            'SPEC = struct(parts = (Label(":input.txt"), "result"))\n'
             'def add_input(groups, spec):\n    groups["srcs"].append(spec[0])\n'
         )
         (package_dir / "BUILD.bazel").write_text(
             'load("//inputs:defs.bzl", "SPEC", "add_input")\n'
             "sources = []\n"
-            'add_input({"srcs": sources}, SPEC)\n'
-            'out = "%s.%s" % (SPEC[1], "txt")\n'
+            'add_input({"srcs": sources}, SPEC.parts)\n'
+            'out = "%s.%s" % tuple(sorted(["txt", SPEC.parts[1]], key = len, reverse = True))\n'
             'genrule(name = "emit", srcs = sources, outs = [out], '
             'cmd = "echo " + select({"//conditions:default": "trufflestar"}) + " $(SRCS) > $@")\n'
         )

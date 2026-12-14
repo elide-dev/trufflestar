@@ -331,8 +331,14 @@ final class Lowering {
           };
       return new Expression.Literal(section, value);
     }
-    if (expr instanceof ExprTy.Lambda lambda)
+    if (expr instanceof ExprTy.Lambda lambda) {
+      if (scope == Scope.BUILD)
+        throw error(
+            expr,
+            "functions may not be defined in BUILD files. You may move the function to a .bzl file"
+                + " and load it.");
       return closure(lambda, "lambda", lambda.args, null, lambda.body);
+    }
     if (expr instanceof ExprTy.Name name) {
       Integer slot = targets.slot(name.id);
       if (slot != null) return targets.read(section, name.id, slot);

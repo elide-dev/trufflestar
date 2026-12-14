@@ -122,6 +122,9 @@ public final class BazelCases {
   }
 
   private static String evaluate(String source, Module defs, boolean guest) throws Exception {
+    // The expression evaluator accepts lambdas. Bazel's package syntax checker rejects
+    // function definitions in BUILD files, so exercise those cases in script mode.
+    String file = source.lines().anyMatch("# dialect script"::equals) ? "pkg/case.star" : FILE;
     try (var mu = Mutability.create("BUILD")) {
       var thread = StarlarkThread.createTransient(mu, SEMANTICS);
       var loaded = Map.of(":defs.bzl", defs);
@@ -190,10 +193,10 @@ public final class BazelCases {
                   Label.parseWithPackageContext("@dep//pkg:item", caller)));
       try {
         if (guest) {
-          BazelBuildEvaluator.execute(FILE, source, module, thread, loaded);
+          BazelBuildEvaluator.execute(file, source, module, thread, loaded);
         } else {
           Starlark.execFile(
-              ParserInput.fromString(source, FILE), FileOptions.DEFAULT, module, thread);
+              ParserInput.fromString(source, file), FileOptions.DEFAULT, module, thread);
         }
       } catch (EvalException e) {
         if (!results.isEmpty()) throw new AssertionError("error after capture", e);

@@ -472,6 +472,7 @@ public final class StarLanguageTest {
             "x = [s for s in [] if s is None]",
             "x = object.attr",
             "K = 'no'",
+            "x = lambda y: y",
             "x = y = []",
             "x = []\nx = []",
             "filegroup('x', [])",
