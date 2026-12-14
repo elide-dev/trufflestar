@@ -3,13 +3,8 @@ package dev.trufflestar.bazel;
 import dev.trufflestar.StarlarkEngine;
 import dev.trufflestar.StarlarkEngine.HostException;
 import java.math.BigInteger;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.starlark.java.eval.Dict;
 import net.starlark.java.eval.EvalException;
 import net.starlark.java.eval.GuardedValue;
@@ -112,7 +107,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
         || Starlark.getSelfCallMethod(thread.getSemantics(), value.getClass()) != null) {
       return (StarlarkEngine.Callable) (args, kwargs, site) -> invoke(value, args, kwargs, site);
     }
-    return fromBazel(value, new Conversion());
+    return value;
   }
 
   @Override
@@ -125,11 +120,6 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
   private Object invoke(
       Object fn, List<Object> args, Map<String, Object> kwargs, StarlarkEngine.Location site)
       throws HostException, InterruptedException {
-    var positional = new ArrayList<Object>(args.size());
-    for (Object arg : args) positional.add(toBazel(arg));
-    var named = new LinkedHashMap<String, Object>();
-    for (var arg : kwargs.entrySet()) named.put(arg.getKey(), toBazel(arg.getValue()));
-
     // StarlarkThread.getCallerLocation() requires a frame below the host function.
     var caller =
         new StarlarkCallable() {
@@ -146,12 +136,11 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
           @Override
           public Object call(StarlarkThread current, Tuple unused, Dict<String, Object> ignored)
               throws EvalException, InterruptedException {
-            return Starlark.call(current, fn, positional, named);
+            return Starlark.call(current, fn, args, kwargs);
           }
         };
     try {
-      Object result = Starlark.call(thread, caller, List.of(), Map.of());
-      return fromBazel(result, new Conversion());
+      return Starlark.call(thread, caller, List.of(), Map.of());
     } catch (EvalException e) {
       throw new HostException(e.getMessage(), e);
     }
@@ -180,7 +169,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     public Object combine(String operator, Object other, boolean thisLeft) throws HostException {
       try {
         TokenKind op = operator.equals("+") ? TokenKind.PLUS : TokenKind.PIPE;
-        Object result = value.binaryOp(op, toBazel(other), thisLeft);
+        Object result = value.binaryOp(op, other, thisLeft);
         if (result == null) throw new HostException("unsupported select operator " + operator);
         return binding(result);
       } catch (EvalException e) {
@@ -189,63 +178,33 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     }
   }
 
-  private Object toBazel(Object value) throws HostException {
+  @Override
+  public Object toHost(Object value, boolean frozen) throws HostException {
     if (value instanceof Selector selector) return selector.value;
     if (value == null) return Starlark.NONE;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof BigInteger number) return StarlarkInt.of(number);
-    if (value instanceof List<?> list) {
-      var converted = new ArrayList<Object>(list.size());
-      for (Object item : list) converted.add(toBazel(item));
-      return StarlarkList.copyOf(thread.mutability(), converted);
-    }
-    if (value instanceof Map<?, ?> dict) {
-      var converted = new LinkedHashMap<Object, Object>();
-      for (var item : dict.entrySet())
-        converted.put(toBazel(item.getKey()), toBazel(item.getValue()));
-      return Dict.copyOf(thread.mutability(), converted);
-    }
+    var mu = frozen ? null : thread.mutability();
+    if (value instanceof List<?> list) return StarlarkList.copyOf(mu, list);
+    if (value instanceof Map<?, ?> dict) return Dict.copyOf(mu, dict);
     throw new HostException("cannot pass to Bazel: " + value.getClass().getName());
   }
 
-  private static final class Conversion {
-    private final Set<Object> active = Collections.newSetFromMap(new IdentityHashMap<>());
-    private int remaining = 100_000;
-
-    void reserve(int size) throws HostException {
-      if (size > remaining) throw new HostException("Bazel value too large");
-      remaining -= size;
-    }
+  @Override
+  public boolean shareContainer(Object value) {
+    // Bazel enforces the original container's mutability, including frozen .bzl exports.
+    return true;
   }
 
-  private Object fromBazel(Object value, Conversion conversion) throws HostException {
-    var active = conversion.active;
+  @Override
+  public Object fromHost(Object value) throws HostException {
+    if (value instanceof StarlarkEngine.Callable) return value;
     if (value instanceof HasBinary binary && Starlark.type(value).equals("select"))
       return new Selector(binary);
     if (value == Starlark.NONE) return null;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof StarlarkInt number) return number.toBigInteger();
-    if (active.size() >= 100) throw new HostException("Bazel value too deeply nested");
-    if (!active.add(value)) throw new HostException("cyclic Bazel value");
-    try {
-      if (value instanceof StarlarkList<?> list) {
-        conversion.reserve(list.size());
-        var converted = new ArrayList<Object>(list.size());
-        for (Object item : list) converted.add(fromBazel(item, conversion));
-        return Collections.unmodifiableList(converted);
-      }
-      if (value instanceof Dict<?, ?> dict) {
-        conversion.reserve(dict.size());
-        var converted = new LinkedHashMap<Object, Object>();
-        for (var item : dict.entrySet()) {
-          converted.put(
-              fromBazel(item.getKey(), conversion), fromBazel(item.getValue(), conversion));
-        }
-        return Collections.unmodifiableMap(converted);
-      }
-      throw new HostException("unsupported Bazel value: " + Starlark.type(value));
-    } finally {
-      active.remove(value);
-    }
+    if (value instanceof StarlarkList<?> || value instanceof Dict<?, ?>) return value;
+    throw new HostException("unsupported Bazel value: " + Starlark.type(value));
   }
 }

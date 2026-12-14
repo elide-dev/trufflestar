@@ -38,6 +38,15 @@ public final class BazelCases {
               META = struct(name = "hello")
               def mutate(xs):
                   xs.append("extra")
+              def replace(box, alias):
+                  old = box["xs"]
+                  old.append(None)
+                  box["xs"] = ["new"]
+                  box["alias"] = alias
+                  return {"old": old, "fresh": box["xs"]}
+              def make():
+                  xs = []
+                  return [xs, xs]
               def emit(prefix):
                   return prefix + "_suffix"
               """,
