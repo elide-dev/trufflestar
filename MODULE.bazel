@@ -34,7 +34,7 @@ mx_suite.archive(
 )
 use_repo(mx_suite, "graalpython")
 
-ELIDE_VERSION = "25.7.0-elide.2"
+ELIDE_VERSION = "25.7.0-elide.3"
 
 ELIDE_REPO = "https://maven.elide.dev/gvm-elide/" + ELIDE_VERSION
 
@@ -80,21 +80,21 @@ ELIDE_CE = ELIDE_REPO + "/dist/graalvm-ce-" + ELIDE_VERSION + "-"
 http_file(
     name = "graal_macos_aarch64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "7cfaf04f4fe379326810e718b4e5c075740fd22069ce18ef671127adff92667c",
+    sha256 = "d0bfdeaa0b8444d6c89af3895b763678ab1aa67ede24dc9a335bf4983f092ea5",
     urls = [ELIDE_CE + "macos-aarch64.tar.gz"],
 )
 
 http_file(
     name = "graal_linux_amd64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "39533c31f280775ec36ea9dc0dee961774f0647ca936545bf5eb5dc62ffd86ea",
+    sha256 = "f27730bf58f3fb4ea90a56cc52662fa6c66db86cc74e448b10ce22f5d145fddd",
     urls = [ELIDE_CE + "linux-amd64.tar.gz"],
 )
 
 http_file(
     name = "graal_linux_aarch64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "e8c682b268fc4340870f2d81a5d7cc048f38e4c1bd64c89cf0d883b017206e9f",
+    sha256 = "4dbaa0e1ef64d0784caa25e71953c97a19f2f656de17cb2cc8f55df3d4260435",
     urls = [ELIDE_CE + "linux-aarch64.tar.gz"],
 )
 
@@ -104,20 +104,20 @@ ELIDE_EE = ELIDE_REPO + "/dist/graalvm-ee-" + ELIDE_VERSION + "-"
 http_file(
     name = "graal_ee_macos_aarch64",
     downloaded_file_path = "graalvm-ee.tar.gz",
-    sha256 = "e059b59f29406c8023bcdbbbe4757d201437fe6c182278086d28e8c074f849ef",
+    sha256 = "01e681f08376a985b637f2092b03d4a95f38090596bfc01b5b36d3cbaf874282",
     urls = [ELIDE_EE + "macos-aarch64.tar.gz"],
 )
 
 http_file(
     name = "graal_ee_linux_amd64",
     downloaded_file_path = "graalvm-ee.tar.gz",
-    sha256 = "5301cc7b35a4cb67d9a6f9620a522e1f4d50cb8e6f96085656498aacda5918a8",
+    sha256 = "0c3dcb58779cd1774dc6bd5efb4a8f418270103f1a873a93e6026be23025d958",
     urls = [ELIDE_EE + "linux-amd64.tar.gz"],
 )
 
 http_file(
     name = "graal_ee_linux_aarch64",
     downloaded_file_path = "graalvm-ee.tar.gz",
-    sha256 = "36a54804eab2ea42efc15361141856eb1b1eaf4d1c216a7f532589fe66f6faee",
+    sha256 = "e365204acd763fc95bc2ad29aca9785e81aa22af0771c35bf4b8ca15d651023c",
     urls = [ELIDE_EE + "linux-aarch64.tar.gz"],
 )
