@@ -300,6 +300,8 @@ def exercise(binary, mode, base, fixture, work):
         f"--output_user_root={base / 'bazel-cache'}",
         f"--output_base={output}",
     ]
+    if mode == "native":
+        startup.append("--host_jvm_args=-Dtrufflestar.workspace=false")
     if mode == "workspace":
         startup += [
             "--host_jvm_args=-Dtrufflestar.workspace=true",

@@ -58,7 +58,15 @@ def exercise(base, workspace, registry, mode, launcher):
     output = base / ("output-" + mode)
     traces = []
     flags = [*launcher, "--ignore_all_rc_files", f"--output_base={output}"]
-    if mode in ("workspace", "bzl"):
+    if mode == "disabled":
+        flags += [
+            "--host_jvm_args=-Dtrufflestar.workspace=false",
+            "--host_jvm_args=-Dtrufflestar.trace=true",
+        ]
+    elif mode == "workspace" and len(launcher) == 1:
+        # A native executable must select workspace evaluation without a selector.
+        flags.append("--host_jvm_args=-Dtrufflestar.trace=true")
+    elif mode in ("workspace", "bzl"):
         flags.extend(
             [
                 f"--host_jvm_args=-Dtrufflestar.{mode}=true",
@@ -166,6 +174,10 @@ def exercise(base, workspace, registry, mode, launcher):
         log = output / "server/jvm.out"
         if log.exists():
             trace += "\n" + log.read_text(errors="replace")
+        if mode in ("disabled", "bzl") and "app/BUILD.bazel%" in trace:
+            raise RuntimeError(f"{mode} unexpectedly evaluated BUILD with TruffleStar")
+        if mode == "disabled" and "shared.bzl%<toplevel>" in trace:
+            raise RuntimeError("TruffleStar opt-out ignored")
         if mode in ("workspace", "bzl"):
             for required in (
                 "shared.bzl%<toplevel>",

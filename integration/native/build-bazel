@@ -14,12 +14,12 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from client_build import compile_client, musl_helpers
 from metadata import supplement
+from version import LABEL, VERSION
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BRIDGE = HERE.parent / "bazel"
-VERSION = (ROOT / ".bazelversion").read_text().strip()
-LABEL = VERSION + "-trufflestar-native"
+
 JAVA = Path("src/main/java/com/google/devtools/build/lib")
 
 

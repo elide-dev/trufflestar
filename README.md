@@ -2,7 +2,7 @@
 
 TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.3.3](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. The standalone and exact-package modes reuse the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
 
-See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. The [workspace backend](integration/bazel/README.md#workspace-and-extension-modes) runs Bazel-resolved functions on Truffle. Opt in with `--host_jvm_args=-Dtrufflestar.workspace=true` before the command, or select just extensions with `--host_jvm_args=-Dtrufflestar.bzl=true`. With no selector Bazel uses its stock evaluator. The [macro regression](integration/bazel/cases/HOST-01.aliases.star) checks that writes to nested BUILD arguments reach all aliases. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
+See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. The [workspace backend](integration/bazel/README.md#workspace-and-extension-modes) runs Bazel-resolved functions on Truffle. Starting with `9.3.3-trufflestar.2`, native Bazel uses TruffleStar by default. The JVM overlay still requires explicit selection. The [macro regression](integration/bazel/cases/HOST-01.aliases.star) checks that writes to nested BUILD arguments reach all aliases. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
 
 ## BuildBuddy
 
@@ -12,7 +12,16 @@ Use `bazel test //...` for remote tests. Use `--config=download` when you need t
 
 ## Try it inside Bazel
 
-The fork has three opt-in startup properties. With none set, Bazel uses its original evaluator. Use one mode at a time.
+Native Bazel runs `bazel build //...` with TruffleStar without any startup flags. To use the original evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command or add `startup --host_jvm_args=-Dtrufflestar.workspace=false` to your rc file. Use one mode at a time.
+
+To install with mise, add the following to `mise.toml` and run `mise install`. The release includes macOS arm64 and Linux glibc binaries for arm64 and x86-64. For static Linux x86-64, set `asset_pattern` to `bazel-9.3.3-trufflestar-native-linux-x86_64-musl`.
+
+```toml
+[tools."github:elide-dev/trufflestar"]
+version = "v9.3.3-trufflestar.2"
+asset_pattern = 'bazel-9.3.3-trufflestar-native-{{ os(macos="darwin") }}-{{ arch(x64="x86_64") }}'
+bin = "bazel"
+```
 
 | Startup property | Scope |
 | --- | --- |

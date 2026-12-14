@@ -10,7 +10,7 @@ import subprocess
 import tarfile
 
 from bench_metrics import measure
-from bench_sample import VERSION
+from bench_sample import BUILTIN, VERSION
 
 REV = "b2d861b04420fa6640a98fe9a3390358fb4d76a7"
 SHA = "1b2da24e53fe650b1138540a71b7c7a790e4051e9e02fdc1b45d7f49a73fbfa3"
@@ -59,7 +59,7 @@ def benchmark(work, args, stock_binary, digest, cpu_name):
     native = args.native.resolve()
     variants = {
         "stock": [stock],
-        "builtin": [native],
+        "builtin": [native, BUILTIN],
         "interp": [native, WORKSPACE, INTERP],
         "jit": [native, WORKSPACE, *JIT],
     }

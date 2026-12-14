@@ -10,9 +10,9 @@ import subprocess
 import tempfile
 from zipfile import ZipFile
 
+from version import LABEL, VERSION
+
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = (ROOT / ".bazelversion").read_text().strip()
-LABEL = VERSION + "-trufflestar-native"
 
 
 def verify_static(binary, archive, work):
@@ -121,6 +121,9 @@ def verify(binary, work, static_musl):
             raise SystemExit(result.stderr + result.stdout)
         return result
 
+    reported = subprocess.check_output([binary, "--version"], text=True).strip()
+    if reported != f"bazel {LABEL}":
+        raise SystemExit(f"Unexpected native version {reported}")
     version = invoke("--host_jvm_args=-XX:+PrintGC", "version")
     output = version.stderr + version.stdout
     if f"Build label: {LABEL}" not in output or "Using Shenandoah" not in output:

@@ -2,7 +2,7 @@
 
 This build produces one executable for the host. Bazel's C++ client extracts an ahead-of-time compiled Bazel server and the usual embedded tools. It starts the server once per output base and sends commands over Bazel's normal gRPC connection. The server enters `Bazel.main` and includes Shenandoah and the Graal compiler that Truffle uses to generate machine code at runtime. The package omits the server JAR and the embedded JDK. Individual build actions can still require Java or other toolchains.
 
-[Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs BUILD, MODULE.bazel and .bzl code with Bazel resolution. Set `--host_jvm_args=-Dtrufflestar.workspace=true` before the command. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
+[Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs BUILD, MODULE.bazel and .bzl code with Bazel resolution. Native Bazel selects this mode by default from `9.3.3-trufflestar.2` onward. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command for the built-in evaluator. Explicit package and extension selectors retain their narrower scope. [The release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
 ## Build and run
 

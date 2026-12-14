@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 from bench_metrics import measure, server_log_timing
-from bench_sample import ROOT, SELECT, VERSION, build_options, sample
+from bench_sample import BUILTIN, ROOT, SELECT, VERSION, build_options, sample
 
 
 def digest(path):
@@ -117,9 +117,9 @@ def benchmark(work, args):
         )
         variants[f"{label} TruffleStar JIT, daemon"] = [previous, SELECT]
     if not args.daemons:
-        variants["Native built-in, batch"] = [native, "--batch"]
+        variants["Native built-in, batch"] = [native, "--batch", BUILTIN]
         variants["Native TruffleStar JIT, batch"] = [native, "--batch", SELECT]
-    variants["Native built-in, daemon"] = [native]
+    variants["Native built-in, daemon"] = [native, BUILTIN]
     variants["Native TruffleStar interp., daemon"] = [
         native,
         SELECT,

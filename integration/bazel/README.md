@@ -7,7 +7,7 @@ This adapter targets [bazelbuild/bazel 9.3.3](https://github.com/bazelbuild/baze
 Use the startup flags before the command. Changing a startup flag starts a new server. The optional trace prints the defining file and function on every resolved invocation, which can be very verbose.
 
 ```sh
-dist/bazel-native --host_jvm_args=-Dtrufflestar.workspace=true test //...
+dist/bazel-native test //...
 dist/bazel-native --host_jvm_args=-Dtrufflestar.bzl=true --host_jvm_args=-Dtrufflestar.trace=true query //examples/...
 integration/bazel/check-workspace --binary dist/bazel-native
 integration/bazel/check-workspace --source /tmp/bazel-9.3.3 --project /path/to/rules_mx --project . --bazel-corpus /tmp/bazel-9.3.3
@@ -85,7 +85,7 @@ After building the fork, pass a canonical package name as a **startup** JVM prop
   query --output=build //examples/catalog:all
 ```
 
-The package property takes one exact package name. Omit all three selectors to keep stock execution. Look for `TruffleStar evaluating` followed by the selected BUILD path. A failed evaluation must never trigger a retry on the same package builder because host calls can already have changed it.
+The package property takes one exact package name. The JVM overlay uses stock execution with no selectors. In the native distribution, set `--host_jvm_args=-Dtrufflestar.workspace=false` for stock execution. Look for `TruffleStar evaluating` followed by the selected BUILD path. A failed evaluation must never trigger a retry on the same package builder because host calls can already have changed it.
 
 ## Boundary and remaining work
 

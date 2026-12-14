@@ -16,9 +16,14 @@ public final class NativeBazel {
     if (System.getProperty("java.util.logging.config.file") != null) {
       LogManager.getLogManager().readConfiguration();
     }
+    // Preserve explicit package and .bzl selectors and the built-in evaluator opt-out.
+    // Set this at daemon startup so the JVM overlay keeps its original default.
+    var options = System.getProperties();
+    if (!options.containsKey("trufflestar.package") && !options.containsKey("trufflestar.bzl")) {
+      options.putIfAbsent("trufflestar.workspace", "true");
+    }
     if (System.getProperty("trufflestar.package") != null) {
       // A BUILD root normally runs only once. Compile it before its first call.
-      var options = System.getProperties();
       options.putIfAbsent("polyglot.engine.AllowExperimentalOptions", "true");
       options.putIfAbsent("polyglot.engine.CompileImmediately", "true");
       options.putIfAbsent("polyglot.engine.BackgroundCompilation", "false");

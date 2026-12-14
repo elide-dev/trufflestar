@@ -13,6 +13,8 @@ HERE = Path(__file__).resolve().parent
 def exercise(base, work, mode, binary):
     out = base / mode
     startup = [binary, "--ignore_all_rc_files", f"--output_base={out}"]
+    if mode == "disabled":
+        startup.append("--host_jvm_args=-Dtrufflestar.workspace=false")
     if mode == "workspace":
         startup += [
             "--host_jvm_args=-Dtrufflestar.workspace=true",
