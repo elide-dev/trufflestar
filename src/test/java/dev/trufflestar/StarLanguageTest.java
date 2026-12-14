@@ -462,7 +462,10 @@ public final class StarLanguageTest {
             "import os",
             "def f(): pass",
             "while True: pass",
-            "x = 1.23",
+            "x = 1.23j",
+            "x = 1_2.3",
+            "x = 1e3_4",
+            "x = 1e309",
             "x = 'a' 'b'",
             "x = ('a'\n 'b')",
             "x = f'{abc}'",
@@ -522,5 +525,24 @@ public final class StarLanguageTest {
     assertTrue(ex.isSyntaxError());
     assertEquals(2, ex.getSourceLocation().getStartLine());
     assertEquals("missing", ex.getSourceLocation().getCharacters().toString());
+  }
+
+  @Test
+  public void floatsAndDivisionRetainTheirSourceSections() {
+    var targets = build("filegroup(name = str(3 / 2), srcs = [str(.5), str(2.e1), str(-0.0)])");
+    assertEquals("1.5", targets.getArrayElement(0).getMember("name").asString());
+    assertEquals(
+        List.of("0.5", "20.0", "-0.0"),
+        targets.getArrayElement(0).getMember("srcs").as(List.class));
+    var literal = failure("BUILD", "x = 1e309");
+    assertTrue(literal.isSyntaxError());
+    assertTrue(
+        literal.getMessage(), literal.getMessage().contains("floating-point literal too large"));
+    assertEquals("1e309", literal.getSourceLocation().getCharacters().toString());
+    var division = failure("BUILD", "x = 1.25 / -0.0");
+    assertFalse(division.isSyntaxError());
+    assertTrue(
+        division.getMessage(), division.getMessage().contains("floating-point division by zero"));
+    assertEquals("1.25 / -0.0", division.getSourceLocation().getCharacters().toString());
   }
 }

@@ -310,7 +310,7 @@ final class Lowering {
   }
 
   private Expression binary(SourceSection site, OperatorTy op, Expression left, Expression right) {
-    if (op == OperatorTy.Pow || op == OperatorTy.MatMult || op == OperatorTy.Div) {
+    if (op == OperatorTy.Pow || op == OperatorTy.MatMult) {
       throw new StarException("unsupported operator " + op, site);
     }
     return new Expression.Binary(site, op, left, right);
@@ -326,6 +326,13 @@ final class Lowering {
             case BOOLEAN -> v.getBoolean();
             case LONG -> BigInteger.valueOf(v.getLong());
             case BIGINTEGER -> v.getBigInteger();
+            case DOUBLE -> {
+              if (!Double.isFinite(v.getDouble()))
+                throw error(expr, "floating-point literal too large");
+              if (section.getCharacters().toString().contains("_"))
+                throw error(expr, "underscores are not allowed in numeric literals");
+              yield v.getDouble();
+            }
             case NONE -> Values.NONE;
             default -> throw unsupported(expr);
           };
