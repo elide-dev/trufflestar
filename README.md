@@ -14,13 +14,13 @@ Use `bazel test //...` for remote tests. Use `--config=download` when you need t
 
 Native Bazel runs `bazel build //...` with TruffleStar without any startup flags. To use the original evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command or add `startup --host_jvm_args=-Dtrufflestar.workspace=false` to your rc file. Use one mode at a time.
 
-The next native release, `9.3.3-trufflestar.3`, adds [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
+Native Bazel `9.3.3-trufflestar.3` adds [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
 
 To install with mise, add the following to `mise.toml` and run `mise install`. The release includes macOS arm64 and Linux glibc binaries for arm64 and x86-64. For static Linux x86-64, set `asset_pattern` to `bazel-9.3.3-trufflestar-native-linux-x86_64-musl`.
 
 ```toml
 [tools."github:elide-dev/trufflestar"]
-version = "v9.3.3-trufflestar.2"
+version = "v9.3.3-trufflestar.3"
 asset_pattern = 'bazel-9.3.3-trufflestar-native-{{ os(macos="darwin") }}-{{ arch(x64="x86_64") }}'
 bin = "bazel"
 ```
