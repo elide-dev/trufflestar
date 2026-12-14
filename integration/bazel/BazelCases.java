@@ -94,6 +94,15 @@ public final class BazelCases {
                   box["xs"] = ["new"]
                   box["alias"] = alias
                   return {"old": old, "fresh": box["xs"]}
+              RECURSIVE = []
+              RECURSIVE.append(RECURSIVE)
+              def make_recursive():
+                  xs = []
+                  t = (xs,)
+                  xs.append(t)
+                  return t
+              def link(xs):
+                  xs.append(xs)
               def make():
                   xs = []
                   return [xs, xs]

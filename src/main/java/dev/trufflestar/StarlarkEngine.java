@@ -3,6 +3,7 @@ package dev.trufflestar;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +33,14 @@ public final class StarlarkEngine {
   public record Tuple(List<?> items) {
     public Tuple {
       items = Collections.unmodifiableList(new ArrayList<>(items));
+    }
+  }
+
+  /** A list or dictionary whose identity is needed before its contents are available. */
+  public record PendingContainer(Object value, Initializer initializer) {
+    @FunctionalInterface
+    public interface Initializer {
+      void fill(Object contents) throws HostException;
     }
   }
 
@@ -113,6 +122,16 @@ public final class StarlarkEngine {
       if (frozen && value instanceof List<?> list) return Collections.unmodifiableList(list);
       if (frozen && value instanceof Map<?, ?> map) return Collections.unmodifiableMap(map);
       return value;
+    }
+
+    /**
+     * Reserve a container only when conversion finds a back-reference. Hosts with native
+     * representations can allocate their own empty container and seal it after initialization.
+     */
+    default PendingContainer beginContainer(boolean list, boolean frozen) throws HostException {
+      Object storage = list ? new ArrayList<>() : new LinkedHashMap<>();
+      return new PendingContainer(
+          toHost(storage, frozen), contents -> updateContainer(storage, contents));
     }
 
     /** Encode a bound guest method after converting its receiver. */

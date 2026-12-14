@@ -14,6 +14,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -489,24 +490,9 @@ final class StringMethods {
     if (x == NONE) return "None";
     if (x instanceof Boolean b) return b ? "True" : "False";
     if (x instanceof String s) return repr ? quote(s, at) : s;
-    if (x instanceof Tuple || x instanceof List<?>) {
-      var list = iterable(x, at);
-      var out =
-          x instanceof Tuple
-              ? new StringJoiner(", ", "(", list.size() == 1 ? ",)" : ")")
-              : new StringJoiner(", ", "[", "]");
-      for (Object item : list) {
-        out.add(text(item, true, at));
-        checkSize(out.length(), at);
-      }
-      return out.toString();
-    }
-    if (x instanceof Map<?, ?> dict) {
-      var out = new StringJoiner(", ", "{", "}");
-      for (var entry : dict.entrySet()) {
-        out.add(text(entry.getKey(), true, at) + ": " + text(entry.getValue(), true, at));
-        checkSize(out.length(), at);
-      }
+    if (Values.container(x)) {
+      var out = new StringBuilder();
+      render(x, out, new IdentityHashMap<>(), repr, at);
       return out.toString();
     }
     if (x instanceof Range || x instanceof BigInteger) return x.toString();
@@ -517,5 +503,45 @@ final class StringMethods {
       if (rendered != null) return rendered;
     }
     throw new StarException("cannot convert " + type(x) + " to string", at);
+  }
+
+  // Track ancestors, not all visited values: repeated aliases render in full unless
+  // they occur on the current path. One output buffer bounds the entire expansion.
+  private static void render(
+      Object x, StringBuilder out, IdentityHashMap<Object, Boolean> active, boolean repr, Node at) {
+    if (!Values.container(x)) {
+      append(out, text(x, true, at), at);
+      return;
+    }
+    // str enters the printer directly. Only repr (including each nested element)
+    // registers its argument on the recursion stack.
+    if (repr && active.put(x, true) != null) {
+      append(out, "...", at);
+      return;
+    }
+    if (active.size() > 100) throw new StarException("value too deeply nested to render", at);
+    if (x instanceof Map<?, ?> dict) {
+      append(out, "{", at);
+      boolean first = true;
+      for (var entry : dict.entrySet()) {
+        if (!first) append(out, ", ", at);
+        first = false;
+        render(entry.getKey(), out, active, true, at);
+        append(out, ": ", at);
+        render(entry.getValue(), out, active, true, at);
+      }
+      append(out, "}", at);
+    } else {
+      var items = iterable(x, at);
+      boolean tuple = x instanceof Tuple;
+      append(out, tuple ? "(" : "[", at);
+      for (int i = 0; i < items.size(); i++) {
+        if (i != 0) append(out, ", ", at);
+        render(items.get(i), out, active, true, at);
+      }
+      if (tuple && items.size() == 1) append(out, ",", at);
+      append(out, tuple ? ")" : "]", at);
+    }
+    if (repr) active.remove(x);
   }
 }

@@ -11,6 +11,7 @@ import java.math.BigInteger;
 import java.util.AbstractList;
 import java.util.AbstractMap;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -137,29 +138,85 @@ final class Values {
         if (y instanceof String s) found = s.contains(StringMethods.string(x, at));
         else if (y instanceof Map<?, ?> map) found = map.containsKey(key(x, at));
         else if (y instanceof Range range) found = range.contains(x, at);
-        else found = iterable(y, at).contains(x);
+        else {
+          found = false;
+          for (Object item : iterable(y, at)) {
+            if (equal(item, x, at)) {
+              found = true;
+              break;
+            }
+          }
+        }
         yield op == CmpOpTy.In ? found : !found;
       }
       default -> throw new StarException("unsupported comparison " + op, at);
     };
   }
 
+  static boolean container(Object value) {
+    return value instanceof List<?> || value instanceof Map<?, ?> || value instanceof Tuple;
+  }
+
   static boolean equal(Object x, Object y, Node at) {
-    return x.equals(y);
+    if (x == y) return true;
+    if (!container(x)) return x.equals(y);
+    return new Equality(at).test(x, y, 0);
+  }
+
+  // Compare pairs by identity so recursion cannot call Java collection equals/hashCode.
+  // A revisited pair closes a cycle. Other siblings still have to agree.
+  private static final class Equality {
+    private final Node at;
+    private final IdentityHashMap<Object, Set<Object>> pairs = new IdentityHashMap<>();
+    private int remaining = LIMIT;
+
+    Equality(Node at) {
+      this.at = at;
+    }
+
+    boolean test(Object x, Object y, int depth) {
+      if (x == y) return true;
+      if (!container(x)) return x.equals(y);
+      if (!container(y) || !type(x).equals(type(y))) return false;
+      int size = Sequences.length(x, at);
+      if (size != Sequences.length(y, at)) return false;
+      if (size == 0) return true;
+      if (!pairs
+          .computeIfAbsent(x, ignored -> Collections.newSetFromMap(new IdentityHashMap<>(1)))
+          .add(y)) return true;
+      if (depth > 100) throw new StarException("comparison too deeply nested", at);
+      if ((remaining -= size) < 0) throw new StarException("comparison exceeds size limit", at);
+      if (x instanceof Map<?, ?> a && y instanceof Map<?, ?> b) {
+        for (var entry : a.entrySet()) {
+          Object other = b.get(entry.getKey());
+          if (other == null || !test(entry.getValue(), other, depth + 1)) return false;
+        }
+      } else {
+        var a = iterable(x, at);
+        var b = iterable(y, at);
+        for (int i = 0; i < size; i++) if (!test(a.get(i), b.get(i), depth + 1)) return false;
+      }
+      return true;
+    }
   }
 
   static int order(Object x, Object y, Node at) {
+    return order(x, y, at, 0);
+  }
+
+  private static int order(Object x, Object y, Node at, int depth) {
+    if (depth > 100) throw new StarException("comparison too deeply nested", at);
     if (x instanceof String a && y instanceof String b) return a.compareTo(b);
     if (x instanceof BigInteger a && y instanceof BigInteger b) return a.compareTo(b);
     if (x instanceof Boolean a && y instanceof Boolean b) return a.compareTo(b);
     if (x instanceof Tuple || y instanceof Tuple) {
       if (!(x instanceof Tuple a && y instanceof Tuple b))
         throw new StarException("unsupported comparison: " + type(x) + " <=> " + type(y), at);
-      return order(a.items(), b.items(), at);
+      return order(a.items(), b.items(), at, depth);
     }
     if (x instanceof List<?> a && y instanceof List<?> b) {
       for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
-        if (!a.get(i).equals(b.get(i))) return order(a.get(i), b.get(i), at);
+        if (!equal(a.get(i), b.get(i), at)) return order(a.get(i), b.get(i), at, depth + 1);
       }
       return Integer.compare(a.size(), b.size());
     }

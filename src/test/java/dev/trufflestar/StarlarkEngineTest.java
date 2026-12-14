@@ -355,7 +355,7 @@ public final class StarlarkEngineTest {
   }
 
   @Test
-  public void tupleSnapshotsRespectExpandedSizeDepthAndCycles() {
+  public void tupleSnapshotsRespectExpandedSizeDepthAndCycles() throws Exception {
     for (String child : List.of("(t, t)", "(t,)")) {
       var host = new Host();
       var error =
@@ -393,10 +393,56 @@ public final class StarlarkEngineTest {
             return cyclic;
           }
         };
-    var cycle = assertThrows(EvaluationException.class, () -> returning.run("record()\nrecord()"));
-    assertTrue(cycle.getMessage(), cycle.getMessage().contains("cyclic"));
-    assertEquals(new Location("test.star", 1, 7), cycle.location());
-    assertEquals(1, returning.calls.size());
+    returning.run("t = record()\nrecord(t, t[0][0] == t, repr(t))");
+    assertEquals(2, returning.calls.size());
+    var snapshot = (Tuple) returning.calls.getLast().getFirst();
+    var nested = (List<?>) snapshot.items().getFirst();
+    assertSame(snapshot, nested.getFirst());
+    assertThrows(UnsupportedOperationException.class, nested::clear);
+    assertEquals(Boolean.TRUE, returning.calls.getLast().get(1));
+    assertEquals("([...],)", returning.calls.getLast().getLast());
+  }
+
+  @Test
+  public void callbacksCanCreateCyclesAndRetainLiveAliases() throws Exception {
+    var host =
+        new Host() {
+          @Override
+          @SuppressWarnings("unchecked")
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            calls.add(args);
+            var list = (List<Object>) args.getFirst();
+            if (calls.size() == 1) {
+              list.add(list);
+              return list;
+            }
+            assertSame(calls.getFirst().getFirst(), list);
+            assertSame(list, list.getFirst());
+            assertEquals("late", list.getLast());
+            return null;
+          }
+        };
+    host.run("xs=[]\nalias=record(xs)\nxs.append('late')\nrecord(alias, len(xs[0]))");
+    assertEquals(2, host.calls.size());
+    assertEquals(BigInteger.TWO, host.calls.getLast().getLast());
+  }
+
+  @Test
+  public void publishingACycleFreezesAllAliases() {
+    var host = new Host();
+    host.sources.put(":defs.bzl", "xs=[]\nd={'xs':xs}\nxs.append(d)");
+    var ex =
+        assertThrows(
+            EvaluationException.class,
+            () -> host.run("load(':defs.bzl','xs')\nrecord(xs)\nxs[0]['xs'].clear()"));
+    assertTrue(ex.getMessage(), ex.getMessage().contains("trying to mutate a frozen list value"));
+    assertEquals(1, host.calls.size());
+    var xs = (List<?>) host.calls.getFirst().getFirst();
+    var d = (Map<?, ?>) xs.getFirst();
+    assertSame(xs, d.get("xs"));
+    assertThrows(UnsupportedOperationException.class, xs::clear);
+    assertThrows(UnsupportedOperationException.class, d::clear);
   }
 
   @Test
@@ -558,13 +604,13 @@ public final class StarlarkEngineTest {
               String name, List<Object> args, Map<String, Object> kwargs, Location at) {
             calls.add(args);
             var list = (List<Object>) args.getFirst();
-            list.add(list);
+            list.add(new Object());
             return null;
           }
         };
     var ex =
         assertThrows(EvaluationException.class, () -> host.run("xs = []\nrecord(xs)\nrecord(xs)"));
-    assertTrue(ex.getMessage(), ex.getMessage().contains("cyclic"));
+    assertTrue(ex.getMessage(), ex.getMessage().contains("unsupported value"));
     assertEquals(new Location("test.star", 2, 7), ex.location());
     assertEquals(1, host.calls.size());
   }

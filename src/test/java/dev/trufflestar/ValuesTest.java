@@ -334,17 +334,20 @@ public final class ValuesTest {
   }
 
   @Test
-  public void mutationChecksIdentitiesAndLeavesFailedWritesUnpublished() {
+  public void mutationPreservesIdentitiesAcrossRecursiveAssignments() {
     var state = new Execution(null);
     var list = Values.list(List.of(ONE));
     var other = Values.list(List.of(ONE));
     var dict = Values.dict(List.of("child"), List.of(list), AT);
     var tuple = Values.tuple(List.of(dict), AT);
-    error("cyclic guest value", () -> state.replaceList(list, List.of(list), AT));
-    error("cyclic guest value", () -> state.replaceList(list, List.of(tuple), AT));
-    error("cyclic guest value", () -> state.replaceDict(dict, Map.of("self", tuple), AT));
-    assertEquals(List.of(ONE), list);
+    state.replaceList(list, List.of(list), AT);
+    assertSame(list, list.getFirst());
+    state.replaceList(list, List.of(tuple), AT);
+    assertSame(tuple, list.getFirst());
     assertSame(list, dict.get("child"));
+    state.replaceDict(dict, Map.of("self", tuple), AT);
+    assertSame(tuple, dict.get("self"));
+    state.replaceDict(dict, Map.of("child", list), AT);
     state.replaceList(list, List.of(other, other), AT);
     state.replaceList(other, List.of(TWO), AT);
     assertSame(other, list.getFirst());
@@ -357,21 +360,37 @@ public final class ValuesTest {
   }
 
   @Test
-  public void mutationWalkIsIterativeAndVisitsEachSharedContainerOnce() {
+  public void recursiveRenderingLimitsBothDepthAndExpansion() {
     var state = new Execution(null);
     var list = Values.list(List.of());
     Object nested = list;
     for (int i = 0; i < 20_000; i++) nested = List.of(nested);
     var chain = List.of(nested);
-    error("cyclic guest value", () -> state.replaceList(list, chain, AT));
+    state.replaceList(list, chain, AT);
+    error("value too deeply nested to render", () -> call("repr", list));
     var foreign = new java.util.ArrayList<Object>();
     foreign.add(foreign);
-    error("cyclic guest value", () -> state.replaceList(list, List.of(foreign), AT));
-    assertTrue(list.isEmpty());
+    state.replaceList(list, List.of(foreign), AT);
+    assertSame(foreign, list.getFirst());
+    assertEquals("[[...]]", call("repr", list));
     Object dag = List.of(ONE);
     for (int i = 0; i < 60; i++) dag = List.of(dag, dag);
     state.replaceList(list, List.of(dag), AT);
     assertSame(dag, list.getFirst());
+    error("result exceeds size limit of 1048576", () -> call("repr", list));
+  }
+
+  @Test
+  public void recursiveEqualityStillChecksSiblingsAndOrderingIsBounded() {
+    var state = new Execution(null);
+    var a = Values.list(List.of());
+    var b = Values.list(List.of());
+    state.replaceList(a, List.of(a, ONE), AT);
+    state.replaceList(b, List.of(b, ONE), AT);
+    assertTrue(Values.compare(CmpOpTy.Eq, a, b, AT));
+    state.replaceList(b, List.of(b, TWO), AT);
+    assertFalse(Values.compare(CmpOpTy.Eq, a, b, AT));
+    error("comparison too deeply nested", () -> Values.order(a, b, AT));
   }
 
   @Test
