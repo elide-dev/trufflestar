@@ -43,53 +43,100 @@ final class Frontend implements ParserCallbacks {
           return; // Let the parser report malformed input with its full diagnostic.
         }
         case Token.Kind.NAME -> {
-          if (lexer.getTokenCodePoints(token).toJavaString().chars().anyMatch(c -> c > 127)) {
-            throw new StarException("only ASCII identifiers are supported", section(source, range));
+          // Bazel identifiers are ASCII. Check before the PEG parser can normalize e.g. K to K.
+          String name = lexer.getTokenCodePoints(token).toJavaString();
+          for (int i = 0; i < name.length(); i++) {
+            if (name.charAt(i) > 127) {
+              var invalid = character(section(source, range), i);
+              throw new StarException(
+                  "invalid character: '" + invalid.getCharacters() + "'", invalid);
+            }
           }
         }
         case Token.Kind.FSTRING_START ->
             throw new StarException("string prefixes are unsupported", section(source, range));
         case Token.Kind.STRING -> {
           if (previousString) {
-            throw new StarException("use + between adjacent strings", section(source, range));
+            throw new StarException(
+                "Implicit string concatenation is forbidden, use the + operator",
+                section(source, range));
           }
-          String raw = lexer.getTokenCodePoints(token).toJavaString();
-          validateString(source, range, raw);
+          var literal = section(source, range);
+          scanString(literal, literal.getCharacters().toString(), null);
         }
       }
       previousString = token.type == Token.Kind.STRING;
     }
   }
 
-  private static void validateString(Source source, SourceRange range, String raw) {
-    // Bazel accepts only the lowercase r prefix. The PEG parser handles raw quotes and newlines.
-    int quote = raw.startsWith("r") ? 1 : 0;
-    if (raw.charAt(quote) != '\'' && raw.charAt(quote) != '"') {
-      throw new StarException("string prefixes are unsupported", section(source, range));
-    }
-    if (quote == 1) return;
+  // The PEG tokenizer normalizes CRLF before decoding. Bazel retains physical newlines
+  // inside triple-quoted values, except where a backslash continues the line.
+  static String stringValue(SourceSection token, String decoded) {
+    if (token.getStartLine() == token.getEndLine()) return decoded;
+    String spelling = token.getCharacters().toString();
+    if (spelling.indexOf('\r') < 0) return decoded;
+    var result = new StringBuilder(decoded.length());
+    scanString(token, spelling, result);
+    return result.toString();
+  }
 
-    // The parser removes escaped physical newlines, preserving indentation.
-    for (int i = 0; i < raw.length(); i++) {
-      if (raw.charAt(i) != '\\') continue;
-      char escaped = raw.charAt(++i);
-      if ("\\'\"abfnrtv\n".indexOf(escaped) >= 0) continue;
-      if (escaped < '0' || escaped > '7') {
-        throw new StarException("unsupported string escape", section(source, range));
+  private static final String ESCAPES = "\\'\"abfnrtv";
+  private static final String DECODED = "\\'\"\007\b\f\n\r\t\013";
+
+  // Validate before Python normalization. Only materialize the literal when the original
+  // spelling contains carriage returns that the PEG parser would otherwise discard.
+  private static void scanString(SourceSection token, String spelling, StringBuilder result) {
+    boolean raw = spelling.startsWith("r");
+    int prefix = raw ? 1 : 0;
+    char quote = spelling.charAt(prefix);
+    if (quote != '\'' && quote != '"') {
+      throw new StarException("string prefixes are unsupported", token);
+    }
+    if (raw && result == null) return;
+    int quotes =
+        spelling.startsWith("\"\"\"", prefix) || spelling.startsWith("'''", prefix) ? 3 : 1;
+    int end = spelling.length() - quotes;
+    for (int i = prefix + quotes; i < end; i++) {
+      char c = spelling.charAt(i);
+      if (c != '\\') {
+        if (result != null) result.append(c);
+        continue;
       }
-      // The PEG parser also accepts octal escapes beyond Bazel's one-byte limit.
-      int value = escaped - '0';
-      for (int digits = 1; digits < 3; digits++) {
-        char next = raw.charAt(i + 1);
-        if (next < '0' || next > '7') break;
-        value = value * 8 + next - '0';
-        i++;
-      }
-      if (value > 255) {
-        throw new StarException(
-            "octal escape sequence out of range (maximum is \\377)", section(source, range));
+      if (++i >= end) throw new StarException("unclosed string literal", token);
+      char escaped = spelling.charAt(i);
+      if (escaped == '\r' || escaped == '\n') {
+        if (escaped == '\r' && i + 1 < end && spelling.charAt(i + 1) == '\n') i++;
+        if (raw) result.append("\\\n");
+      } else if (raw) {
+        result.append('\\').append(escaped);
+      } else if (escaped >= '0' && escaped <= '7') {
+        int value = escaped - '0';
+        for (int digits = 1; digits < 3 && i + 1 < end; digits++) {
+          char next = spelling.charAt(i + 1);
+          if (next < '0' || next > '7') break;
+          value = value * 8 + next - '0';
+          i++;
+        }
+        if (value > 255) {
+          throw new StarException(
+              "octal escape sequence out of range (maximum is \\377)", character(token, i));
+        }
+        if (result != null) result.append((char) value);
+      } else {
+        int index = ESCAPES.indexOf(escaped);
+        if (index < 0) {
+          throw new StarException(
+              "invalid escape sequence: \\" + escaped + ". Use '\\\\' to insert '\\'.",
+              character(token, i));
+        }
+        if (result != null) result.append(DECODED.charAt(index));
       }
     }
+  }
+
+  private static SourceSection character(SourceSection token, int index) {
+    int length = Character.charCount(Character.codePointAt(token.getCharacters(), index));
+    return token.getSource().createSection(token.getCharIndex() + index, length);
   }
 
   // GraalPy counts code points. Truffle indexes UTF-16 code units, including both halves of CRLF.

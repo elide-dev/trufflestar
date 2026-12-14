@@ -83,9 +83,9 @@ public final class StarlarkEngine {
   }
 
   /**
-   * A host may provide strings, BigInteger, booleans, null (None), tuples, lists, maps, callables
-   * and host values. Calls run on the invoking thread. Argument lists and keyword maps are
-   * read-only. Guest-created lists and dictionaries inside them can be mutated during the call.
+   * A host may provide strings, BigInteger, Double, booleans, null (None), tuples, lists, maps,
+   * callables and host values. Calls run on the invoking thread. Argument lists and keyword maps
+   * are read-only. Guest-created lists and dictionaries inside them can be mutated during the call.
    * Successful calls publish those changes to all aliases, including containers inserted into
    * arguments. Only mutate containers reachable from the current call's arguments. The host must
    * discard staged mutations after an error.

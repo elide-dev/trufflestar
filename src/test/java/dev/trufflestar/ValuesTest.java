@@ -249,7 +249,7 @@ public final class ValuesTest {
 
   @Test
   public void failuresKeepMessagesAndCallSites() {
-    error("division by zero", () -> Values.binary(OperatorTy.Mod, ONE, ZERO, AT));
+    error("integer modulo by zero", () -> Values.binary(OperatorTy.Mod, ONE, ZERO, AT));
     error("invalid shift count", () -> Values.binary(OperatorTy.RShift, TWO, ONE.negate(), AT));
     error("cannot repeat bool", () -> Values.binary(OperatorTy.Mult, true, ONE, AT));
     error("range expects 1 to 3 arguments, got 0", () -> call("range"));
@@ -430,5 +430,67 @@ public final class ValuesTest {
     var unrelated = Values.list(List.of(ONE));
     state.replaceList(unrelated, List.of(TWO), AT);
     assertEquals(List.of(TWO), unrelated);
+  }
+
+  @Test
+  public void floatingArithmeticKeepsSignedZeroAndReportsTheOperator() {
+    assertEquals(0.5, Values.binary(OperatorTy.Div, ONE, TWO, AT));
+    assertEquals(-2.0, Values.binary(OperatorTy.FloorDiv, -3.5, TWO, AT));
+    assertEquals(0.5, Values.binary(OperatorTy.Mod, -3.5, TWO, AT));
+    assertEquals(-0.5, Values.binary(OperatorTy.Mod, 3.5, TWO.negate(), AT));
+    assertEquals(-0.0, Values.binary(OperatorTy.Mod, -2.0, TWO, AT));
+    assertEquals(-0.0, Values.unary(UnaryOpTy.USub, 0.0, AT));
+    assertEquals(
+        Double.POSITIVE_INFINITY, Values.binary(OperatorTy.Mult, Double.MAX_VALUE, TWO, AT));
+    error("floating-point division by zero", () -> Values.binary(OperatorTy.Div, ONE, -0.0, AT));
+    error("floating-point modulo by zero", () -> Values.binary(OperatorTy.Mod, 2.0, ZERO, AT));
+    error("integer division by zero", () -> Values.binary(OperatorTy.FloorDiv, ONE, 0.0, AT));
+    error("unsupported unary operation: ~float", () -> Values.unary(UnaryOpTy.Invert, 3.0, AT));
+    error(
+        "int too large to convert to float",
+        () -> Values.binary(OperatorTy.Add, ONE.shiftLeft(1024), 2.0, AT));
+  }
+
+  @Test
+  public void numericKeysPreserveTheFirstSpellingAndUseExactComparison() {
+    var dict = Numbers.newDict();
+    dict.put(-0.0, ONE);
+    dict.put(ZERO, TWO);
+    assertEquals(List.of(-0.0), List.copyOf(dict.keySet()));
+    assertEquals(TWO, dict.get(0.0));
+    assertEquals(TWO, dict.remove(ZERO));
+    assertFalse(dict.containsKey(-0.0));
+    var rounded = 1e23;
+    var exact = new BigInteger("99999999999999991611392");
+    assertEquals(exact, call("int", rounded));
+    assertTrue(Values.compare(CmpOpTy.Eq, rounded, exact, AT));
+    assertTrue(Values.compare(CmpOpTy.Gt, exact.add(ONE), rounded, AT));
+    assertTrue(Values.compare(CmpOpTy.Lt, rounded, exact.add(ONE), AT));
+    dict.put(Values.tuple(List.of(rounded, ONE), AT), "first");
+    dict.put(Values.tuple(List.of(exact, 1.0), AT), "second");
+    assertEquals(1, dict.size());
+    assertEquals("second", dict.get(Values.tuple(List.of(exact, ONE), AT)));
+    assertFalse(dict.containsKey(Values.tuple(List.of(exact.add(ONE), ONE), AT)));
+    assertFalse(Values.compare(CmpOpTy.Eq, true, 1.0, AT));
+    assertTrue(Values.compare(CmpOpTy.Eq, Double.NaN, Double.NaN, AT));
+    assertTrue(Values.compare(CmpOpTy.Lt, Double.POSITIVE_INFINITY, Double.NaN, AT));
+    assertTrue(Values.compare(CmpOpTy.Lt, ONE.shiftLeft(2048), Double.POSITIVE_INFINITY, AT));
+  }
+
+  @Test
+  public void floatConversionsAndFormattingMatchBazel() {
+    assertEquals(0.0, call("float"));
+    assertEquals(1.0, call("float", true));
+    assertEquals(0.5, call("float", " .5 "));
+    assertEquals(Double.NEGATIVE_INFINITY, call("float", "-INFINITY"));
+    assertEquals(Double.NaN, call("float", "+NaN"));
+    assertEquals("1e-05", call("repr", 1e-5));
+    assertEquals("0.125", StringMethods.format("%g", 0.125, AT));
+    assertEquals("3", StringMethods.format("%d", 3.75, AT));
+    error("empty string", () -> call("float", ""));
+    error("invalid float literal: Infinity", () -> call("float", "Infinity"));
+    error("invalid float literal: 1f", () -> call("float", "1f"));
+    error("can't convert float +inf to int", () -> call("int", Double.POSITIVE_INFINITY));
+    error("got nan, want a finite number", () -> StringMethods.format("%d", Double.NaN, AT));
   }
 }

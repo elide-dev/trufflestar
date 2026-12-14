@@ -87,28 +87,36 @@ final class StringMethods {
   }
 
   private static String numericFormat(char spec, Object value, Node at) {
-    if (!(value instanceof BigInteger n)) {
+    if (!(value instanceof Number number)) {
       throw new StarException(
           "got " + type(value) + " for '%" + spec + "' format, want int or float", at);
     }
+    if ("doxX".indexOf(spec) < 0) return formatFloat(number.doubleValue(), spec);
+    if (value instanceof Double d && !Double.isFinite(d))
+      throw new StarException("got " + formatFloat(d, 'g') + ", want a finite number", at);
+    BigInteger n = value instanceof BigInteger i ? i : Numbers.truncate(number.doubleValue());
     if (spec == 'd') return n.toString();
-    if (spec == 'x' || spec == 'X' || spec == 'o') {
-      // Bazel formats negative machine integers in two's complement at their storage width.
-      int bits = n.bitLength();
-      if (n.signum() < 0 && bits <= 63) n = n.add(BigInteger.ONE.shiftLeft(bits <= 31 ? 32 : 64));
-      String digits = n.toString(spec == 'o' ? 8 : 16);
-      return spec == 'X' ? digits.toUpperCase(Locale.ROOT) : digits;
-    }
-    double d = n.doubleValue();
+    // Bazel formats negative machine integers in two's complement at their storage width.
+    int bits = n.bitLength();
+    if (n.signum() < 0 && bits <= 63) n = n.add(BigInteger.ONE.shiftLeft(bits <= 31 ? 32 : 64));
+    String digits = n.toString(spec == 'o' ? 8 : 16);
+    return spec == 'X' ? digits.toUpperCase(Locale.ROOT) : digits;
+  }
+
+  private static String formatFloat(double d, char spec) {
+    if (Double.isNaN(d)) return "nan";
     if (!Double.isFinite(d)) return d < 0 ? "-inf" : "+inf";
     if (spec == 'f' || spec == 'F') return String.format(Locale.ROOT, "%f", d);
     if (spec == 'e' || spec == 'E') return String.format(Locale.ROOT, spec == 'e' ? "%e" : "%E", d);
     String digits = String.format(Locale.ROOT, spec == 'g' ? "%.17g" : "%.17G", d);
     int exponent = digits.indexOf(spec == 'g' ? 'e' : 'E');
-    if (exponent < 0) return String.format(Locale.ROOT, "%.1f", d);
-    int end = exponent;
-    while (digits.charAt(end - 1) == '0') end--;
-    if (digits.charAt(end - 1) == '.') end--;
+    int point = digits.indexOf('.');
+    if (exponent < 0 && point < 0) return digits + ".0";
+    int end = exponent < 0 ? digits.length() : exponent;
+    int min = exponent < 0 ? point + 2 : point + 1;
+    while (end > min && digits.charAt(end - 1) == '0') end--;
+    if (exponent < 0) return digits.substring(0, end);
+    if (end == point + 1) end--;
     return digits.substring(0, end) + digits.substring(exponent);
   }
 
@@ -509,6 +517,7 @@ final class StringMethods {
       }
       return out.toString();
     }
+    if (x instanceof Double d) return formatFloat(d, 'g');
     if (x instanceof Range || x instanceof BigInteger) return x.toString();
     if (x instanceof Expression.BoundMethod method)
       return "<built-in method " + method.name() + " of " + type(method.receiver()) + " value>";

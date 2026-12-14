@@ -1,5 +1,7 @@
 package dev.trufflestar;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.*;
 
 import java.util.List;
@@ -40,6 +42,32 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void tripleQuotedStringsRetainPhysicalCrLfExceptInContinuations() {
+    var item =
+        build(
+                "filegroup(name='x', srcs=["
+                    + "'''a\r\nb\\\r\nc\\101''', r'''a\r\nb\\\r\nc\\101'''])")
+            .getArrayElement(0);
+    assertEquals(List.of("a\r\nbcA", "a\r\nb\\\nc\\101"), item.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void diagnosticPointsToEscapeInUnicodeAndBytePreservingBazelSources() {
+    String prefix = "# 📘\r\nx = '''é\r\n📘\\";
+    String text = prefix + "x41'''";
+    var unicode = failure("BUILD", text).getSourceLocation();
+    assertEquals(prefix.length(), unicode.getCharIndex());
+    assertEquals(3, unicode.getStartLine());
+    assertEquals("x", unicode.getCharacters().toString());
+
+    // The package loader gives each input byte a Latin-1 code unit.
+    var bytes = failure("BUILD", new String(text.getBytes(UTF_8), ISO_8859_1)).getSourceLocation();
+    assertEquals(prefix.getBytes(UTF_8).length, bytes.getCharIndex());
+    assertEquals(3, bytes.getStartLine());
+    assertEquals("x", bytes.getCharacters().toString());
+  }
+
+  @Test
   public void escapedNewlinesPreserveIndentationAndFollowingLocations() {
     for (String newline : List.of("\n", "\r\n")) {
       String text = "s = \"foo\\" + newline + "  bar\"" + newline;
@@ -48,7 +76,7 @@ public final class StarLanguageTest {
       var ex = failure("BUILD", text + "other = '\\q'");
       assertTrue(ex.isSyntaxError());
       assertEquals(3, ex.getSourceLocation().getStartLine());
-      assertTrue(ex.getMessage().contains("unsupported string escape"));
+      assertTrue(ex.getMessage().contains("invalid escape sequence"));
     }
   }
 
@@ -462,7 +490,10 @@ public final class StarLanguageTest {
             "import os",
             "def f(): pass",
             "while True: pass",
-            "x = 1.23",
+            "x = 1.23j",
+            "x = 1_2.3",
+            "x = 1e3_4",
+            "x = 1e309",
             "x = 'a' 'b'",
             "x = ('a'\n 'b')",
             "x = f'{abc}'",
@@ -522,5 +553,24 @@ public final class StarLanguageTest {
     assertTrue(ex.isSyntaxError());
     assertEquals(2, ex.getSourceLocation().getStartLine());
     assertEquals("missing", ex.getSourceLocation().getCharacters().toString());
+  }
+
+  @Test
+  public void floatsAndDivisionRetainTheirSourceSections() {
+    var targets = build("filegroup(name = str(3 / 2), srcs = [str(.5), str(2.e1), str(-0.0)])");
+    assertEquals("1.5", targets.getArrayElement(0).getMember("name").asString());
+    assertEquals(
+        List.of("0.5", "20.0", "-0.0"),
+        targets.getArrayElement(0).getMember("srcs").as(List.class));
+    var literal = failure("BUILD", "x = 1e309");
+    assertTrue(literal.isSyntaxError());
+    assertTrue(
+        literal.getMessage(), literal.getMessage().contains("floating-point literal too large"));
+    assertEquals("1e309", literal.getSourceLocation().getCharacters().toString());
+    var division = failure("BUILD", "x = 1.25 / -0.0");
+    assertFalse(division.isSyntaxError());
+    assertTrue(
+        division.getMessage(), division.getMessage().contains("floating-point division by zero"));
+    assertEquals("1.25 / -0.0", division.getSourceLocation().getCharacters().toString());
   }
 }
