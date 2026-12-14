@@ -323,6 +323,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--diagnose", action="store_true", help="trace warm RPCs outside baseline runs"
     )
+    parser.add_argument(
+        "--held-out", type=Path, help="pinned TruffleCEL source archive"
+    )
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--json", type=Path)
     options = parser.parse_args()
@@ -331,4 +334,19 @@ if __name__ == "__main__":
             "provide a stock Bazel binary or --native-only and at least one run"
         )
     with tempfile.TemporaryDirectory(prefix="ts-bench-") as temp:
-        benchmark(Path(temp), options)
+        if options.held_out:
+            if (
+                not options.json
+                or options.native_only
+                or options.diagnose
+                or options.daemons
+                or options.baseline_native
+            ):
+                parser.error(
+                    "--held-out requires --json and its own fixed daemon matrix"
+                )
+            import bench_project
+
+            bench_project.benchmark(Path(temp), options, stock_binary, digest, cpu_name)
+        else:
+            benchmark(Path(temp), options)

@@ -1,0 +1,13 @@
+load("//bazel:version.bzl", "release_version")
+load(":ts_probe.bzl", "emit")
+
+release_version(
+    name = "ts_version",
+    build_setting_default = "build-0",
+)
+
+emit(
+    name = "ts_probe",
+    srcs = [":ci_sources"],
+    version = ":ts_version",
+)

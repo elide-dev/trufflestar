@@ -3,6 +3,10 @@ name: Native Bazel benchmarks
 on:
   workflow_dispatch:
     inputs:
+      held_out:
+        description: Measure incremental TruffleCEL workspace builds on hwbench
+        type: boolean
+        default: false
       diagnose:
         description: Trace warm daemon RPCs on hwbench and omit performance comparisons
         type: boolean
@@ -33,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trufflestar-linux-amd64-hwbench-${{ inputs.diagnose && 'diagnostic' || inputs.qualify_arm64 && 'arm64' || inputs.static_musl && 'musl' || 'glibc' }}
+  group: trufflestar-linux-amd64-hwbench-${{ inputs.held_out && 'project' || inputs.diagnose && 'diagnostic' || inputs.qualify_arm64 && 'arm64' || inputs.static_musl && 'musl' || 'glibc' }}
   cancel-in-progress: false
 
 jobs:
@@ -54,7 +58,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - name: Check build selection
-        if: ((inputs.static_musl || inputs.diagnose) && inputs.qualify_arm64) || ((inputs.static_musl || inputs.qualify_arm64) && inputs.verified_run_id != '')
+        if: ((inputs.static_musl || inputs.diagnose || inputs.held_out) && inputs.qualify_arm64) || ((inputs.static_musl || inputs.qualify_arm64) && inputs.verified_run_id != '')
         run: |
           echo "::error::Use qualify_arm64 alone. A static musl build needs a fresh profile."
           exit 1
@@ -223,9 +227,18 @@ jobs:
         shell: bash
         env:
           DIAGNOSE: ${{ inputs.diagnose }}
+          HELD_OUT: ${{ inputs.held_out }}
         run: |
           options=(--runs 5)
-          if [[ "$DIAGNOSE" == true ]]; then
+          if [[ "$HELD_OUT" == true ]]; then
+            if [[ "$DIAGNOSE" == true ]]; then
+              echo "::error::Select one of held_out or diagnose."
+              exit 1
+            fi
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/project.tar.gz" \
+              https://codeload.github.com/elide-dev/trufflecel/tar.gz/b2d861b04420fa6640a98fe9a3390358fb4d76a7
+            options=(--held-out "$RUNNER_TEMP/project.tar.gz" --runs 30)
+          elif [[ "$DIAGNOSE" == true ]]; then
             tools/check-bench --linux-perf-control
             options=(--diagnose --native-only --daemons --runs 30)
           fi
@@ -235,7 +248,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || (failure() && inputs.diagnose)
         with:
-          name: ${{ inputs.diagnose && 'warm-rpc-diagnostics' || 'bazel-ee-pgo-linux-amd64-hwbench' }}
+          name: ${{ inputs.held_out && 'held-out-project' || inputs.diagnose && 'warm-rpc-diagnostics' || 'bazel-ee-pgo-linux-amd64-hwbench' }}
           path: ${{ runner.temp }}/build.json
           if-no-files-found: error
           overwrite: true
@@ -243,7 +256,7 @@ jobs:
 
   report:
     needs: measure
-    if: ${{ !cancelled() && !inputs.diagnose && needs.measure.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.diagnose && !inputs.held_out && needs.measure.result == 'success' }}
     env:
       ARTIFACT: bazel-ee-pgo-linux-amd64-hwbench
     runs-on: ubuntu-24.04
