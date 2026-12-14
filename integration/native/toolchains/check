@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Run isolated host toolchain builds with stock and native Bazel."""
+
+import argparse
+from dataclasses import dataclass, field
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from zipfile import BadZipFile, ZipFile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+VERSION = (ROOT / ".bazelversion").read_text().strip()
+LANGUAGES = ("java", "rust", "go", "swift", "android")
+IMAGE_METADATA = re.compile(
+    r"Missing(?:Reflection|JNI|Resource|Serialization|Proxy)RegistrationError"
+    r"|MissingRegistrationError|reflection metadata|JNI metadata",
+    re.IGNORECASE,
+)
+AAPT_VERSION = "8.13.2-14304508"
+R8_VERSION = "8.13.25"
+GOOGLE_MAVEN = "https://dl.google.com/dl/android/maven2"
+
+
+class Failure(Exception):
+    def __init__(self, phase, detail):
+        super().__init__(detail)
+        self.phase = phase
+
+
+def command(args, phase, *, cwd=None, env=None, timeout=240):
+    try:
+        run = subprocess.run(
+            args, cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout
+        )
+    except (OSError, subprocess.TimeoutExpired) as ex:
+        raise Failure(phase, str(ex)) from ex
+    if run.returncode:
+        detail = f"{Path(args[0]).name} exit {run.returncode}\n{run.stdout}{run.stderr}"
+        raise Failure(phase, detail)
+    return run
+
+
+def tool(name):
+    path = shutil.which(name)
+    if path is None:
+        raise Failure("toolchain discovery", f"{name} is not on PATH")
+    return Path(path).absolute()
+
+
+def version(args):
+    run = command(args, "toolchain discovery")
+    return (run.stdout or run.stderr).strip().splitlines()[0]
+
+
+def java_tools():
+    javac = tool("javac")
+    if sys.platform == "darwin" and javac == Path("/usr/bin/javac"):
+        home = Path(
+            command(["/usr/libexec/java_home"], "toolchain discovery").stdout.strip()
+        )
+        return home / "bin/java", home / "bin/javac", home / "bin/jar"
+    directory = javac.resolve().parent
+    return directory / "java", javac, directory / "jar"
+
+
+def fetch(directory, name, url, expected):
+    target = directory / name
+    command(
+        [
+            tool("curl"),
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--max-time",
+            "60",
+            "--retry",
+            "2",
+            "--output",
+            target,
+            url,
+        ],
+        "toolchain provisioning",
+    )
+    if digest(target) != expected:
+        raise Failure("toolchain provisioning", f"{url}: SHA-256 mismatch")
+    return target
+
+
+def digest(path):
+    sha = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            sha.update(block)
+    return sha.hexdigest()
+
+
+def android_tools(directory):
+    if sys.platform == "darwin":
+        flavor = "osx"
+        aapt_sha = "0d47f17c3924e5472b6125aa608d949dd7f46510889729671f31f2f4d801e8e7"
+    elif sys.platform == "linux" and platform.machine() == "x86_64":
+        flavor = "linux"
+        aapt_sha = "839609d6d776d6dd60a02aa577d97193ce3e650cf1deaabf062321e23bbd6bf6"
+    else:
+        raise Failure(
+            "toolchain discovery",
+            "published AAPT2 fixture supports macOS and Linux x86-64",
+        )
+    directory.mkdir()
+    aapt_archive = fetch(
+        directory,
+        "aapt2.jar",
+        f"{GOOGLE_MAVEN}/com/android/tools/build/aapt2/{AAPT_VERSION}/aapt2-{AAPT_VERSION}-{flavor}.jar",
+        aapt_sha,
+    )
+    with ZipFile(aapt_archive) as jar:
+        aapt = Path(jar.extract("aapt2", directory))
+    aapt.chmod(0o755)
+    r8 = fetch(
+        directory,
+        "r8.jar",
+        f"{GOOGLE_MAVEN}/com/android/tools/r8/{R8_VERSION}/r8-{R8_VERSION}.jar",
+        "0d4f2f68c4fcbc9434eff122f41feb6fb1d98efd2faa530cec1abacab1cea03d",
+    )
+    api = fetch(
+        directory,
+        "android.jar",
+        "https://repo.maven.apache.org/maven2/com/google/android/android/4.1.1.4/android-4.1.1.4.jar",
+        "84072541cbb711eff89f7277100ff854929a446dba7ceb1b195c340e0b4fd3cb",
+    )
+    return aapt, r8, api
+
+
+@dataclass
+class Fixture:
+    name: str
+    suffix: str
+    args: list
+    version: str
+    launcher: tuple = ()
+    environment: dict = field(
+        default_factory=lambda: {"PATH": "/usr/bin:/bin", "LANG": "C"}
+    )
+
+    @property
+    def output(self):
+        return "probe." + self.suffix
+
+    @property
+    def mnemonic(self):
+        return "Compile" + self.name.capitalize() + "Probe"
+
+    def verify(self, artifact):
+        if self.name == "android":
+            aapt = self.args[3]
+            badging = command(
+                [aapt, "dump", "badging", artifact], "artifact validation"
+            ).stdout
+            xml = command(
+                [aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", artifact],
+                "artifact validation",
+            ).stdout
+            with ZipFile(artifact) as apk:
+                try:
+                    dex = apk.read("classes.dex")
+                except KeyError as ex:
+                    raise Failure(
+                        "artifact validation", "APK has no classes.dex"
+                    ) from ex
+                if (
+                    "name='dev.trufflestar.probe'" not in badging
+                    or "application-label:'TruffleStar Toolchain Probe'" not in badging
+                    or ".ProbeActivity" not in xml
+                    or "resources.arsc" not in apk.namelist()
+                    or not dex.startswith(b"dex\n")
+                    or b"Ldev/trufflestar/probe/ProbeActivity;" not in dex
+                    or b"android:5" not in dex
+                ):
+                    raise Failure(
+                        "artifact validation", "APK manifest, resources or DEX differ"
+                    )
+            return "Android manifest, resource table and Activity DEX verified"
+        run = command([*self.launcher, artifact], "artifact execution")
+        if run.stdout.strip() != f"{self.name}:5":
+            raise Failure("artifact execution", f"unexpected output {run.stdout!r}")
+        return run.stdout.strip()
+
+
+def discover(name, temporary):
+    if name in ("java", "android"):
+        java, javac, jar = java_tools()
+        compiler = version([javac, "-version"])
+        if name == "java":
+            return Fixture(name, "jar", [javac, jar], compiler, (java, "-jar"))
+        aapt, r8, api = android_tools(temporary / "android-tools")
+        description = "; ".join(
+            [
+                compiler,
+                version([aapt, "version"]),
+                version([java, "-cp", r8, "com.android.tools.r8.D8", "--version"]),
+                "Android API 16",
+            ]
+        )
+        return Fixture(name, "apk", [javac, java, jar, aapt, r8, api], description)
+    if name == "rust":
+        installed = tool("rustc")
+        sysroot = command(
+            [installed, "--print", "sysroot"], "toolchain discovery"
+        ).stdout.strip()
+        rustc = Path(sysroot) / "bin/rustc"
+        return Fixture(name, "bin", [rustc], version([rustc, "--version"]))
+    if name == "go":
+        installed = tool("go")
+        env = dict(os.environ, GOTOOLCHAIN="local", GOENV="off")
+        root = command(
+            [installed, "env", "GOROOT"], "toolchain discovery", env=env
+        ).stdout.strip()
+        go = Path(root) / "bin/go"
+        return Fixture(name, "bin", [go], version([go, "version"]))
+    if sys.platform == "darwin":
+        xcrun = tool("xcrun")
+        swift = command(
+            [xcrun, "--find", "swiftc"], "toolchain discovery"
+        ).stdout.strip()
+        sdk = command(
+            [xcrun, "--sdk", "macosx", "--show-sdk-path"], "toolchain discovery"
+        ).stdout.strip()
+        sdk_version = version([xcrun, "--sdk", "macosx", "--show-sdk-version"])
+        fixture = Fixture(
+            name,
+            "bin",
+            [swift, "-sdk", sdk],
+            f"{version([swift, '--version'])}; SDK {sdk_version}",
+        )
+        # Honor the selected Xcode in the compiler action as well as discovery.
+        if os.environ.get("DEVELOPER_DIR"):
+            fixture.environment["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
+        return fixture
+    swift = tool("swiftc")
+    return Fixture(name, "bin", [swift], version([swift, "--version"]))
+
+
+def make_workspace(fixture, work):
+    shutil.copytree(HERE / "fixtures" / fixture.name, work)
+    sources = sorted(
+        str(path.relative_to(work)) for path in work.rglob("*") if path.is_file()
+    )
+    (work / "tools").mkdir()
+    args = [fixture.name, *map(str, fixture.args)]
+    assets = []
+    if fixture.name == "android":
+        for index in range(4, len(args)):
+            source = Path(args[index])
+            local = "tools/" + source.name
+            shutil.copy2(source, work / local)
+            args[index] = local
+            assets.append(local)
+    shutil.copy2(HERE / "build-probe", work / "tools/build-probe")
+    shutil.copy2(HERE / "probe.bzl", work)
+    (work / ".bazelversion").write_text(VERSION + "\n")
+    (work / "MODULE.bazel").write_text(
+        f'module(name = "toolchain_probe_{fixture.name}")\nregister_toolchains("//:local")\n'
+    )
+    (
+        work / "BUILD.bazel"
+    ).write_text(f"""load(":probe.bzl", "compile_probe", "host_compiler")
+
+toolchain_type(name = "compiler_type")
+host_compiler(
+    name = "host",
+    argv = {json.dumps(args)},
+    assets = {json.dumps(assets)},
+    environment = {json.dumps(fixture.environment)},
+)
+toolchain(name = "local", toolchain = ":host", toolchain_type = ":compiler_type")
+compile_probe(
+    name = "probe",
+    action_name = "{fixture.mnemonic}",
+    builder = "tools/build-probe",
+    extension = "{fixture.suffix}",
+    srcs = {json.dumps(sources)},
+)
+""")
+
+
+def exercise(binary, mode, base, fixture, work):
+    output = base / f"{fixture.name}-{mode}"
+    startup = [
+        binary,
+        "--ignore_all_rc_files",
+        f"--output_user_root={base / 'bazel-cache'}",
+        f"--output_base={output}",
+    ]
+    if mode == "workspace":
+        startup += [
+            "--host_jvm_args=-Dtrufflestar.workspace=true",
+            "--host_jvm_args=-Dtrufflestar.trace=true",
+        ]
+
+    def run(phase, *args):
+        try:
+            return command([*startup, *args], phase, cwd=work)
+        except Failure as ex:
+            if mode != "stock":
+                log = output / "server/jvm.out"
+                detail = str(ex)
+                if log.exists():
+                    detail += "\n" + log.read_text(errors="replace")[-8000:]
+                if IMAGE_METADATA.search(detail):
+                    raise Failure("native image metadata", detail) from ex
+            raise
+
+    settings = ["--color=no", "--curses=no", "--jobs=2"]
+    target = "//:probe"
+    try:
+        analysis = run("toolchain analysis", "build", *settings, "--nobuild", target)
+        graph = run("action graph", "aquery", *settings, "--output=jsonproto", target)
+        actions = json.loads(graph.stdout).get("actions", [])
+        if sum(action["mnemonic"] == fixture.mnemonic for action in actions) != 1:
+            raise Failure("action graph", f"expected one {fixture.mnemonic} action")
+        build = run(
+            "compiler action", "build", *settings, "--spawn_strategy=sandboxed", target
+        )
+        sandbox = re.search(r"\b[1-9][0-9]* ([a-z-]*sandbox)\b", build.stderr)
+        if sandbox is None:
+            raise Failure("compiler action", "Bazel did not report a sandboxed action")
+        if mode == "workspace":
+            log = output / "server/jvm.out"
+            trace = analysis.stderr + build.stderr + graph.stderr
+            if log.exists():
+                trace += log.read_text(errors="replace")
+            if "_compile_impl" not in trace:
+                raise Failure("workspace activation", "missing TruffleStar rule trace")
+        directory = run("artifact path", "info", "bazel-bin").stdout.strip()
+        evidence = fixture.verify(Path(directory) / fixture.output)
+        return f"{evidence}, {sandbox.group(1)}"
+    finally:
+        try:
+            command([*startup, "shutdown"], "server shutdown", cwd=work, timeout=30)
+        except Failure as ex:
+            print(f"{fixture.name} {mode} [server shutdown]: {ex}", file=sys.stderr)
+
+
+def check(native, stock, selection, base):
+    print(
+        f"Native {version([native, '--version'])}; SHA-256 {digest(native)}", flush=True
+    )
+    print(
+        f"Host {platform.system()} {platform.machine()} {platform.release()}",
+        flush=True,
+    )
+    failures = []
+    for language in selection:
+        work = base / language
+        try:
+            fixture = discover(language, base)
+            make_workspace(fixture, work)
+            print(f"{language}: {fixture.version}", flush=True)
+        except Failure as ex:
+            failures.append((language, "setup", ex.phase))
+            print(f"{language} setup [{ex.phase}]: {ex}", file=sys.stderr, flush=True)
+            continue
+        for mode, binary in (
+            ("stock", stock),
+            ("native", native),
+            ("workspace", native),
+        ):
+            try:
+                evidence = exercise(binary, mode, base, fixture, work)
+                print(f"{language} {mode}: PASS ({evidence})", flush=True)
+            except (Failure, OSError, ValueError, BadZipFile) as ex:
+                phase = ex.phase if isinstance(ex, Failure) else "fixture validation"
+                failures.append((language, mode, phase))
+                print(f"{language} {mode} [{phase}]: {ex}", file=sys.stderr, flush=True)
+    if failures:
+        print(
+            "Failed: " + "; ".join("/".join(row) for row in failures), file=sys.stderr
+        )
+        return 1
+    print(f"PASS: {len(selection)} toolchains in 3 modes", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("native", type=Path, help="path to the native Bazel executable")
+    parser.add_argument(
+        "--stock", default="bazel", help="stock Bazel or Bazelisk on PATH"
+    )
+    parser.add_argument("--only", action="append", choices=LANGUAGES)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-toolchains-") as temporary:
+        sys.exit(
+            check(
+                args.native.resolve(),
+                args.stock,
+                tuple(dict.fromkeys(args.only)) if args.only else LANGUAGES,
+                Path(temporary),
+            )
+        )
