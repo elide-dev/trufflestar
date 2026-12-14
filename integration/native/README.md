@@ -172,3 +172,5 @@ gh workflow run benchmarks.yml --ref main -f diagnose=true -f verified_run_id="$
 The `warm-rpc-diagnostics` artifact contains client output times since process launch and Bazel phase times relative to server command initialization. Client timestamps record when the parent read each marker. Linux samples the client main thread's wait channel and process thread count every 100 ms during stalls. A wait channel of `0` is inconclusive. Raw gRPC traffic and profile files stay out of the artifact.
 
 The idle control verifies rejection of a stopped process with zero retired instructions. An unavailable, zero or multiplexed counter during an actual trial still fails the job. Diagnostic traces and newly recorded incomplete samples are ineligible for comparison via `tools/report-bench`.
+
+See the [RPC diagnosis](results/rpc-diagnostics.md) for stalls after the build success message and the [held-out project matrix](results/trufflecel-incremental.md) for warm module reuse and edit latency.

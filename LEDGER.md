@@ -6,10 +6,7 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 
 ## Next parallel batch
 
-Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it after each merge. Pick additional tasks only after checking dependencies and active worktrees. Prefer preventing wrong results over increasing raw parse counts.
-
-* Assign PERF-02 to measure a held-out workspace. Keep timestamp waits in tail statistics.
-* Assign NATIVE-05 independently for Linux arm64 qualification and Windows scope.
+Only NATIVE-05 remains open. Verify the Linux arm64 package before closing it. Keep further performance experiments separate from platform qualification.
 
 ## Worker contract
 
@@ -71,7 +68,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | NATIVE-04 | done | CORE-04 | integration/native/client.patch | Preserve VM-shaped application arguments after the run separator in batch mode. Reject unsupported server JVM flags explicitly. | integration/native/check-arguments |
 | NATIVE-05 | open | CORE-04 | integration/native/platforms | Verify Linux arm64 and scope a Windows port. Exercise launch, extraction, sandbox, daemon reuse and shutdown per host. | - |
 | NATIVE-06 | done | CORE-04 | integration/native/check-scratch | Check real sandboxed actions and worker reuse on glibc and musl. Document optional profiler, tool and registry dependencies. | integration/native/results/projects-973f6d9.md |
-| PERF-02 | open | BZL-02 PERF-01 | tools/bench-build | Measure hot module reuse, edits and unchanged builds on a held-out project with interpreter and JIT controls, instructions, RSS and tail latency. | - |
+| PERF-02 | done | BZL-02 PERF-01 | tools/bench-build | Measure hot module reuse, edits and unchanged builds on a held-out project with interpreter and JIT controls, instructions, RSS and tail latency. | integration/native/results/trufflecel-incremental.md |
 <!-- /tasks -->
 
 ## Verification and promotion
