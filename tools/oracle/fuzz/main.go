@@ -75,6 +75,12 @@ result = [flat, nested, x]`, x, start, r.IntN(25), r.IntN(5)+1, r.IntN(9))
 		source = fmt.Sprintf(`d = {"a": %s, "b": %s}
 pairs = [[i, i + %d] for i in range(%d)]
 by_key = {k %% %d: v for k, v in pairs if v != 0}
+alias = pairs
+pairs.append([d["a"], d["b"]])
+alias[-1][0] = d["b"]
+pairs.extend([[], [len(pairs)]])
+d.update(extra = alias)
+d["b"] = len(alias)
 result = [d.get("z", None), d.keys(), d.items(), d | {"a": %d}, by_key]`, x, y, step, r.IntN(20), r.IntN(4)+1, start)
 	case 5:
 		source = fmt.Sprintf("x = %s\nresult = [(x if x else %s), (x == 0 or x // x), (True or fail(\"dead\"))]", x, y)
@@ -84,7 +90,7 @@ result = [d.get("z", None), d.keys(), d.items(), d | {"a": %d}, by_key]`, x, y, 
 xs = [%s, %s, %d, %d]
 bucket = {i: by_bucket(i) for i in xs}
 lookup = bucket.get
-result = [sorted(xs, key=by_bucket, reverse=True), sorted(xs, key=lookup),
+result = [sorted(xs, key=lambda n: by_bucket(n), reverse=True), sorted(xs, key=lookup),
           min(xs), max(*xs), int(str(xs[-1])), min(xs, key=lookup)]`, x, y, start, stop)
 	case 6:
 		// Keep strings ASCII so UTF-8 byte and UTF-16 code-unit indexing coincide.

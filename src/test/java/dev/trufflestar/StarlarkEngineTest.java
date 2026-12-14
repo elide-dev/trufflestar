@@ -163,6 +163,51 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void indexedAssignmentEvaluatesRightThenReceiverThenIndexOnce() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        xs = [0]
+        def trace(label, value):
+            record(label)
+            return value
+        def write():
+            trace("receiver", xs)[trace("index", 0)] = trace("right", 42)
+        write()
+        record(xs)
+        """);
+    assertEquals(
+        List.of(
+            List.of("right"),
+            List.of("receiver"),
+            List.of("index"),
+            List.of(List.of(BigInteger.valueOf(42)))),
+        host.calls);
+  }
+
+  @Test
+  public void loadedClosureCannotMutateCapturedState() {
+    for (String write : List.of("xs[0] = 2", "xs.append(2)", "d.update(a=2)", "d['a'] = 2")) {
+      var host = new Host();
+      host.sources.put(
+          ":frozen.bzl",
+          """
+          def make():
+              xs = [1]
+              d = {"a": 1}
+              return lambda: (xs, d)
+          data = make()
+          """);
+      var failure =
+          assertThrows(
+              EvaluationException.class,
+              () -> host.run("load(':frozen.bzl', 'data')\nxs, d = data()\n" + write));
+      assertTrue(failure.getMessage(), failure.getMessage().contains("trying to mutate a frozen"));
+      assertEquals(3, failure.location().line());
+    }
+  }
+
+  @Test
   public void cyclesAreReportedAtLoadAndFunctionSites() {
     var host = new Host();
     host.sources.put(":a.bzl", "load(':b.bzl','B')\nA = B");

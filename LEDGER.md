@@ -9,7 +9,7 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it after each merge. Pick additional tasks only after checking dependencies and active worktrees. Prefer preventing wrong results over increasing raw parse counts.
 
 * **Language compatibility.** The AST and value helpers are separate. The Go fixture inventory (GO-01) and token handling (LEX-01) can proceed independently. Coordinate any baseline promotions with the integrator.
-* **Host behavior.** The existing bridge preserves aliases and resolved labels. Test guest-side mutation (VAL-01) with real host callbacks. Schedule the evaluation limits (HOST-06) separately because both tasks edit `Execution.java`. Reserve the Bazel adapter for call frames and locations (HOST-05) before assigning another bridge task.
+* **Host behavior.** The existing bridge preserves aliases and resolved labels. Guest writes are checked against loaded macros and frozen modules. Cyclic containers (VAL-06), range conversion (HOST-08) and evaluation limits (HOST-06) share `Execution.java`. Schedule them separately. Reserve the Bazel adapter for call frames and locations (HOST-05) before assigning another bridge task.
 * **Bazel and native coverage.** Capture extension traces (BZL-01) and command behavior (NATIVE-01) independently of interpreter changes. Use the native and stock checks below before expanding package selection.
 
 ## Worker contract
@@ -42,11 +42,13 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | PERF-01 | open | CORE-04 | tools/bench_metrics.py tools/bench-build | Explain the 780 ms warm outliers using a client/server trace. Reproduce and classify missing counters without admitting partial reports. Confirm on hwbench. | - |
 | CPP-01 | open | CORE-04 | integration/native/sanitizers | Run ASan and UBSan on a focused extracted client or JNI fixture with positive and failing controls. Report toolchain, scope and runtime separately. | - |
 | HOST-02 | done | HOST-01 | BazelBuildEvaluator.java | Round-trip Label objects including external and remapped labels. Preserve owner context, equality and hashing. | integration/bazel/cases/HOST-02.owner.star |
-| VAL-01 | open | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | - |
+| VAL-01 | done | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | integration/bazel/cases/VAL-01.indexed.star |
 | VAL-02 | open | VAL-00 | Numbers.java | Check float literals and true division including zero, precision, infinities, coercion and hash equality. | - |
 | VAL-03 | done | VAL-00 | Builtins.java | Match max, min, int, zip, enumerate, reversed and sorted key behavior with arity and error cases. | integration/bazel/cases/VAL-03.loaded-key.star |
 | VAL-04 | done | VAL-00 | StringMethods.java | Match format fields, percent formatting, split, strip, replace and bounds with invalid format cases. | integration/bazel/cases/VAL-04.tuple.star |
 | VAL-05 | done | VAL-00 | Sequences.java | Add real immutable hashable tuples, tuple keys, varargs and dictionary item pairs. Distinguish tuple and list equality. | src/test/java/dev/trufflestar/StarlarkEngineTest.java |
+| VAL-06 | open | VAL-01 | Execution.java Values.java StringMethods.java | Support cyclic values with bounded equality, repr, freeze and host transfer. Keep graph limits and iteration checks. | - |
+| VAL-07 | open | VAL-01 | Sequences.java Targets.java Lowering.java integration/bazel/check-query | Match remaining list and dictionary methods and augmented indexed writes. Replace the list.index negative control with another unsupported case that fails after registering a rule. | - |
 | AST-01 | done | AST-00 | Subscripts.java | Match slicing, defaults, clipping, negative steps and zero-step errors for strings and lists. | integration/bazel/cases/AST-01.bounds.star |
 | AST-02 | done | AST-00 | Targets.java | Support assignment and loop unpacking with arity checks before mutation and correct local slots. | integration/bazel/cases/AST-02.nested.star |
 | AST-03 | done | AST-00 | Comprehensions.java | Match nested generators, filters, dictionary comprehensions, shadowing, duplicate keys and step limits. | src/test/java/dev/trufflestar/StarLanguageTest.java |
@@ -56,6 +58,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | AST-07 | done | AST-00 VAL-05 | Lowering.java Expression.java | Wire tuple literals, slicing and tuple-producing expressions to the immutable tuple type. | integration/bazel/cases/AST-07.slices.star |
 | HOST-03 | done | VAL-05 | BazelBuildEvaluator.java BazelSmoke.java | Preserve tuple types and nesting across both conversion directions. Replace the obsolete negative tuple probe. | integration/bazel/BazelSmoke.java |
 | HOST-04 | done | AST-05 HOST-02 | BazelBuildEvaluator.java | Round-trip structs, depsets and providers using host identity, fields and callable semantics. | integration/bazel/cases/HOST-04.providers.star |
+| HOST-08 | open | HOST-04 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java | Round-trip range values with Bazel without materializing large ranges. Compare repr, equality, negative strides and nested values. | - |
 | HOST-05 | open | HOST-01 | BazelBuildEvaluator.java BazelSmoke.java | Match macro call frames, load stacks, locations and step accounting. Prove a late error never replays rule registration. | - |
 | HOST-06 | open | HOST-01 | StarlarkEngine.java Execution.java | Enforce per-evaluation bounds for deep, cyclic and large values and cancellation, including repeated failures on the same engine. | - |
 | HOST-07 | done | HOST-01 AST-03 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java Comprehensions.java Statement.java | Prevent loaded Bazel macros from mutating lists and dicts during guest iteration. Protect aliases, permit mutations of their elements, and release the guard on all exits. | integration/bazel/cases/HOST-07.active-list.star |

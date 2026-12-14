@@ -5,6 +5,9 @@ import static org.junit.Assert.*;
 import com.oracle.graal.python.pegparser.sst.CmpOpTy;
 import com.oracle.graal.python.pegparser.sst.OperatorTy;
 import com.oracle.graal.python.pegparser.sst.UnaryOpTy;
+import com.oracle.truffle.api.Truffle;
+import com.oracle.truffle.api.frame.FrameDescriptor;
+import com.oracle.truffle.api.frame.FrameSlotKind;
 import com.oracle.truffle.api.nodes.Node;
 import java.math.BigInteger;
 import java.util.List;
@@ -328,5 +331,104 @@ public final class ValuesTest {
     error("enumerate() missing 1 required positional argument: list", () -> call("enumerate"));
     error("sorted() missing 1 required positional argument: iterable", () -> call("sorted"));
     error("reversed() missing 1 required positional argument: sequence", () -> call("reversed"));
+  }
+
+  @Test
+  public void mutationChecksIdentitiesAndLeavesFailedWritesUnpublished() {
+    var state = new Execution(null);
+    var list = Values.list(List.of(ONE));
+    var other = Values.list(List.of(ONE));
+    var dict = Values.dict(List.of("child"), List.of(list), AT);
+    var tuple = Values.tuple(List.of(dict), AT);
+    error("cyclic guest value", () -> state.replaceList(list, List.of(list), AT));
+    error("cyclic guest value", () -> state.replaceList(list, List.of(tuple), AT));
+    error("cyclic guest value", () -> state.replaceDict(dict, Map.of("self", tuple), AT));
+    assertEquals(List.of(ONE), list);
+    assertSame(list, dict.get("child"));
+    state.replaceList(list, List.of(other, other), AT);
+    state.replaceList(other, List.of(TWO), AT);
+    assertSame(other, list.getFirst());
+    assertSame(other, list.getLast());
+    assertEquals(List.of(List.of(TWO), List.of(TWO)), dict.get("child"));
+    assertThrows(UnsupportedOperationException.class, () -> list.add(TWO));
+    state.replaceDict(dict, Map.of("child", other), AT);
+    assertSame(other, ((Map<?, ?>) tuple.items().getFirst()).get("child"));
+    assertThrows(UnsupportedOperationException.class, () -> dict.put("key", TWO));
+  }
+
+  @Test
+  public void mutationWalkIsIterativeAndVisitsEachSharedContainerOnce() {
+    var state = new Execution(null);
+    var list = Values.list(List.of());
+    Object nested = list;
+    for (int i = 0; i < 20_000; i++) nested = List.of(nested);
+    var chain = List.of(nested);
+    error("cyclic guest value", () -> state.replaceList(list, chain, AT));
+    var foreign = new java.util.ArrayList<Object>();
+    foreign.add(foreign);
+    error("cyclic guest value", () -> state.replaceList(list, List.of(foreign), AT));
+    assertTrue(list.isEmpty());
+    Object dag = List.of(ONE);
+    for (int i = 0; i < 60; i++) dag = List.of(dag, dag);
+    state.replaceList(list, List.of(dag), AT);
+    assertSame(dag, list.getFirst());
+  }
+
+  @Test
+  public void mutationRejectsReadOnlySnapshotsAndOversizeReplacements() {
+    var state = new Execution(null);
+    error(
+        "trying to mutate a frozen list value",
+        () -> state.replaceList(List.of(), List.of(ONE), AT));
+    error(
+        "trying to mutate a frozen dict value",
+        () -> state.replaceDict(Map.of(), Map.of("a", TWO), AT));
+    var list = Values.list(List.of(TWO));
+    error(
+        "result exceeds size limit of 1048576",
+        () -> state.replaceList(list, java.util.Collections.nCopies(1048577, ONE), AT));
+    assertEquals(List.of(TWO), list);
+  }
+
+  @Test
+  public void iterationLocksOnlyTheActiveContainer() {
+    var state = new Execution(null);
+    var list = Values.list(List.of(ONE));
+    var equal = Values.list(List.of(ONE));
+    var dict = Values.dict(List.of("a"), List.of(list), AT);
+    assertTrue(state.enterIteration(list));
+    assertFalse(state.enterIteration(list));
+    assertTrue(state.enterIteration(dict));
+    state.replaceList(equal, List.of(TWO), AT);
+    error(
+        "list value is temporarily immutable due to active for-loop iteration",
+        () -> state.replaceList(dict.get("a"), List.of(), AT));
+    error(
+        "dict value is temporarily immutable due to active for-loop iteration",
+        () -> state.replaceDict(dict, Map.of(), AT));
+    state.leaveIteration(list);
+    state.leaveIteration(dict);
+    state.replaceList(list, List.of(TWO), AT);
+    assertEquals(List.of(TWO), dict.get("a"));
+    state.replaceDict(dict, Map.of(), AT);
+    assertTrue(dict.isEmpty());
+  }
+
+  @Test
+  public void publishedContainersFreezeThroughTupleAndDictionaryAliases() {
+    var state = new Execution(null);
+    var list = Values.list(List.of(ONE));
+    var dict = Values.dict(List.of("items"), List.of(list), AT);
+    var builder = FrameDescriptor.newBuilder();
+    int slot = builder.addSlot(FrameSlotKind.Object, "published", null);
+    var frame = Truffle.getRuntime().createMaterializedFrame(new Object[0], builder.build());
+    frame.setObject(slot, Values.tuple(List.of(dict), AT));
+    state.publish("defs.bzl", new StarLanguage.Module(Map.of("published", slot), frame), AT);
+    error("trying to mutate a frozen list value", () -> state.replaceList(list, List.of(TWO), AT));
+    error("trying to mutate a frozen dict value", () -> state.replaceDict(dict, Map.of(), AT));
+    assertEquals(List.of(ONE), dict.get("items"));
+    var unrelated = Values.list(List.of(ONE));
+    state.replaceList(unrelated, List.of(TWO), AT);
+    assertEquals(List.of(TWO), unrelated);
   }
 }
