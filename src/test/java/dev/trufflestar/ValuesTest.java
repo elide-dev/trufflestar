@@ -224,6 +224,11 @@ public final class ValuesTest {
     var limit = BigInteger.valueOf(1 << 20);
     String message = "result exceeds size limit of 1048576";
     assertEquals(limit, call("len", call("range", limit)));
+    var full = call("range", limit);
+    error(message, () -> call("zip", full, full));
+    error(message, () -> call("enumerate", full));
+    error(message, () -> call("int", "f".repeat(262145), BigInteger.valueOf(16)));
+    assertEquals(List.of(), call("zip", full, List.of()));
     error(message, () -> call("range", limit.add(ONE)));
     error(message, () -> Values.binary(OperatorTy.Mult, ONE.shiftLeft(1 << 20), TWO, AT));
     error(message, () -> Values.binary(OperatorTy.Mult, limit, List.of(ONE, TWO), AT));
@@ -258,5 +263,70 @@ public final class ValuesTest {
     error(
         "incomplete format pattern ends with %: \"%\"",
         () -> Values.binary(OperatorTy.Mod, "%", ONE, AT));
+  }
+
+  @Test
+  public void extremaUseTheFirstTiedItemAndCompareInInputOrder() {
+    var first = Values.list(List.of(ONE));
+    var second = Values.list(List.of(ONE));
+    assertSame(first, call("max", first, second));
+    assertSame(first, call("min", List.of(first, second)));
+    assertSame(
+        first,
+        Values.builtin(
+            "min", List.of(first, second), Map.of("key", new Expression.Builtin("len")), AT));
+    assertEquals(TWO, call("max", call("range", BigInteger.valueOf(3))));
+    assertEquals(false, call("min", true, false));
+    error("expected at least one item", () -> call("max", List.of()));
+    error("type 'string' is not iterable", () -> call("min", "abc"));
+    error("unsupported comparison: int <=> string", () -> call("max", List.of(ONE), List.of("a")));
+    error(
+        "unsupported comparison: int <=> string",
+        () -> Values.builtin("sorted", List.of(List.of(ONE, "a")), Map.of("reverse", true), AT));
+  }
+
+  @Test
+  public void intValidatesTheSignPrefixAndExplicitBase() {
+    assertEquals(ONE, call("int", true));
+    assertEquals(ZERO, call("int", false));
+    assertEquals(ONE.negate(), call("int", "-0B01", ZERO));
+    assertEquals(BigInteger.valueOf(2832), call("int", "0b10", BigInteger.valueOf(16)));
+    assertEquals(BigInteger.valueOf(42), call("int", "+042"));
+    assertEquals(ONE.shiftLeft(120), call("int", ONE.shiftLeft(120).toString()));
+    error("invalid base-10 literal: \"0-1\"", () -> call("int", "0-1"));
+    error("invalid base-16 literal: \"0x+1\"", () -> call("int", "0x+1", ZERO));
+    error("invalid base-10 literal: \"0x1\"", () -> call("int", "0x1"));
+    error("invalid base 1 (want 2 <= base <= 36)", () -> call("int", "1", ONE));
+    error(
+        "got 2147483648 for base, want value in signed 32-bit range",
+        () -> call("int", "1", ONE.shiftLeft(31)));
+    error(
+        "int() got named argument for positional-only parameter 'x'",
+        () -> Values.builtin("int", List.of(), Map.of("x", true), AT));
+    error(
+        "int() got multiple values for argument 'base'",
+        () -> Values.builtin("int", List.of("1", TWO), Map.of("base", TWO), AT));
+  }
+
+  @Test
+  public void tupleRowsAndReversedListsKeepShallowAliases() {
+    var child = Values.list(List.of(ONE));
+    var input = Values.list(List.of(child, "last"));
+    var zipped = (List<?>) call("zip", input, List.of("a"));
+    assertEquals(1, zipped.size());
+    var pair = (StarlarkEngine.Tuple) zipped.getFirst();
+    assertSame(child, pair.items().getFirst());
+    assertEquals("a", pair.items().getLast());
+    var indexed = (List<?>) call("enumerate", input, ONE.negate());
+    assertEquals(new StarlarkEngine.Tuple(List.of(ZERO, "last")), indexed.getLast());
+    assertSame(child, ((StarlarkEngine.Tuple) indexed.getFirst()).items().getLast());
+    var reverse = (List<?>) call("reversed", input);
+    assertSame(child, reverse.getLast());
+    assertSame(child, input.getFirst());
+    assertEquals(List.of(), call("zip"));
+    error("type 'NoneType' is not iterable", () -> call("zip", List.of(), Values.NONE));
+    error("enumerate() missing 1 required positional argument: list", () -> call("enumerate"));
+    error("sorted() missing 1 required positional argument: iterable", () -> call("sorted"));
+    error("reversed() missing 1 required positional argument: sequence", () -> call("reversed"));
   }
 }

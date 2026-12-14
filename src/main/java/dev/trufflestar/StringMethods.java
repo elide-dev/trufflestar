@@ -285,7 +285,7 @@ final class StringMethods {
   }
 
   // Bazel suggests a nearby parameter name based on case-insensitive edit distance.
-  private static String keywordHint(String key, List<String> params) {
+  static String keywordHint(String key, List<String> params) {
     int best = Math.min(5, (key.length() + 1) / 2);
     String hint = "";
     for (String param : params) {
@@ -340,7 +340,7 @@ final class StringMethods {
     return value;
   }
 
-  private static int intArg(Object value, String param, Node at) {
+  static int intArg(Object value, String param, Node at) {
     BigInteger n = (BigInteger) value;
     if (n.bitLength() > 31)
       throw new StarException(

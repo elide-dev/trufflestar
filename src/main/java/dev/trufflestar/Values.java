@@ -158,7 +158,7 @@ final class Values {
       }
       return Integer.compare(a.size(), b.size());
     }
-    throw new StarException("cannot order " + type(x) + " and " + type(y), at);
+    throw new StarException("unsupported comparison: " + type(x) + " <=> " + type(y), at);
   }
 
   static Object key(Object x, Node at) {

@@ -14,6 +14,7 @@ import com.oracle.truffle.api.source.SourceSection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 abstract class Expression extends Node {
   private final SourceSection source;
@@ -278,6 +279,10 @@ abstract class Expression extends Node {
       var args = arguments.args;
       var kwargs = arguments.kwargs;
       if (method != null) return Values.method(fn, method, args, kwargs, this);
+      return dispatch(fn, args, kwargs);
+    }
+
+    Object dispatch(Object fn, List<Object> args, Map<String, Object> kwargs) {
       if (fn instanceof Builtin builtin) return Values.builtin(builtin.name(), args, kwargs, this);
       var state = StarLanguage.MODULES.get(this);
       if (fn instanceof StarlarkEngine.Callable callback)
