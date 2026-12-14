@@ -36,22 +36,66 @@ def check(binary, root, stock):
         return result
 
     if not stock:
+        strict = "--experimental_strict_native_bazel"
+        javabase = f"--server_javabase={root.resolve()}/selected-jdk"
         flags = [
-            "-XX:+UseG1GC",
-            "-XX:+UseCompactObjectHeaders",
-            "-XX:G1PeriodicGCInterval=60000",
+            "--host_jvm_args=-XX:+UseG1GC",
+            "--host_jvm_args=-XX:+UseCompactObjectHeaders",
+            "--host_jvm_args=-XX:G1PeriodicGCInterval=60000",
+            "--host_jvm_args=--add-opens=java.base/java.lang=ALL-UNNAMED",
+            "--host_jvm_debug",
+            "--extra_classpath=extra.jar",
+            javabase,
         ]
-        for flag in flags:
-            error = run("--batch", "--host_jvm_args=" + flag, "version", success=False)
-            if "Unsupported HotSpot option" not in error.stderr:
+
+        def check_diagnostic(result, *expected):
+            for fragment in ("--bazelrc=.bazelrc.jvm", *expected):
+                if fragment not in result.stderr:
+                    raise SystemExit(f"Missing {fragment!r} in {result.stderr}")
+
+        names = [
+            flag.split("=")[0] if flag.startswith(("--extra_", "--server_")) else flag
+            for flag in flags
+        ]
+        check_diagnostic(run("--batch", *flags, "version"), *names)
+        for flag, name in zip(flags, names):
+            error = run("--batch", flag, strict, "version", success=False)
+            check_diagnostic(error, strict, name)
+            if error.returncode != 2:
                 raise SystemExit(error.stderr)
-        (workspace / ".bazelrc").write_text(
-            "".join("startup --host_jvm_args=" + f + "\n" for f in flags)
+
+        rc = workspace / ".bazelrc"
+        rc.write_text("".join(f"startup {flag}\n" for flag in flags))
+        check_diagnostic(run("--batch", "version"), rc.name, *names)
+        error = run("--batch", strict, "version", success=False)
+        check_diagnostic(error, rc.name, strict, *names)
+        rc.write_text(rc.read_text() + f"startup {strict}\n")
+        check_diagnostic(run("--batch", "version", success=False), strict, *names)
+        override = "--noexperimental_strict_native_bazel"
+        try:
+            version = run(override, "--host_jvm_args=-Dkeep=true", "version")
+            check_diagnostic(version, rc.name, *names)
+            args = (root / "out/server/cmdline").read_bytes().split(b"\0")
+            if javabase.encode() not in args or b"-Dkeep=true" not in args:
+                raise SystemExit(f"Lost server startup options: {args}")
+            for flag in flags[:-1]:
+                if (
+                    flag.encode() in args
+                    or flag.removeprefix("--host_jvm_args=").encode() in args
+                ):
+                    raise SystemExit(f"Forwarded unsupported option: {flag}")
+        finally:
+            run(override, "shutdown")
+            rc.unlink()
+        run(
+            "--batch",
+            strict,
+            "--host_jvm_debug",
+            "--nohost_jvm_debug",
+            "--host_jvm_args=-Dkeep=true",
+            "--host_jvm_args=-XX:ActiveProcessorCount=2",
+            "version",
         )
-        version = run("--batch", "version")
-        if version.stderr.count("Ignoring HotSpot tuning") != len(flags):
-            raise SystemExit(version.stderr)
-        (workspace / ".bazelrc").unlink()
     tail = [
         "-Dtrufflestar.workspace=true",
         "-Xmx2m",

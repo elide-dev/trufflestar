@@ -14,23 +14,27 @@ HERE = Path(__file__).resolve().parent
 def check(source, compiler, work):
     start = time.monotonic()
     cpp = source / "src/main/cpp"
-    patch = (
-        (HERE.parent / "client.patch")
-        .read_text()
-        .split("--- a/src/main/cpp/startup_options.h")[0]
-    )
-    target = work / "blaze.cc"
-    target.write_bytes((cpp / "blaze.cc").read_bytes())
-    subprocess.run(["patch", "-p4"], cwd=work, input=patch, text=True, check=True)
-    text = target.read_text()
-    for name, begin, end in [
+    patch = (HERE.parent / "client.patch").read_text()
+    for name, filename, begin, end in [
         (
             "classifier",
-            "static bool IsNativeImageOption(",
-            "static vector<string> GetServerExeArgs(",
+            "startup_options.cc",
+            "bool IsNativeImageOption(",
+            "void StartupOptions::RegisterNullaryStartupFlag(",
         ),
-        ("transport", "  bool application_args = false;", "  GoToWorkspace("),
+        (
+            "transport",
+            "blaze.cc",
+            "  bool application_args = false;",
+            "  GoToWorkspace(",
+        ),
     ]:
+        start_file = patch.index(f"--- a/src/main/cpp/{filename}\n")
+        section = patch[start_file:].split("\n--- a/", 1)[0] + "\n"
+        target = work / filename
+        target.write_bytes((cpp / filename).read_bytes())
+        subprocess.run(["patch", "-p4"], cwd=work, input=section, text=True, check=True)
+        text = target.read_text()
         i = text.index(begin)
         (work / f"{name}.inc").write_text(text[i : text.index(end, i)])
     print(subprocess.check_output([compiler, "--version"], text=True).splitlines()[0])

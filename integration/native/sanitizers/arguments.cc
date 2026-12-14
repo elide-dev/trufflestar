@@ -36,6 +36,14 @@ int main(int argc, char** argv) {
     volatile int limit = INT_MAX;
     return limit + argc;
   }
+  for (const auto& arg : {"-XX:+UseG1GC", "-XX:-UseCompactObjectHeaders",
+                          "-XX:G1PeriodicGCInterval=60000", "-XX:+UseZGC"}) {
+    assert(IsHotSpotOption(arg));
+  }
+  for (const auto& arg : {"-XX:+PrintGC", "-XX:ActiveProcessorCount=8",
+                          "-Dflag=-XX:+UseG1GC", "-XX:+UseG1GCextra"}) {
+    assert(!IsHotSpotOption(arg));
+  }
   const vector<string> flags = {"-Xms4m", "-Xmx", "-Xmn1m", "-XX:+UseG1GC",
                                 "-Xss1m", "-Dfoo=1"};
   vector<string> args = {"//:app", "--", "", "--", "--trufflestar-arg=hello",

@@ -25,6 +25,27 @@ Skyframe can reuse an unchanged package without executing its BUILD file. When a
 
 Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown.
 
+## Sharing startup options with JVM Bazel
+
+Keep common settings such as `startup --host_jvm_args=-Xmx4g` in the workspace `.bazelrc`. Move JVM-only startup lines into a separate `.bazelrc.jvm` file, for example
+
+```bazelrc
+startup --host_jvm_args=-XX:+UseG1GC
+startup --server_javabase=/path/to/jdk
+```
+
+Load that file explicitly when running JVM Bazel. A named `--config` takes effect too late to choose startup options.
+
+```sh
+bazel --bazelrc=.bazelrc.jvm build //...
+./dist/bazel-native build //...
+./dist/bazel-native --experimental_strict_native_bazel build //...
+```
+
+By default, native Bazel warns and continues for both rc and command-line settings. It skips known HotSpot options such as collector selection, G1 periodic collection intervals and compact object headers, JVM arguments outside the native runtime syntax, `--host_jvm_debug` and `--extra_classpath`. It passes the selected `--server_javabase` path to the server for reporting and future JVM class loading. The server still runs as a native executable and does not load classes from that JDK.
+
+Use the startup flag `--experimental_strict_native_bazel` to make these warnings fatal. The last setting wins, so `--noexperimental_strict_native_bazel` can override a native rc file. Other `-XX:` options go to Native Image for validation. Unknown options and invalid runtime values can still fail startup.
+
 ## BuildBuddy
 
 The native client reads the workspace rc directly. With the [organization header configured](../../tools/VERIFY.md#buildbuddy), select the remote profile explicitly. This manual probe opts a BUILD package into TruffleStar, asks for a fresh remote action and downloads the output.
@@ -152,7 +173,7 @@ The project check compares `query --output=label_kind //...` byte for byte with 
 ## Current limits
 
 * Tested on Linux x86-64 and macOS arm64. Each daemon retains its own state until shutdown. Choose a single BUILD package, .bzl files or workspace mode. All three require an explicit selector.
-* `--host_jvm_args` accepts Native Image runtime properties and memory options. JVM debugging, a replacement server JDK and extra classpath entries are unsupported. The batch client quotes the application arguments after the `run` separator so the runtime cannot consume them as VM options. [The argument check](check-arguments) compares batch and daemon output. The native client warns and skips HotSpot G1 selection, G1 periodic collection intervals and compact object headers in shared rc files. It rejects those settings on the command line. The image uses its build-time collector and object layout.
+* [Startup compatibility](#sharing-startup-options-with-jvm-bazel) applies to server options. The batch client quotes application arguments after the `run` separator so the runtime cannot consume them as VM options. [The argument check](check-arguments) covers startup settings and compares batch and daemon output.
 * This is an experimental build. The agent trace covers a small set of commands. Other rules, plugins, repository fetches and remote services can require more metadata. Check the [language limits](../../README.md#limits) before opting a package in.
 
 ## Additional native checks

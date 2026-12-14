@@ -81,3 +81,48 @@
      }
  
      @Override
+--- a/src/main/java/com/google/devtools/build/lib/runtime/HostJvmStartupOptions.java
++++ b/src/main/java/com/google/devtools/build/lib/runtime/HostJvmStartupOptions.java
+@@ -30,12 +30,20 @@
+ public class HostJvmStartupOptions extends OptionsBase {
+
+   @Option(
++      name = "experimental_strict_native_bazel",
++      defaultValue = "false",
++      documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
++      effectTags = {OptionEffectTag.UNKNOWN},
++      help = "Fail on JVM startup settings that native Bazel would warn about.")
++  public boolean experimentalStrictNativeBazel;
++
++  @Option(
+       name = "server_javabase",
+       defaultValue = "", // NOTE: purely decorative! See BlazeServerStartupOptions.
+       valueHelp = "<jvm path>",
+       documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
+       effectTags = {OptionEffectTag.UNKNOWN},
+-      help = "Path to the JVM used to execute Bazel itself.")
++      help = "Records the selected JDK. Native Bazel does not use it for class loading yet.")
+   public String serverJavabase;
+
+   @Option(
+@@ -45,7 +53,7 @@
+       valueHelp = "<jvm_arg>",
+       documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
+       effectTags = {OptionEffectTag.UNKNOWN},
+-      help = "Flags to pass to the JVM executing Blaze.")
++      help = "Native Image runtime options. Known HotSpot-only settings trigger a warning.")
+   public List<String> hostJvmArgs;
+
+   @Option(
+@@ -53,10 +61,7 @@
+       defaultValue = "null", // NOTE: purely decorative!  See BlazeServerStartupOptions.
+       documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
+       effectTags = {OptionEffectTag.UNKNOWN},
+-      help =
+-          "Convenience option to add some additional JVM startup flags, which cause "
+-              + "the JVM to wait during startup until you connect from a JDWP-compliant debugger "
+-              + "(like Eclipse) to port 5005.",
++      help = "Requests JVM debugging, which native Bazel does not support.",
+       expansion = {
+         "--host_jvm_args=-agentlib:jdwp=transport=dt_socket,server=y,address=5005",
+       })

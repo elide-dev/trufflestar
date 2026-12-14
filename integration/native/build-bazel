@@ -166,6 +166,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
         fork / "src/main/java/net/starlark/java/eval/Eval.java",
         lib / "packages/PackageFactory.java",
         lib / "skyframe/PackageFunction.java",
+        lib / "runtime/HostJvmStartupOptions.java",
         lib / "runtime/commands/info/JavaHomeInfoItem.java",
         lib / "bazel/repository/decompressor/CompressedTarFunction.java",
     )
