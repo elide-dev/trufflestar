@@ -254,14 +254,14 @@ public final class ValuesTest {
     error("cannot repeat bool", () -> Values.binary(OperatorTy.Mult, true, ONE, AT));
     error("range expects 1 to 3 arguments, got 0", () -> call("range"));
     error("fail: 1 2", () -> call("fail", ONE, TWO));
-    error("key not found in dictionary", () -> Values.index(Map.of(), "k", AT));
-    error("unhashable type: list", () -> method(Map.of(), "get", List.of()));
+    error("key \"k\" not found in dictionary", () -> Values.index(Map.of(), "k", AT));
+    error("unhashable type: 'list'", () -> method(Map.of(), "get", List.of()));
     error("expected string, got int", () -> method(",", "join", List.of(ONE)));
     error(
         "join does not accept named arguments",
         () -> Values.method(",", "join", List.of(), Map.of("items", List.of()), AT));
     error(
-        "get does not accept named arguments",
+        "get() got named argument for positional-only parameter 'key'",
         () -> Values.method(Map.of(), "get", List.of(), Map.of("key", "k"), AT));
     error(
         "incomplete format pattern ends with %: \"%\"",

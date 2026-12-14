@@ -109,6 +109,16 @@ final class Lowering {
       var site = at(stmt);
       if (stmt instanceof StmtTy.Assign assign) {
         body.add(new Statement.Assign(site, targets.binding(assign), expression(assign.value)));
+      } else if (stmt instanceof StmtTy.AugAssign assign
+          && (assign.target instanceof ExprTy.Subscript || scope == Scope.FUNCTION)) {
+        checkOperator(site, assign.op);
+        body.add(
+            new Targets.Augmented(
+                site,
+                assign.op,
+                targets.binding(assign),
+                assign.target instanceof ExprTy.Subscript ? null : expression(assign.target),
+                expression(assign.value)));
       } else if (stmt instanceof StmtTy.FunctionDef def
           && (scope == Scope.MODULE || scope == Scope.SCRIPT)) {
         body.add(function(def));
@@ -136,12 +146,6 @@ final class Lowering {
                   targets.binding(loop),
                   expression(loop.iter),
                   block(loop.body, loopDepth + 1)));
-        } else if (stmt instanceof StmtTy.AugAssign assign) {
-          body.add(
-              new Statement.Assign(
-                  site,
-                  targets.binding(assign),
-                  binary(site, assign.op, expression(assign.target), expression(assign.value))));
         } else if (loopDepth > 0
             && (stmt instanceof StmtTy.Break || stmt instanceof StmtTy.Continue)) {
           body.add(new Statement.Jump(site, stmt instanceof StmtTy.Break));
@@ -309,10 +313,14 @@ final class Lowering {
     return items(exprs).stream().map(this::expression).toArray(Expression[]::new);
   }
 
-  private Expression binary(SourceSection site, OperatorTy op, Expression left, Expression right) {
+  private void checkOperator(SourceSection site, OperatorTy op) {
     if (op == OperatorTy.Pow || op == OperatorTy.MatMult || op == OperatorTy.Div) {
       throw new StarException("unsupported operator " + op, site);
     }
+  }
+
+  private Expression binary(SourceSection site, OperatorTy op, Expression left, Expression right) {
+    checkOperator(site, op);
     return new Expression.Binary(site, op, left, right);
   }
 

@@ -146,16 +146,18 @@ abstract class Expression extends Node {
 
     @Override
     Object execute(VirtualFrame frame) {
-      Object a = left.execute(frame);
-      Object b = right.execute(frame);
+      return apply(op, left.execute(frame), right.execute(frame), this);
+    }
+
+    static Object apply(OperatorTy op, Object a, Object b, Node at) {
       if (op == OperatorTy.Add || op == OperatorTy.BitOr) {
         String symbol = op == OperatorTy.Add ? "+" : "|";
         if (a instanceof StarlarkEngine.HostValue x)
-          return StarLanguage.MODULES.get(this).combine(this, symbol, x, b, true);
+          return StarLanguage.MODULES.get(at).combine(at, symbol, x, b, true);
         if (b instanceof StarlarkEngine.HostValue y)
-          return StarLanguage.MODULES.get(this).combine(this, symbol, y, a, false);
+          return StarLanguage.MODULES.get(at).combine(at, symbol, y, a, false);
       }
-      return Values.binary(op, a, b, this);
+      return Values.binary(op, a, b, at);
     }
   }
 

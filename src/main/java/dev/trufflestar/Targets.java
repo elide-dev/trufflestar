@@ -1,6 +1,7 @@
 package dev.trufflestar;
 
 import com.oracle.graal.python.pegparser.sst.ExprTy;
+import com.oracle.graal.python.pegparser.sst.OperatorTy;
 import com.oracle.graal.python.pegparser.sst.SSTNode;
 import com.oracle.graal.python.pegparser.sst.StmtTy;
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
@@ -62,7 +63,7 @@ final class Targets {
 
   void resolve(StmtTy statement) {
     // Writing a container element does not declare or shadow its receiver.
-    if (statement instanceof StmtTy.Assign && target(statement) instanceof ExprTy.Subscript) return;
+    if (!(statement instanceof StmtTy.For) && target(statement) instanceof ExprTy.Subscript) return;
     visitNames(
         target(statement),
         name -> {
@@ -72,7 +73,7 @@ final class Targets {
 
   Binding binding(StmtTy statement) {
     ExprTy lhs = target(statement);
-    if (statement instanceof StmtTy.Assign && lhs instanceof ExprTy.Subscript sub) {
+    if (!(statement instanceof StmtTy.For) && lhs instanceof ExprTy.Subscript sub) {
       if (sub.slice instanceof ExprTy.Slice) throw lowering.error(sub, "cannot assign a slice");
       return new IndexBinding(
           lowering.at(sub), lowering.expression(sub.value), lowering.expression(sub.slice));
@@ -121,7 +122,7 @@ final class Targets {
       }
       case StmtTy.For loop -> loop.target;
       case StmtTy.AugAssign assign -> {
-        if (!(assign.target instanceof ExprTy.Name)) {
+        if (!(assign.target instanceof ExprTy.Name || assign.target instanceof ExprTy.Subscript)) {
           throw lowering.error(assign.target, "expected a single name");
         }
         yield assign.target;
@@ -175,6 +176,49 @@ final class Targets {
 
   abstract static class Binding extends Node {
     abstract void write(VirtualFrame frame, Object value);
+  }
+
+  // Unlike ordinary assignment the left side of op= is evaluated first. Keep both
+  // subexpressions in locals so even a side-effecting receiver or index runs once.
+  static final class Augmented extends Statement {
+    private final OperatorTy op;
+    @Child private Binding target;
+    @Child private Expression current;
+    @Child private Expression right;
+
+    Augmented(
+        SourceSection source, OperatorTy op, Binding target, Expression current, Expression right) {
+      super(source);
+      this.op = op;
+      this.target = target;
+      this.current = current;
+      this.right = right;
+    }
+
+    @Override
+    void execute(VirtualFrame frame, Execution state) {
+      if (target instanceof IndexBinding sub) {
+        Object object = sub.receiver.execute(frame);
+        Object key = sub.index.execute(frame);
+        Object old = Values.index(object, key, sub);
+        sub.set(object, key, combine(old, right.execute(frame)));
+      } else {
+        target.write(frame, combine(current.execute(frame), right.execute(frame)));
+      }
+    }
+
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    private Object combine(Object left, Object right) {
+      if (op == OperatorTy.Add && left instanceof List<?> && right instanceof List<?>) {
+        Values.method(left, "extend", List.of(right), Map.of(), this);
+        return left;
+      }
+      if (op == OperatorTy.BitOr && left instanceof Map<?, ?> && right instanceof Map<?, ?>) {
+        Values.method(left, "update", List.of(right), Map.of(), this);
+        return left;
+      }
+      return Expression.Binary.apply(op, left, right, this);
+    }
   }
 
   private static final class IndexBinding extends Binding {

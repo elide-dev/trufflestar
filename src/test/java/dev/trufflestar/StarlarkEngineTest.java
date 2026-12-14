@@ -466,6 +466,27 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void augmentedIndexEvaluatesReceiverAndKeyOnceBeforeTheRightHandSide() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        trace = []
+        table = {"item": 5}
+        def observe(name, value):
+            trace.append(name)
+            return value
+        def rhs():
+            trace.append("rhs")
+            table["item"] = 10
+            return 2
+        observe("receiver", table)[observe("key", "item")] += rhs()
+        record(trace, table["item"])
+        """);
+    assertEquals(
+        List.of(List.of(List.of("receiver", "key", "rhs"), BigInteger.valueOf(7))), host.calls);
+  }
+
+  @Test
   public void hostCanShareItsOwnContainerAcrossReturns() throws Exception {
     var shared = new ArrayList<Object>();
     var host =

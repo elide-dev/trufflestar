@@ -126,8 +126,8 @@ final class Values {
   @TruffleBoundary(transferToInterpreterOnException = false)
   static boolean compare(CmpOpTy op, Object x, Object y, Node at) {
     return switch (op) {
-      case Eq -> x.equals(y);
-      case NotEq -> !x.equals(y);
+      case Eq -> equal(x, y, at);
+      case NotEq -> !equal(x, y, at);
       case Lt -> order(x, y, at) < 0;
       case Gt -> order(x, y, at) > 0;
       case LtE -> order(x, y, at) <= 0;
@@ -142,6 +142,10 @@ final class Values {
       }
       default -> throw new StarException("unsupported comparison " + op, at);
     };
+  }
+
+  static boolean equal(Object x, Object y, Node at) {
+    return x.equals(y);
   }
 
   static int order(Object x, Object y, Node at) {
