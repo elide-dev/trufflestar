@@ -866,4 +866,64 @@ public final class StarlarkEngineTest {
     assertTrue(failure.getMessage(), failure.getMessage().contains("invalid base-10 literal"));
     assertEquals(List.of(List.of("1"), List.of("oops")), host.calls);
   }
+
+  @Test
+  public void repeatedFailuresDoNotPoisonCachedEvaluation() throws Exception {
+    try (var cache = new StarlarkEngine.BuildCache()) {
+      var names = Set.of("record");
+      String code = "x = [None]\nx[0] = x\nrecord(x)\nrecord(x)";
+      for (int i = 0; i < 3; i++) {
+        var limited =
+            new Host() {
+              @Override
+              public long maxHostElements() {
+                return 3;
+              }
+            };
+        var failure =
+            assertThrows(
+                EvaluationException.class, () -> cache.execute("BUILD", code, names, limited));
+        assertEquals("evaluation host element limit exceeded", failure.getMessage());
+        assertEquals(1, limited.calls.size());
+        var interrupted =
+            new Host() {
+              @Override
+              public Object call(
+                  String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+                calls.add(args);
+                Thread.currentThread().interrupt();
+                return null;
+              }
+            };
+        try {
+          assertThrows(
+              InterruptedException.class,
+              () -> cache.execute("BUILD", "record()", names, interrupted));
+          assertEquals(1, interrupted.calls.size());
+        } finally {
+          Thread.interrupted();
+        }
+        var fresh = new Host();
+        cache.execute("BUILD", code, names, fresh);
+        assertEquals(2, fresh.calls.size());
+        assertSame(fresh.calls.get(0).get(0), fresh.calls.get(1).get(0));
+      }
+    }
+  }
+
+  @Test
+  public void acyclicCallAndLoadChainsAreBounded() throws Exception {
+    var host = new Host();
+    var code = new StringBuilder("def f0():\n    return 0\n");
+    for (int i = 1; i <= 110; i++) {
+      code.append("def f" + i + "():\n    return f" + (i - 1) + "()\n");
+      host.sources.put(":" + i + ".bzl", "load(':" + (i - 1) + ".bzl', 'x')\n");
+    }
+    host.sources.put(":0.bzl", "x = 0");
+    var calls = assertThrows(EvaluationException.class, () -> host.run(code + "record(f110())"));
+    assertTrue(calls.getMessage(), calls.getMessage().contains("function call depth"));
+    var loads = assertThrows(EvaluationException.class, () -> host.run("load(':110.bzl', 'x')"));
+    assertTrue(loads.getMessage(), loads.getMessage().contains("module load depth"));
+    assertTrue(host.calls.isEmpty());
+  }
 }

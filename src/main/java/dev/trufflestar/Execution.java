@@ -39,6 +39,7 @@ final class Execution {
   HostException hostFailure;
   InterruptedException interruption;
   private long remaining;
+  private long hostElements;
   long steps;
 
   Execution(TruffleLanguage.Env env) {
@@ -47,6 +48,7 @@ final class Execution {
 
   @TruffleBoundary(transferToInterpreterOnException = false)
   void enterFunction(Statement.Function function, Node site) {
+    if (active.size() >= 100) throw new StarException("function call depth exceeded", site);
     if (!active.add(function.target())) {
       throw new StarException(
           "function '" + function.signature().name() + "' called recursively", site);
@@ -114,8 +116,10 @@ final class Execution {
   void start(String file, Node where) {
     if (loading.isEmpty()) {
       remaining = Math.max(0, host.maxSteps());
+      hostElements = Math.max(0, host.maxHostElements());
       defaults.targets.clear();
     }
+    if (loading.size() >= 100) throw new StarException("module load depth exceeded", where);
     if (!loading.add(file)) {
       throw new StarException("load cycle: " + String.join(" -> ", loading) + " -> " + file, where);
     }
@@ -256,7 +260,10 @@ final class Execution {
 
     private void reserve(int count) {
       if (count > remaining) throw new StarException("host value too large", node);
+      if (count > hostElements)
+        throw new StarException("evaluation host element limit exceeded", node);
       remaining -= count;
+      hostElements -= count;
     }
 
     private void visit(int depth) {
@@ -265,6 +272,8 @@ final class Execution {
     }
 
     Object copy(Object raw, int depth) throws HostException, InterruptedException {
+      // A host callback can interrupt the final statement or a long conversion.
+      if (Thread.interrupted()) throw new InterruptedException();
       visit(depth);
       boolean outbound = transfer == Transfer.ARGUMENTS;
       Object value = outbound ? raw : host.fromHost(raw);

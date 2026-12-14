@@ -228,6 +228,14 @@ public final class StarlarkEngine {
     /** Reports work even if the file failed. Counts statements and iteration steps. */
     default void recordSteps(long count) {}
 
+    /**
+     * Aggregate element budget across host transfers in one evaluation. Counts arguments, container
+     * elements and refreshed snapshots, including the expanded cost of repeated references.
+     */
+    default long maxHostElements() {
+      return 1_000_000;
+    }
+
     /** Cooperative work limit across the entry file, modules and functions. */
     default long maxSteps() {
       return 1_000_000;
