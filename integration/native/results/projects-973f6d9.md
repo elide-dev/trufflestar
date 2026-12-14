@@ -10,6 +10,14 @@ The macOS arm64 executable at [973f6d9](https://github.com/elide-dev/trufflestar
 
 The whole-tree queries compared label and rule kind byte for byte. Build action cache hits were allowed. These runs measure correctness. Timing would depend on cache state and the trace flag.
 
+## Full truffledata run
+
+The follow-up `test --jobs=12 //...` passed all 104 test labels on [stock Bazel](https://app.buildbuddy.io/invocation/cd088c99-743a-484e-8ccf-74da3667c28b) and [native workspace mode](https://app.buildbuddy.io/invocation/9086868f-0221-4565-9aa8-1fb76a767ae0). The sorted lists matched exactly. Each run executed 102 tests and reused the two focused results listed above. The native run had function tracing disabled. Both analyzed 663 targets in 527 packages and configured 39,911 targets. The native run recorded 2,148 remote action cache hits, versus 1,363 for stock. Elapsed times are not a fair performance comparison.
+
+Counting each test once per repository gives 203 passes across the three projects. Only the smoke suite was executed in Komodo.
+
+## Test analysis
+
 The separate `--analyze-tests` run compared unique labels from JSON build events under `build --nobuild --build_tests_only`. Stock and native agreed on 95 configured labels in trufflecel, 104 in truffledata and 413 under `//komodo/...`. Configured target labels and individual test executions are different measures.
 
 On Komodo, both frontends loaded 860 packages and configured 40,505 targets. A separate `cquery 'tests(//komodo/...)'` failed under both evaluators. Bazel reported that `//src/native-linker/desugar:desugar_imports_test` was invisible to `//komodo:test_parser_linker` at komodo/BUILD.bazel line 114. No project sources were edited to bypass this failure.
