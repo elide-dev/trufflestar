@@ -352,6 +352,24 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void chargesEveryGeneratorIterationEvenWhenFiltersRejectIt() {
+    var host =
+        new Host() {
+          @Override
+          public long maxSteps() {
+            return 3;
+          }
+        };
+    var ex =
+        assertThrows(
+            EvaluationException.class,
+            () -> host.run("x = [i for i in [1, 2] for j in [1, 2, 3] if False]"));
+    assertTrue(ex.getMessage(), ex.getMessage().contains("evaluation step limit exceeded"));
+    assertEquals(4, host.steps);
+    assertEquals(new Location("test.star", 1, 5), ex.location());
+  }
+
+  @Test
   public void budgetIncludesNestedLoops() {
     var host =
         new Host() {

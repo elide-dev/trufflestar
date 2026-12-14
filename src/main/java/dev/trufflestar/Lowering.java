@@ -300,7 +300,7 @@ final class Lowering {
     }
     if (expr instanceof ExprTy.Name name) {
       Integer slot = targets.slot(name.id);
-      if (slot != null) return new Expression.Read(section, slot, false);
+      if (slot != null) return targets.read(section, name.id, slot);
       Integer global = globals.get(name.id);
       if (global != null) return new Expression.Read(section, global, true);
       if (state.host.isPredeclared(name.id)) return new Expression.Predeclared(section, name.id);

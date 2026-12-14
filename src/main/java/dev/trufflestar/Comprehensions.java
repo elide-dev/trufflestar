@@ -1,52 +1,133 @@
 package dev.trufflestar;
 
+import com.oracle.graal.python.pegparser.sst.ComprehensionTy;
 import com.oracle.graal.python.pegparser.sst.ExprTy;
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
+import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.SourceSection;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 final class Comprehensions {
   private Comprehensions() {}
 
   static Expression lower(Lowering lowering, Targets targets, SourceSection source, ExprTy expr) {
-    if (!(expr instanceof ExprTy.ListComp comp)
-        || comp.generators == null
-        || comp.generators.length != 1) {
-      throw lowering.unsupported(expr);
+    if (expr instanceof ExprTy.ListComp list) {
+      return lower(lowering, targets, source, list.generators, null, list.element, expr);
     }
-    var generator = comp.generators[0];
-    if (generator.isAsync || !(generator.target instanceof ExprTy.Name name)) {
-      throw lowering.unsupported(comp);
+    if (expr instanceof ExprTy.DictComp dict) {
+      return lower(lowering, targets, source, dict.generators, dict.key, dict.value, expr);
     }
-    // The iterable sees the outer binding, while filters and the element see the new slot.
-    var iterable = lowering.expression(generator.iter);
-    return targets.withTemporary(
-        name,
-        target -> {
-          var filters = lowering.expressions(generator.ifs);
-          var element = lowering.expression(comp.element);
-          return new ListComprehension(source, iterable, target, element, filters);
+    throw lowering.unsupported(expr);
+  }
+
+  private static Expression lower(
+      Lowering lowering,
+      Targets targets,
+      SourceSection source,
+      ComprehensionTy[] generators,
+      ExprTy key,
+      ExprTy value,
+      ExprTy expr) {
+    if (generators == null || generators.length == 0) throw lowering.unsupported(expr);
+    var patterns = new ExprTy[generators.length];
+    for (int i = 0; i < generators.length; i++) {
+      if (generators[i].isAsync) throw lowering.unsupported(expr);
+      patterns[i] = generators[i].target;
+    }
+    // Only the first iterable sees the outer scope. Every target shares the inner scope.
+    var first = lowering.expression(generators[0].iter);
+    return targets.withTemporaries(
+        patterns,
+        bindings -> {
+          var iterables = new Expression[generators.length];
+          var filters = new Expression[generators.length][];
+          iterables[0] = first;
+          for (int i = 0; i < generators.length; i++) {
+            if (i != 0) iterables[i] = lowering.expression(generators[i].iter);
+            filters[i] = lowering.expressions(generators[i].ifs);
+          }
+          Clause next =
+              key == null
+                  ? new ListElement(source, lowering.expression(value))
+                  : new DictEntry(lowering.expression(key), lowering.expression(value));
+          for (int i = generators.length - 1; i >= 0; i--) {
+            next = new Generator(source, iterables[i], bindings[i], filters[i], next);
+          }
+          return new Comprehension(source, next, key != null);
         });
   }
 
-  private static final class ListComprehension extends Expression {
+  private static final class Comprehension extends Expression {
+    @Child private Clause first;
+    private final boolean dictionary;
+
+    Comprehension(SourceSection source, Clause first, boolean dictionary) {
+      super(source);
+      this.first = first;
+      this.dictionary = dictionary;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      var state = StarLanguage.MODULES.get(this);
+      if (dictionary) {
+        var entries = newDict();
+        first.run(frame, state, entries);
+        return finish(entries);
+      }
+      var items = newList();
+      first.run(frame, state, items);
+      return Values.list(items);
+    }
+
+    @TruffleBoundary
+    private static Map<Object, Object> newDict() {
+      return new LinkedHashMap<>();
+    }
+
+    @TruffleBoundary
+    private static List<Object> newList() {
+      return new ArrayList<>();
+    }
+
+    @TruffleBoundary
+    private static Map<Object, Object> finish(Map<Object, Object> entries) {
+      return new Values.GuestDict(entries);
+    }
+  }
+
+  private abstract static class Clause extends Node {
+    abstract void run(VirtualFrame frame, Execution state, Object result);
+  }
+
+  private static final class Generator extends Clause {
+    private final SourceSection source;
     @Child private Expression iterable;
     @Child private Targets.Binding target;
-    @Child private Expression element;
     @Children private final Expression[] filters;
+    @Child private Clause next;
 
-    ListComprehension(
+    Generator(
         SourceSection source,
         Expression iterable,
         Targets.Binding target,
-        Expression element,
-        Expression[] filters) {
-      super(source);
+        Expression[] filters,
+        Clause next) {
+      this.source = source;
       this.iterable = iterable;
       this.target = target;
-      this.element = element;
       this.filters = filters;
+      this.next = next;
+    }
+
+    @Override
+    public SourceSection getSourceSection() {
+      return source;
     }
 
     @ExplodeLoop
@@ -56,17 +137,78 @@ final class Comprehensions {
     }
 
     @Override
-    Object execute(VirtualFrame frame) {
-      var items = Values.iterationItems(iterable.execute(frame), this);
-      var result = new ArrayList<>(items.length);
-      var state = StarLanguage.MODULES.get(this);
-      for (Object item : items) {
+    void run(VirtualFrame frame, Execution state, Object result) {
+      for (Object item : items(iterable.execute(frame))) {
         state.step(this);
         target.write(frame, item);
-        if (!matches(frame)) continue;
-        result.add(element.execute(frame));
+        if (matches(frame)) next.run(frame, state, result);
       }
-      return Values.list(result);
+    }
+
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    private Object[] items(Object value) {
+      var items = Values.iterableOrNull(value);
+      if (items == null) {
+        throw new StarException("type '" + Values.type(value) + "' is not iterable", iterable);
+      }
+      return items.toArray();
+    }
+  }
+
+  private static final class ListElement extends Clause {
+    private final SourceSection source;
+    @Child private Expression element;
+
+    ListElement(SourceSection source, Expression element) {
+      this.source = source;
+      this.element = element;
+    }
+
+    @Override
+    public SourceSection getSourceSection() {
+      return source;
+    }
+
+    @Override
+    void run(VirtualFrame frame, Execution state, Object result) {
+      add(result, element.execute(frame));
+    }
+
+    @SuppressWarnings("unchecked")
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    private void add(Object result, Object value) {
+      var list = (List<Object>) result;
+      Values.checkSize((long) list.size() + 1, this);
+      list.add(value);
+    }
+  }
+
+  private static final class DictEntry extends Clause {
+    @Child private Expression key;
+    @Child private Expression value;
+
+    DictEntry(Expression key, Expression value) {
+      this.key = key;
+      this.value = value;
+    }
+
+    @Override
+    void run(VirtualFrame frame, Execution state, Object result) {
+      Object entryKey = checkedKey(key.execute(frame));
+      put(result, entryKey, value.execute(frame));
+    }
+
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    private Object checkedKey(Object entryKey) {
+      return Values.key(entryKey, key, true);
+    }
+
+    @SuppressWarnings("unchecked")
+    @TruffleBoundary(transferToInterpreterOnException = false)
+    private void put(Object result, Object entryKey, Object entryValue) {
+      var map = (Map<Object, Object>) result;
+      map.put(entryKey, entryValue);
+      Values.checkSize(map.size(), this);
     }
   }
 }

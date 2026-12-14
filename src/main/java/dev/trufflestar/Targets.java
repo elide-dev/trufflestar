@@ -13,8 +13,10 @@ import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.SourceSection;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -24,6 +26,7 @@ final class Targets {
   private final boolean allowRebind;
   private final FrameDescriptor.Builder frame = FrameDescriptor.newBuilder();
   private final Map<String, Integer> locals = new HashMap<>();
+  private final Set<Integer> comprehensionSlots = new HashSet<>();
 
   Targets(Lowering lowering, boolean allowRebind) {
     this.lowering = lowering;
@@ -40,6 +43,11 @@ final class Targets {
 
   Integer slot(String name) {
     return locals.get(name);
+  }
+
+  Expression read(SourceSection source, String name, int slot) {
+    if (comprehensionSlots.contains(slot)) return new ComprehensionRead(source, name, slot);
+    return new Expression.Read(source, slot, false);
   }
 
   int declare(String name, SSTNode site) {
@@ -113,23 +121,46 @@ final class Targets {
     };
   }
 
-  Expression withTemporary(ExprTy target, Function<Binding, Expression> body) {
+  Expression withTemporaries(ExprTy[] targets, Function<Binding[], Expression> body) {
     var outer = new HashMap<String, Integer>();
     try {
-      visitNames(
-          target,
-          name -> {
-            if (!outer.containsKey(name.id)) {
-              int slot = frame.addSlot(FrameSlotKind.Object, name.id, null);
-              outer.put(name.id, locals.put(name.id, slot));
-            }
-          });
-      return body.apply(binding(target));
+      for (var target : targets) {
+        visitNames(
+            target,
+            name -> {
+              if (!outer.containsKey(name.id)) {
+                int slot = frame.addSlot(FrameSlotKind.Object, name.id, null);
+                comprehensionSlots.add(slot);
+                outer.put(name.id, locals.put(name.id, slot));
+              }
+            });
+      }
+      var bindings = new Binding[targets.length];
+      for (int i = 0; i < targets.length; i++) bindings[i] = binding(targets[i]);
+      return body.apply(bindings);
     } finally {
       outer.forEach((name, slot) -> {
         if (slot == null) locals.remove(name);
         else locals.put(name, slot);
       });
+    }
+  }
+
+  private static final class ComprehensionRead extends Expression {
+    private final String error;
+    private final int slot;
+
+    ComprehensionRead(SourceSection source, String name, int slot) {
+      super(source);
+      error = "local variable '" + name + "' is referenced before assignment.";
+      this.slot = slot;
+    }
+
+    @Override
+    Object execute(VirtualFrame frame) {
+      Object value = frame.getValue(slot);
+      if (value == null) throw new StarException(error, this);
+      return value;
     }
   }
 
