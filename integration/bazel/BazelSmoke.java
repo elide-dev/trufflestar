@@ -13,6 +13,7 @@ import net.starlark.java.eval.StarlarkInt;
 import net.starlark.java.eval.StarlarkList;
 import net.starlark.java.eval.StarlarkSemantics;
 import net.starlark.java.eval.StarlarkThread;
+import net.starlark.java.eval.StarlarkValue;
 import net.starlark.java.eval.Tuple;
 import net.starlark.java.syntax.FileOptions;
 import net.starlark.java.syntax.Location;
@@ -189,6 +190,8 @@ public final class BazelSmoke {
     }
   }
 
+  private static final class UnsupportedValue implements StarlarkValue {}
+
   private static void failures() throws Exception {
     try (var mu = Mutability.create("failure")) {
       var thread = StarlarkThread.createTransient(mu, SEMANTICS);
@@ -212,6 +215,8 @@ public final class BazelSmoke {
                 case "reject" -> throw reject;
                 case "cancel" -> throw cancel;
                 case "tuple" -> returned;
+                case "callback" -> Tuple.of(this);
+                case "receiver" -> "value";
                 case "check" -> {
                   check(args.get(1) == returned, "lost tuple identity");
                   check(args.get(2) == child, "lost nested list identity");
@@ -226,7 +231,7 @@ public final class BazelSmoke {
                       "lost tuple key or nested tuple value");
                   yield Starlark.NONE;
                 }
-                default -> Tuple.of(this);
+                default -> Tuple.of(new UnsupportedValue());
               };
             }
           };
@@ -248,11 +253,22 @@ public final class BazelSmoke {
           FILE,
           """
           t = probe("tuple")
-          probe("check", t, t[1], (t, t[1]), {("k", t[0]): t})
+          callback = probe("callback")[0]
+          callback("check", t, t[1], (t, t[1]), {("k", t[0]): t})
           """,
           module,
           thread,
           Map.of());
+      String missing = "probe('receiver').missing(probe('argument'))";
+      try {
+        BazelBuildEvaluator.execute(FILE, missing, module, thread, Map.of());
+        throw new AssertionError("accepted a missing method");
+      } catch (EvalException e) {
+        check(e.getMessage().contains("no field or method 'missing'"), e.getMessage());
+        check(
+            e.getMessageWithStack().contains("line 1, column " + (missing.indexOf('.') + 1)),
+            e.getMessageWithStack());
+      }
       for (String source :
           List.of("probe('unsupported')", "load(':missing.bzl', 'f')", "import os")) {
         try {
@@ -263,7 +279,8 @@ public final class BazelSmoke {
         }
       }
       check(
-          calls.equals(List.of("reject", "cancel", "tuple", "check", "unsupported")),
+          calls.equals(
+              List.of("reject", "cancel", "tuple", "callback", "check", "receiver", "unsupported")),
           "missing or repeated callback");
       check(thread.getExecutedSteps() > 0, "guest work did not reach Bazel step counter");
       check(thread.getCallStack().isEmpty(), "leaked frame after error");

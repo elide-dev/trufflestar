@@ -4,7 +4,11 @@ import com.google.common.collect.ImmutableMap;
 import com.google.devtools.build.lib.cmdline.Label;
 import com.google.devtools.build.lib.cmdline.RepositoryMapping;
 import com.google.devtools.build.lib.cmdline.RepositoryName;
+import com.google.devtools.build.lib.collect.nestedset.Depset;
+import com.google.devtools.build.lib.collect.nestedset.Order;
+import com.google.devtools.build.lib.packages.StarlarkProvider;
 import com.google.devtools.build.lib.packages.StructProvider;
+import com.google.devtools.build.lib.skyframe.BzlLoadValue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,6 +24,7 @@ import net.starlark.java.eval.StarlarkSemantics;
 import net.starlark.java.eval.StarlarkThread;
 import net.starlark.java.eval.Tuple;
 import net.starlark.java.syntax.FileOptions;
+import net.starlark.java.syntax.Location;
 import net.starlark.java.syntax.ParserInput;
 
 /** Run each BUILD fragment twice against the same frozen .bzl module, with fresh package state. */
@@ -39,6 +44,14 @@ public final class BazelCases {
   private static Module extension() throws Exception {
     try (var mu = Mutability.create("defs")) {
       var owner = context("@@tools+//defs:defs.bzl", "library+");
+      var key = BzlLoadValue.keyForBuild(Label.parseCanonical("//pkg:defs.bzl"));
+      var info =
+          StarlarkProvider.builder(Location.fromFile("pkg/defs.bzl"))
+              .setSchema(List.of("name", "files", "run"))
+              .buildExported(new StarlarkProvider.Key(key, "Info"));
+      var files =
+          Depset.fromDirectAndTransitive(
+              Order.STABLE_ORDER, List.of("a", "b", "a"), List.of(), true);
       var module =
           Module.withPredeclared(
               SEMANTICS,
@@ -48,6 +61,8 @@ public final class BazelCases {
                   "mapped", Label.parseWithPackageContext("@dep//pkg:item", owner),
                   "external", Label.parseCanonical("@@library+//pkg:item"),
                   "hidden", Label.parseWithPackageContext("@missing//pkg:item", owner),
+                  "info", info,
+                  "files", files,
                   "struct", StructProvider.STRUCT));
       Starlark.execFile(
           ParserInput.fromString(
@@ -63,6 +78,7 @@ public final class BazelCases {
                   return table[EXTERNAL]
               PAIR = ("one", "two")
               META = struct(name = "hello")
+              FROZEN_BOX = struct(xs = ["safe"])
               def mutate(xs):
                   xs.append("extra")
               def mutate_box(box):
@@ -82,6 +98,20 @@ public final class BazelCases {
                   return [xs, xs]
               def emit(prefix):
                   return prefix + "_suffix"
+              Info = info
+              FILES = files
+              DATA = Info(name = "pkg", files = FILES, run = emit)
+              BOX = struct(data = DATA, create = Info, meta = META, label = MAPPED)
+              def make_box(xs):
+                  return struct(xs = xs, run = emit)
+              def mutate_struct(box):
+                  box.xs.append("extra")
+              def mutate_nested(info):
+                  info.files.xs.append("nested")
+              def apply(fn, arg):
+                  return fn(arg)
+              def echo(x):
+                  return x
               """,
               "pkg/defs.bzl"),
           FileOptions.DEFAULT,
@@ -129,6 +159,20 @@ public final class BazelCases {
               return label.getRepoName();
             }
           };
+      var checkIdentity =
+          new StarlarkCallable() {
+            @Override
+            public String getName() {
+              return "check_identity";
+            }
+
+            @Override
+            public Object call(StarlarkThread t, Tuple args, Dict<String, Object> kwargs) {
+              if (args.size() != 2 || args.get(1) != defs.getGlobal((String) args.get(0)))
+                throw new AssertionError("lost original Bazel identity: " + args.get(0));
+              return true;
+            }
+          };
       var caller = context("//pkg:BUILD.bazel", "other+");
       var module =
           Module.withPredeclared(
@@ -138,6 +182,8 @@ public final class BazelCases {
                   capture,
                   "check_label",
                   checkLabel,
+                  "check_identity",
+                  checkIdentity,
                   "CALLER_LOCAL",
                   Label.parseWithPackageContext(":item", caller),
                   "CALLER_MAPPED",
@@ -158,6 +204,32 @@ public final class BazelCases {
     }
   }
 
+  // Missing struct fields include a second diagnostic line listing available attributes.
+  private static String missingField(Module defs, boolean guest) throws Exception {
+    String source = "load(':defs.bzl', 'BOX')\nBOX.data.unknown(fail('evaluated argument'))";
+    try (var mu = Mutability.create("missing field")) {
+      var thread = StarlarkThread.createTransient(mu, SEMANTICS);
+      var loaded = Map.of(":defs.bzl", defs);
+      thread.setLoader(loaded::get);
+      var module = Module.withPredeclared(SEMANTICS, Map.of());
+      try {
+        if (guest) {
+          BazelBuildEvaluator.execute(FILE, source, module, thread, loaded);
+        } else {
+          Starlark.execFile(
+              ParserInput.fromString(source, FILE), FileOptions.DEFAULT, module, thread);
+        }
+        throw new AssertionError("accepted a missing provider field");
+      } catch (EvalException error) {
+        String stack = error.getMessageWithStack();
+        if (!stack.contains("line 2, column 9")
+            || !stack.contains("unknown")
+            || !stack.contains("Available attributes:")) throw new AssertionError(stack);
+        return stack;
+      }
+    }
+  }
+
   public static void main(String[] args) throws Exception {
     List<Path> paths;
     try (var input = Files.list(Path.of(args[0]))) {
@@ -165,6 +237,8 @@ public final class BazelCases {
     }
     if (paths.isEmpty()) throw new AssertionError("no Bazel parity cases");
     var defs = extension();
+    if (!missingField(defs, false).equals(missingField(defs, true)))
+      throw new AssertionError("provider field diagnostics differ");
     int gaps = 0;
     var failures = new ArrayList<String>();
     for (var path : paths) {

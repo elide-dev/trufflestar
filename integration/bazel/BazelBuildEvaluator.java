@@ -4,6 +4,7 @@ import com.google.devtools.build.lib.cmdline.Label;
 import dev.trufflestar.StarlarkEngine;
 import dev.trufflestar.StarlarkEngine.HostException;
 import java.math.BigInteger;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import net.starlark.java.eval.Dict;
@@ -17,6 +18,8 @@ import net.starlark.java.eval.StarlarkCallable;
 import net.starlark.java.eval.StarlarkInt;
 import net.starlark.java.eval.StarlarkList;
 import net.starlark.java.eval.StarlarkThread;
+import net.starlark.java.eval.StarlarkValue;
+import net.starlark.java.eval.Structure;
 import net.starlark.java.eval.Tuple;
 import net.starlark.java.syntax.Location;
 import net.starlark.java.syntax.TokenKind;
@@ -90,7 +93,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
   @Override
   public Object predeclared(String name) throws HostException {
-    return binding(lookup(name));
+    return lookup(name);
   }
 
   @Override
@@ -100,14 +103,6 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     Object value = dependency.getGlobal(symbol);
     if (value == null || symbol.startsWith("_")) {
       throw new HostException(label + " does not export " + symbol);
-    }
-    return binding(value);
-  }
-
-  private Object binding(Object value) throws HostException {
-    if (value instanceof StarlarkCallable
-        || Starlark.getSelfCallMethod(thread.getSemantics(), value.getClass()) != null) {
-      return (StarlarkEngine.Callable) (args, kwargs, site) -> invoke(value, args, kwargs, site);
     }
     return value;
   }
@@ -148,13 +143,43 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     }
   }
 
-  // A label has already been resolved in its owner's repository mapping. Keep the exact
-  // object, including non-visible repositories and their original diagnostics.
-  private final class LabelValue implements StarlarkEngine.HostValue {
-    private final Label value;
+  // Only Starlark-visible fields and methods are accessible. A failed lookup has no
+  // Bazel call frame, so let the guest attach its dot location to the diagnostic.
+  private Object attribute(Object value, String name) throws HostException, InterruptedException {
+    try {
+      return Starlark.getattr(thread.mutability(), thread.getSemantics(), value, name, null);
+    } catch (EvalException e) {
+      throw new HostException(e.getMessage());
+    }
+  }
 
-    LabelValue(Label value) {
+  @Override
+  public Object bindMethod(Object receiver, String name)
+      throws HostException, InterruptedException {
+    return attribute(receiver, name);
+  }
+
+  // Retain the original value, including owner mappings, provider identity and depset order.
+  // Depend on Starlark interfaces to avoid a cycle with Bazel's packages target.
+  private class BazelValue implements StarlarkEngine.HostValue {
+    final StarlarkValue value;
+
+    BazelValue(StarlarkValue value) {
       this.value = value;
+    }
+
+    @Override
+    public Object attribute(String name) throws HostException, InterruptedException {
+      return BazelBuildEvaluator.this.attribute(value, name);
+    }
+
+    @Override
+    public Collection<String> mutableFieldNames() {
+      // User structs and Starlark provider instances have plain data fields. Do not
+      // enumerate computed properties of other native values or flatten a depset.
+      if (value instanceof Structure data && typeName().equals("struct") && !value.isImmutable())
+        return data.getFieldNames();
+      return List.of();
     }
 
     @Override
@@ -169,12 +194,17 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
     @Override
     public boolean isHashable() {
-      return true;
+      try {
+        Starlark.checkHashable(value);
+        return true;
+      } catch (EvalException unhashable) {
+        return false;
+      }
     }
 
     @Override
     public boolean equals(Object other) {
-      return other instanceof LabelValue label && value.equals(label.value);
+      return other instanceof BazelValue nativeValue && value.equals(nativeValue.value);
     }
 
     @Override
@@ -189,6 +219,15 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
     @Override
     public Object combine(String operator, Object other, boolean thisLeft) throws HostException {
+      if (value instanceof HasBinary binary) {
+        try {
+          TokenKind op = operator.equals("+") ? TokenKind.PLUS : TokenKind.PIPE;
+          Object result = binary.binaryOp(op, other, thisLeft);
+          if (result != null) return result;
+        } catch (EvalException e) {
+          throw new HostException(e.getMessage());
+        }
+      }
       String left = thisLeft ? typeName() : Starlark.type(other);
       String right = thisLeft ? Starlark.type(other) : typeName();
       throw new HostException(
@@ -196,42 +235,21 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     }
   }
 
-  // Keep select() unresolved until Bazel's analysis phase. Depending on HasBinary here
-  // avoids a dependency cycle back into the packages target that owns SelectorList.
-  private final class Selector implements StarlarkEngine.HostValue {
-    private final HasBinary value;
-
-    Selector(HasBinary value) {
-      this.value = value;
+  private final class BazelCallable extends BazelValue implements StarlarkEngine.Callable {
+    BazelCallable(StarlarkValue value) {
+      super(value);
     }
 
     @Override
-    public String typeName() {
-      return Starlark.type(value);
-    }
-
-    @Override
-    public boolean truth() {
-      return value.truth();
-    }
-
-    @Override
-    public Object combine(String operator, Object other, boolean thisLeft) throws HostException {
-      try {
-        TokenKind op = operator.equals("+") ? TokenKind.PLUS : TokenKind.PIPE;
-        Object result = value.binaryOp(op, other, thisLeft);
-        if (result == null) throw new HostException("unsupported select operator " + operator);
-        return binding(result);
-      } catch (EvalException e) {
-        throw new HostException(e.getMessage(), e);
-      }
+    public Object call(List<Object> args, Map<String, Object> kwargs, StarlarkEngine.Location site)
+        throws HostException, InterruptedException {
+      return invoke(value, args, kwargs, site);
     }
   }
 
   @Override
   public Object toHost(Object value, boolean frozen) throws HostException {
-    if (value instanceof LabelValue label) return label.value;
-    if (value instanceof Selector selector) return selector.value;
+    if (value instanceof BazelValue nativeValue) return nativeValue.value;
     if (value == null) return Starlark.NONE;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof BigInteger number) return StarlarkInt.of(number);
@@ -260,15 +278,21 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
   @Override
   public Object fromHost(Object value) throws HostException {
-    if (value instanceof StarlarkEngine.Callable) return value;
-    if (value instanceof Label label) return new LabelValue(label);
-    if (value instanceof HasBinary binary && Starlark.type(value).equals("select"))
-      return new Selector(binary);
     if (value == Starlark.NONE) return null;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof StarlarkInt number) return number.toBigInteger();
     if (value instanceof Tuple || value instanceof StarlarkList<?> || value instanceof Dict<?, ?>)
       return value;
+    if (value instanceof StarlarkValue nativeValue) {
+      if (value instanceof StarlarkCallable
+          || Starlark.getSelfCallMethod(thread.getSemantics(), value.getClass()) != null)
+        return new BazelCallable(nativeValue);
+      if (value instanceof Label
+          || value instanceof Structure
+          || Starlark.type(value).equals("depset")
+          || (value instanceof HasBinary && Starlark.type(value).equals("select")))
+        return new BazelValue(nativeValue);
+    }
     throw new HostException("unsupported Bazel value: " + Starlark.type(value));
   }
 }

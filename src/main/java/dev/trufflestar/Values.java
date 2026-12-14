@@ -81,6 +81,7 @@ final class Values {
 
   static String type(Object x) {
     if (x instanceof StarlarkEngine.HostValue value) return value.typeName();
+    if (x instanceof Expression.BoundMethod) return "builtin_function_or_method";
     if (x == NONE) return "NoneType";
     if (x instanceof Boolean) return "bool";
     if (x instanceof BigInteger) return "int";
@@ -170,8 +171,10 @@ final class Values {
     if (x instanceof List<?>
         || x instanceof Map<?, ?>
         || x instanceof Range
+        || x instanceof Expression.BoundMethod
         || (x instanceof StarlarkEngine.HostValue value && !value.isHashable())) {
       String name = type(x);
+      quoteType |= x instanceof Expression.BoundMethod || x instanceof StarlarkEngine.HostValue;
       throw new StarException("unhashable type: " + (quoteType ? "'" + name + "'" : name), at);
     }
     return x;

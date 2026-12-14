@@ -109,6 +109,10 @@ final class Execution {
       Object value = pending.removeLast();
       if (value instanceof Statement.Function fn) {
         for (Object arg : fn.defaults()) if (arg != null) pending.add(arg);
+      } else if (value instanceof Expression.BoundMethod method) {
+        Object previous = guestToHost.remove(value);
+        if (previous != null) hostToGuest.remove(previous);
+        pending.add(method.receiver());
       } else if ((value instanceof Tuple || value instanceof List<?> || value instanceof Map<?, ?>)
           && frozen.add(value)) {
         Object previous = guestToHost.remove(value);
@@ -186,23 +190,54 @@ final class Execution {
       deepest = Math.max(deepest, depth);
     }
 
-    Object copy(Object raw, int depth) throws HostException {
+    Object copy(Object raw, int depth) throws HostException, InterruptedException {
       visit(depth);
       boolean outbound = transfer == Transfer.ARGUMENTS;
       Object value = outbound ? raw : host.fromHost(raw);
       if (value == null) return Values.NONE;
       if (value == Values.NONE) return host.toHost(null, true);
+      if (outbound && value instanceof Expression.BoundMethod method)
+        return copyGraph(method, depth, () -> bindMethod(method, depth));
+      if (!outbound
+          && value instanceof StarlarkEngine.Callable
+          && hostToGuest.get(raw) instanceof Expression.BoundMethod method) return method;
+      if (value instanceof StarlarkEngine.HostValue hostValue) {
+        if (outbound) {
+          Object original = host.toHost(hostValue, true);
+          if (!hostValue.mutableFieldNames().isEmpty()) arguments.add(original);
+          return original;
+        }
+        // A macro can mutate a guest list through a struct or provider instance.
+        // Traverse only plain mutable data fields, and only after a successful call.
+        if (transfer == Transfer.UPDATE) {
+          var fields = hostValue.mutableFieldNames();
+          if (!fields.isEmpty())
+            return copyGraph(
+                raw,
+                depth,
+                () -> {
+                  reserve(fields.size());
+                  for (String name : fields) copy(hostValue.attribute(name), depth + 1);
+                  return hostValue;
+                });
+        }
+        return hostValue;
+      }
       if (value instanceof String
           || value instanceof Boolean
           || value instanceof BigInteger
-          || value instanceof StarlarkEngine.Callable
-          || value instanceof StarlarkEngine.HostValue)
+          || value instanceof StarlarkEngine.Callable)
         return outbound ? host.toHost(value, true) : value;
 
       List<?> tupleItems =
           outbound ? (value instanceof Tuple tuple ? tuple.items() : null) : host.tupleItems(value);
       if (tupleItems == null && !(value instanceof List<?> || value instanceof Map<?, ?>))
         throw new StarException("unsupported value crossing host boundary", node);
+      return copyGraph(value, depth, () -> copyContainer(value, tupleItems, depth));
+    }
+
+    private Object copyGraph(Object value, int depth, Callback action)
+        throws HostException, InterruptedException {
       if (converted.containsKey(value)) {
         Copy previous = converted.get(value);
         if (previous == null) throw new StarException("cyclic host value", node);
@@ -214,7 +249,27 @@ final class Execution {
       int start = remaining;
       int parentDepth = deepest;
       deepest = depth;
+      Object result = action.get();
+      converted.put(value, new Copy(result, start - remaining, deepest - depth));
+      deepest = Math.max(parentDepth, deepest);
+      return result;
+    }
 
+    private Object bindMethod(Expression.BoundMethod method, int depth)
+        throws HostException, InterruptedException {
+      Object receiver = copy(method.receiver(), depth + 1);
+      Object bound = guestToHost.get(method);
+      if (bound == null) {
+        bound = host.bindMethod(receiver, method.name());
+        guestToHost.put(method, bound);
+        hostToGuest.put(bound, method);
+      }
+      return bound;
+    }
+
+    private Object copyContainer(Object value, List<?> tupleItems, int depth)
+        throws HostException, InterruptedException {
+      boolean outbound = transfer == Transfer.ARGUMENTS;
       Object target = outbound ? guestToHost.get(value) : hostToGuest.get(value);
       // A new child attached to an argument participates in its identity graph, even if
       // the callback also returns that child separately.
@@ -227,8 +282,6 @@ final class Execution {
       } else {
         result = copyDict((Map<?, ?>) value, target, share, depth);
       }
-      converted.put(value, new Copy(result, start - remaining, deepest - depth));
-      deepest = Math.max(parentDepth, deepest);
       if (outbound) arguments.add(result);
       if (target == null && share) {
         Object guestValue = outbound ? value : result;
@@ -241,7 +294,8 @@ final class Execution {
     }
 
     private Object copySequence(
-        List<?> list, Object target, boolean tuple, boolean share, int depth) throws HostException {
+        List<?> list, Object target, boolean tuple, boolean share, int depth)
+        throws HostException, InterruptedException {
       reserve(list.size());
       if (target != null && (tuple || transfer == Transfer.ARGUMENTS)) {
         // Reuse the original but still visit all children for budgets and write-back.
@@ -262,7 +316,7 @@ final class Execution {
     }
 
     private Object copyDict(Map<?, ?> dict, Object target, boolean share, int depth)
-        throws HostException {
+        throws HostException, InterruptedException {
       reserve(dict.size());
       boolean reuse = transfer == Transfer.ARGUMENTS && target != null;
       var items = new LinkedHashMap<Object, Object>();
@@ -284,7 +338,7 @@ final class Execution {
       return share ? new Values.GuestDict(items) : Collections.unmodifiableMap(items);
     }
 
-    void refresh() throws HostException {
+    void refresh() throws HostException, InterruptedException {
       if (arguments.isEmpty()) return;
       var updates = new Conversion(node, Transfer.UPDATE);
       // Include nested arguments removed or replaced by the callback. Other guest slots may
@@ -293,6 +347,12 @@ final class Execution {
         if (!updates.converted.containsKey(arg)) updates.copy(arg, 0);
       }
     }
+  }
+
+  Object bindHostMethod(Node node, Object receiver, String name) {
+    return invoke(
+        node,
+        () -> host.bindMethod(new Conversion(node, Transfer.ARGUMENTS).copy(receiver, 0), name));
   }
 
   Object combine(

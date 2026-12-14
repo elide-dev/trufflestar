@@ -231,12 +231,7 @@ final class Lowering {
   }
 
   private Expression call(ExprTy.Call call) {
-    Expression callee;
-    String method = null;
-    if (call.func instanceof ExprTy.Attribute attr && !named(attr.value, "native")) {
-      callee = expression(attr.value);
-      method = attr.attr;
-    } else callee = expression(call.func);
+    var callee = expression(call.func);
     var values = new ArrayList<Expression>();
     var names = new ArrayList<String>();
     var seen = new HashSet<String>();
@@ -268,12 +263,10 @@ final class Lowering {
     }
     if (state.defaultHost()
         && callee instanceof Expression.Predeclared
-        && (!args.isEmpty()
-            || (!names.contains("**") && !seen.equals(Set.of("name", "srcs"))))) {
+        && (!args.isEmpty() || (!names.contains("**") && !seen.equals(Set.of("name", "srcs"))))) {
       throw error(call, "expected filegroup(name = ..., srcs = ...)");
     }
-    return new Expression.Call(
-        callSite(call), callee, method, values.toArray(Expression[]::new), names);
+    return new Expression.Call(callSite(call), callee, values.toArray(Expression[]::new), names);
   }
 
   private String string(ExprTy expr) {
@@ -328,11 +321,20 @@ final class Lowering {
         return new Expression.Literal(section, new Expression.Builtin(name.id));
       throw error(expr, "undefined name: " + name.id);
     }
-    if (expr instanceof ExprTy.Attribute attr
-        && named(attr.value, "native")
-        && scope == Scope.FUNCTION
-        && state.host.isPredeclared("native." + attr.attr)) {
-      return new Expression.Predeclared(section, "native." + attr.attr);
+    if (expr instanceof ExprTy.Attribute attr) {
+      if (named(attr.value, "native")
+          && targets.slot("native") == null
+          && !globals.containsKey("native")
+          && scope == Scope.FUNCTION
+          && state.host.isPredeclared("native." + attr.attr)) {
+        return new Expression.Predeclared(section, "native." + attr.attr);
+      }
+      // Bazel points missing fields at the dot, including chained and grouped reads.
+      int dot = section.getCharEndIndex() - 1;
+      var text = source.getCharacters();
+      while (dot > section.getCharIndex() && text.charAt(dot) != '.') dot--;
+      return new Expression.Attribute(
+          source.createSection(dot, 1), expression(attr.value), attr.attr);
     }
     if (expr instanceof ExprTy.Call call) return call(call);
     if (expr instanceof ExprTy.List list)

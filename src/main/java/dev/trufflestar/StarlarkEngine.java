@@ -1,6 +1,7 @@
 package dev.trufflestar;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,16 @@ public final class StarlarkEngine {
 
     boolean truth();
 
+    /** Read a Starlark field or bound method in the host's own representation. */
+    default Object attribute(String name) throws HostException, InterruptedException {
+      throw new HostException("'" + typeName() + "' value has no field or method '" + name + "'");
+    }
+
+    /** Plain data fields that may contain aliases to mutable arguments after a host call. */
+    default Collection<String> mutableFieldNames() {
+      return List.of();
+    }
+
     /** Dictionary keys must provide stable value equality and hashing. */
     default boolean isHashable() {
       return false;
@@ -64,11 +75,11 @@ public final class StarlarkEngine {
 
   /**
    * A host may provide strings, BigInteger, booleans, null (None), tuples, lists, maps, callables
-   * and host values. Calls run on the invoking thread. Argument lists and keyword maps are read-only.
-   * Guest-created lists and dictionaries inside them can be mutated during the call. Successful
-   * calls publish those changes to all aliases, including containers inserted into arguments. Only
-   * mutate containers reachable from the current call's arguments. The host must discard staged
-   * mutations after an error.
+   * and host values. Calls run on the invoking thread. Argument lists and keyword maps are
+   * read-only. Guest-created lists and dictionaries inside them can be mutated during the call.
+   * Successful calls publish those changes to all aliases, including containers inserted into
+   * arguments. Only mutate containers reachable from the current call's arguments. The host must
+   * discard staged mutations after an error.
    */
   public interface Host {
     /**
@@ -102,6 +113,13 @@ public final class StarlarkEngine {
       if (frozen && value instanceof List<?> list) return Collections.unmodifiableList(list);
       if (frozen && value instanceof Map<?, ?> map) return Collections.unmodifiableMap(map);
       return value;
+    }
+
+    /** Encode a bound guest method after converting its receiver. */
+    default Object bindMethod(Object receiver, String name)
+        throws HostException, InterruptedException {
+      throw new HostException(
+          "'" + Values.type(receiver) + "' value has no field or method '" + name + "'");
     }
 
     /** Decode a scalar or return a container as-is. The engine visits its children. */
