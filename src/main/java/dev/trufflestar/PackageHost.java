@@ -7,6 +7,7 @@ import dev.trufflestar.StarlarkEngine.HostException;
 import dev.trufflestar.StarlarkEngine.Location;
 import dev.trufflestar.StarlarkEngine.ModuleSource;
 import java.io.IOException;
+import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -67,16 +68,22 @@ public final class PackageHost implements StarlarkEngine.Host {
     return parts;
   }
 
+  // Resolve one component at a time. Keep logical package names for labels and
+  // globs, and never accept a link target outside the standalone workspace.
+  private boolean local(Path path) throws IOException {
+    return !Files.isSymbolicLink(path) || path.toRealPath().startsWith(workspace);
+  }
+
   private Path packageDirectory(String name) throws IOException {
     Path dir = workspace;
     if (!name.isEmpty()) {
       for (String part : segments(name)) {
         dir = dir.resolve(part);
-        if (!Files.isDirectory(dir, NOFOLLOW_LINKS))
+        if (!Files.isDirectory(dir) || !local(dir))
           throw new IOException("invalid package directory: " + name);
       }
     }
-    if (!Files.isRegularFile(buildFile(dir), NOFOLLOW_LINKS))
+    if (!Files.isRegularFile(buildFile(dir)) || !local(buildFile(dir)))
       throw new IOException("no BUILD file in //" + name);
     return dir;
   }
@@ -95,13 +102,14 @@ public final class PackageHost implements StarlarkEngine.Host {
       String[] parts = segments(label.substring(colon + 1));
       for (int i = 0; i < parts.length - 1; i++) {
         path = path.resolve(parts[i]);
-        if (!Files.isDirectory(path, NOFOLLOW_LINKS)
+        if (!Files.isDirectory(path)
+            || !local(path)
             || Files.exists(buildFile(path), NOFOLLOW_LINKS)) {
           throw new IOException("invalid directory or subpackage boundary");
         }
       }
       path = path.resolve(parts[parts.length - 1]);
-      if (!Files.isRegularFile(path, NOFOLLOW_LINKS))
+      if (!Files.isRegularFile(path) || !local(path))
         throw new IOException("expected a regular .bzl file");
       var source = new ModuleSource(label, Files.readString(path));
       sources.put(label, source);
@@ -220,17 +228,22 @@ public final class PackageHost implements StarlarkEngine.Host {
     var result = new ArrayList<String>();
     Files.walkFileTree(
         directory,
+        Set.of(FileVisitOption.FOLLOW_LINKS),
+        Integer.MAX_VALUE,
         new SimpleFileVisitor<>() {
           @Override
-          public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+          public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
+              throws IOException {
+            if (!local(dir)) return FileVisitResult.SKIP_SUBTREE;
             if (!dir.equals(directory) && Files.exists(buildFile(dir), NOFOLLOW_LINKS))
               return FileVisitResult.SKIP_SUBTREE;
             return FileVisitResult.CONTINUE;
           }
 
           @Override
-          public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-            if (attrs.isRegularFile())
+          public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+              throws IOException {
+            if (attrs.isRegularFile() && local(file))
               result.add(
                   directory
                       .relativize(file)

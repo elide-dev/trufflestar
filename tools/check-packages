@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Check local package labels and failure classes against stock Bazel."""
+
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+labels = runpy.run_path(str(ROOT / "tools/compare"))["labels"]
+
+
+def check(temp):
+    workspace = temp / "workspace"
+    pkg = workspace / "pkg"
+    child = pkg / "data/nested"
+    child.mkdir(parents=True)
+    (workspace / "MODULE.bazel").touch()
+    (child / "BUILD").touch()
+    (child / "secret.txt").touch()
+    (child / "defs.bzl").write_text("x = 1\n")
+    (pkg / "data/a.txt").touch()
+    (pkg / "data/skip.txt").touch()
+    (pkg / "defs.bzl").write_text("""def declare():
+    native.filegroup(name="files", srcs=native.glob(["**/*.txt"], exclude=["**/skip.txt"]))
+""")
+    (pkg / "linked.bzl").symlink_to("defs.bzl")
+    (pkg / "alias").symlink_to("data")
+    (pkg / "direct.txt").symlink_to("data/a.txt")
+    (pkg / "broken.txt").symlink_to("missing")
+    (pkg / "a.bzl").write_text('load(":b.bzl","y")\nx = y\n')
+    (pkg / "b.bzl").write_text('load(":a.bzl","x")\ny = x\n')
+    stock = [
+        "bazel",
+        "--batch",
+        "--ignore_all_rc_files",
+        f"--output_base={temp}/out",
+        "query",
+        "--lockfile_mode=off",
+        "--output=xml",
+        "//pkg:all",
+    ]
+    guest = [ROOT / "bazel-bin/trufflestar", "--package", workspace, "pkg"]
+    for code, errors in [
+        ('load(":linked.bzl", alias="declare")\nalias()', None),
+        ('load(":a.bzl","x")', ("cycle", "cycle")),
+        ('load(":data/nested/defs.bzl","x")', ("subpackage", "subpackage")),
+    ]:
+        (pkg / "BUILD.bazel").write_text(code + "\n")
+        a, b = [
+            subprocess.run(
+                command, cwd=workspace, capture_output=True, text=True, timeout=120
+            )
+            for command in (stock, guest)
+        ]
+        if errors:
+            for result, expected in zip((a, b), errors):
+                if result.returncode == 0 or expected not in result.stderr.lower():
+                    raise RuntimeError(code + "\n" + result.stderr)
+            print("Both rejected", code)
+            continue
+        if a.returncode or b.returncode:
+            raise RuntimeError(a.stderr + b.stderr)
+        expected = sorted(
+            (
+                rule.attrib["name"],
+                sorted(
+                    item.attrib["value"]
+                    for item in rule.findall("list[@name='srcs']/label")
+                ),
+            )
+            for rule in ET.fromstring(a.stdout).findall("rule[@class='filegroup']")
+        )
+        actual = sorted(labels(b.stdout, "//pkg:"))
+        if not expected or expected != actual:
+            raise RuntimeError(f"{actual} != {expected}")
+        print("Matched stock package", actual)
+
+
+if __name__ == "__main__":
+    subprocess.run(
+        ["bazel", "build", "--config=host", "//:trufflestar"], cwd=ROOT, check=True
+    )
+    with tempfile.TemporaryDirectory(prefix="ts-packages-") as temp:
+        check(Path(temp))

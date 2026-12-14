@@ -108,4 +108,29 @@ public final class PackageHostTest {
     write("inner/BUILD", "filegroup(name='test', srcs=glob(['**/*.bzl'], allow_empty=True))");
     assertEquals(List.of(), PackageHost.evaluate(inner, "").get("test"));
   }
+
+  @Test
+  public void internalLinksRetainLogicalNamesAndSubpackageBoundaries() throws Exception {
+    var pkg = write("pkg/BUILD", "load(':link.bzl', files='fileset')\nfiles()").getParent();
+    write(
+        "pkg/defs.bzl",
+        "def fileset():\n"
+            + "    native.filegroup(name='set', srcs=native.glob(['**/*.txt'],"
+            + " exclude=['**/skip.txt']))");
+    write("pkg/data/a.txt", "");
+    write("pkg/data/skip.txt", "");
+    write("pkg/data/sub/BUILD", "");
+    write("pkg/data/sub/secret.txt", "");
+    try {
+      Files.createSymbolicLink(pkg.resolve("link.bzl"), Path.of("defs.bzl"));
+      Files.createSymbolicLink(pkg.resolve("alias"), Path.of("data"));
+      Files.createSymbolicLink(pkg.resolve("direct.txt"), Path.of("data/a.txt"));
+      Files.createSymbolicLink(pkg.resolve("broken.txt"), Path.of("missing"));
+    } catch (UnsupportedOperationException e) {
+      Assume.assumeNoException(e);
+    }
+    assertEquals(
+        List.of("alias/a.txt", "data/a.txt", "direct.txt"),
+        PackageHost.evaluate(workspace(), "pkg").get("set"));
+  }
 }
