@@ -29,6 +29,15 @@ integration/bazel/check-query /path/to/unmodified/bazel-9.3.3 --build
 * [check-query](check-query) copies the relevant files from the supplied source tree to a temporary directory, applies [the patch](package-loading.patch), and compiles the two patched Bazel classes and the adapter. A temporary `--server_javabase` launcher puts those classes ahead of the original server jar in a fresh batch process. The installed Bazel and source checkout stay unchanged. This checks the loading path without rebuilding the entire Bazel distribution.
 * The query check compares the full `bazel query --output=build` output with the hook disabled and enabled. It checks that only the chosen package emitted the activation message. Default fixtures cover the [filegroups](../../examples/package/BUILD.bazel) and [catalog](../../examples/catalog/BUILD.bazel), including the real Bazel `glob`, macro expansion and source locations. The optional `--build` also builds all targets in those packages and verifies a temporary `genrule` reports an input added through a nested list by a loaded macro. The input is a `Label` from a separate package. The command uses `select()` and `$(SRCS)` to check that the correct file reaches the action. An unsupported list method after a rule registration must fail at the expected source position. Bazel owns analysis and action execution.
 
+To compare actual Bazel packages, pass a trusted, unpacked copy of the pinned source tree. The first command uses the JVM overlay. The second checks a rebuilt binary.
+
+```sh
+integration/bazel/check-query /tmp/bazel-9.3.3 --bazel-packages
+integration/bazel/check-query /tmp/bazel-9.3.3 --bazel-packages --binary dist/bazel-native
+```
+
+This check compares full `query --output=build` text, including source locations. It selects each of five BUILD packages separately, covering repository documentation rules, Xcode flags, Skyframe tests, Starlark evaluation and label handling. To choose other packages, list them immediately after the source directory. The check does not compile these packages or run their actions. Use a separate checkout because querying a workspace can fetch dependencies and run repository rules.
+
 To verify the Bazel source build of the adapter as well, use `tools/check-consumer --bazel-archive /path/to/bazel-9.3.3.tar.gz` with a trusted checkout archive. It runs in a disposable tree.
 
 ## Try it in a fork

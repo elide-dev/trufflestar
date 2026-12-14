@@ -3,6 +3,7 @@
 
 import argparse
 import difflib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -99,12 +100,26 @@ os.execv(java, [java] + args)
 def check(base, options):
     jdk = None if options.binary else compile_overlay(base, options.source)
     workspace = base / "workspace"
-    shutil.copytree(ROOT / "examples", workspace / "examples")
-    (workspace / "MODULE.bazel").write_text('module(name = "bridge_test")\n')
-    shutil.copy2(ROOT / ".bazelversion", workspace / ".bazelversion")
-    packages = options.packages or ["//examples/package"]
-    if not options.packages and (workspace / "examples/catalog/BUILD.bazel").exists():
-        packages.append("//examples/catalog")
+    if options.bazel_packages:
+        # Bazelisk would otherwise use the source checkout's bootstrap version.
+        workspace = options.source.resolve()
+        packages = options.packages or [
+            "//tools/build_defs/repo",
+            "//tools/osx",
+            "//src/test/java/com/google/devtools/build/lib/skyframe",
+            "//src/main/java/net/starlark/java/eval",
+            "//src/main/java/com/google/devtools/build/lib/cmdline",
+        ]
+    else:
+        shutil.copytree(ROOT / "examples", workspace / "examples")
+        (workspace / "MODULE.bazel").write_text('module(name = "bridge_test")\n')
+        shutil.copy2(ROOT / ".bazelversion", workspace / ".bazelversion")
+        packages = options.packages or ["//examples/package"]
+        if (
+            not options.packages
+            and (workspace / "examples/catalog/BUILD.bazel").exists()
+        ):
+            packages.append("//examples/catalog")
     # Exercise real Bazel analysis and an action without adding a package to the checkout.
     generated = "//generated"
     if options.build:
@@ -131,6 +146,9 @@ def check(base, options):
         )
         packages.append(generated)
     query = ["query", "--output=build", " + ".join(p + ":all" for p in packages)]
+
+    if options.bazel_packages:
+        query.append("--lockfile_mode=off")
 
     def run(args, selected=None, expect_error=None):
         command = [
@@ -185,12 +203,15 @@ def check(base, options):
 
     expected = run(query)
     if options.compare_stock:
+        # External macro locations in --output=build include the absolute
+        # output base. Batch processes can safely share that path in sequence.
+        stock_base = base / ("output" if options.bazel_packages else "stock")
         reference = subprocess.check_output(
             [
                 "bazel",
                 "--batch",
                 "--ignore_all_rc_files",
-                f"--output_base={base}/stock",
+                f"--output_base={stock_base}",
                 *query,
             ],
             cwd=workspace,
@@ -274,10 +295,22 @@ if __name__ == "__main__":
         action="store_true",
         help="start every server with Shenandoah and check its GC log",
     )
+    parser.add_argument(
+        "--bazel-packages",
+        action="store_true",
+        help="compare selected packages in the Bazel source tree instead of the examples",
+    )
     options = parser.parse_args()
     if not options.source and not options.binary:
         parser.error("provide a source tree or --binary PATH")
-    if options.binary and options.source:
+    if options.bazel_packages:
+        if not options.source or options.build:
+            parser.error(
+                "--bazel-packages requires the Bazel source tree and is query-only"
+            )
+        os.environ["USE_BAZEL_VERSION"] = (ROOT / ".bazelversion").read_text().strip()
+        options.compare_stock = True
+    elif options.binary and options.source:
         options.packages.insert(0, str(options.source))
     with tempfile.TemporaryDirectory(prefix="ts-bazel-") as temp:
         check(Path(temp), options)
