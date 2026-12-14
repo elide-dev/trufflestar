@@ -117,7 +117,7 @@ def validate(tasks, cases, base=None, closing=None, proof=None):
     for path, data in cases.items():
         key = Path(path).name.split(".")[0]
         linked.add(key)
-        if key not in tasks or not data.startswith("# bazel value "):
+        if key not in tasks or not re.match(r"^# bazel (?:value|error) \S", data):
             raise ValueError(f"unknown task or missing reference for {path}")
         gaps = [
             i for i, line in enumerate(data.splitlines()) if line.startswith("# gap ")

@@ -72,16 +72,16 @@ public final class BazelCases {
             }
           };
       var module = Module.withPredeclared(SEMANTICS, Map.of("capture", capture));
-      if (guest) {
-        try {
+      try {
+        if (guest) {
           BazelBuildEvaluator.execute(FILE, source, module, thread, loaded);
-        } catch (EvalException e) {
-          if (!results.isEmpty()) throw new AssertionError("error after capture", e);
-          return "error " + e.getMessage();
+        } else {
+          Starlark.execFile(
+              ParserInput.fromString(source, FILE), FileOptions.DEFAULT, module, thread);
         }
-      } else {
-        Starlark.execFile(
-            ParserInput.fromString(source, FILE), FileOptions.DEFAULT, module, thread);
+      } catch (EvalException e) {
+        if (!results.isEmpty()) throw new AssertionError("error after capture", e);
+        return "error " + e.getMessage();
       }
       if (results.size() != 1) throw new AssertionError("missing capture(value)");
       return "value " + results.get(0);

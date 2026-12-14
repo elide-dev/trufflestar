@@ -66,6 +66,20 @@ class LedgerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "evidence"):
             validate(parse(table(A.replace("open", "done"))), ok)
 
+    def test_error_case_history(self):
+        error = {
+            "A-01.star": "# bazel error slice step cannot be zero\ncapture('x'[::0])\n"
+        }
+        validate(parse(table(A)), error, closing="A-01")
+        with self.assertRaisesRegex(ValueError, "rewritten"):
+            protect(error, {"A-01.star": "# bazel value 0\ncapture(0)\n"})
+        for header in ("# bazel error", "# bazel error ", "# bazel failure anything"):
+            with (
+                self.subTest(header=header),
+                self.assertRaisesRegex(ValueError, "missing reference"),
+            ):
+                validate(parse(table(A)), {"A-01.star": header + "\ncapture(0)\n"})
+
 
 if __name__ == "__main__":
     unittest.main()
