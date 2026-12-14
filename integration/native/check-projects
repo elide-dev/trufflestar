@@ -16,7 +16,6 @@ PROJECTS = [
         "1fb81a767beca3312c304011f137cd81e09a5776",
         ["//tests:test", "//tests:compiled"],
     ),
-    ("komodo", "a5c2f10eafaded5c2f56ddee490e5213674299e5", ["//komodo:test_smoke"]),
 ]
 
 
@@ -57,8 +56,6 @@ def execute(args, work, mode, command, *targets):
         # A full function trace can add hundreds of MiB of progress events to BEP.
         if command != "build":
             flags.append("--host_jvm_args=-Dtrufflestar.trace=true")
-    elif work.name == "komodo" and args.komodo_jdk:
-        flags.append(f"--server_javabase={args.komodo_jdk.resolve()}")
     flags += [command, "--lockfile_mode=off"]
     if command == "query":
         flags.append("--output=label_kind")
@@ -138,11 +135,6 @@ def main():
         type=Path,
         help="Use a case-sensitive cache and scratch directory on macOS",
     )
-    parser.add_argument(
-        "--komodo-jdk",
-        type=Path,
-        help="Explicit pinned JDK for Komodo's stock launcher",
-    )
     parser.add_argument("--jobs", type=int, default=8)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--query-only", action="store_true")
@@ -161,9 +153,7 @@ def main():
             prepare(getattr(args, name).resolve(), rev, work)
             checks = [("query", ["//..."])]
             if args.analyze_tests:
-                checks.append(
-                    ("build", ["//komodo/..." if name == "komodo" else "//..."])
-                )
+                checks.append(("build", ["//..."]))
             elif not args.query_only:
                 checks.append(("test", tests))
             for cmd, targets in checks:

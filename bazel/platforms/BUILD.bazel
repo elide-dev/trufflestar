@@ -5,7 +5,7 @@ constraint_value(
     constraint_setting = ":executor",
 )
 
-# Same pinned, public action image as elide-dev/komodo. Toolchains are inputs.
+# Default compute supplies the action image. Toolchains are declared inputs.
 platform(
     name = "rbe_linux_amd64",
     constraint_values = [
@@ -18,7 +18,6 @@ platform(
         "EstimatedCPU": "2",
         "EstimatedMemory": "6GB",
         "OSFamily": "Linux",
-        "container-image": "docker://ghcr.io/elide-dev/komodo/rbe@sha256:c1533e168472c251b5664603002b190ae2fe9d895b1df729adc265ca268dd54f",
         "network": "off",
     },
     visibility = ["//visibility:public"],

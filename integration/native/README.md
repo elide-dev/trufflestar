@@ -128,13 +128,12 @@ The probe needs host tools for its actions, including `/bin/cp`, `/usr/bin/env` 
 
 ## Project and command checks
 
-Run from the TruffleStar checkout with Bazelisk, a JDK 21 or newer and a configured BuildBuddy login. [The project check](check-projects) archives pinned commits from the three trusted local repositories. Each checkout must contain the listed revision. On macOS, use a case-sensitive directory with space for the extracted SDKs. Komodo's stock launcher needs its pinned Java installation. Supply `--komodo-jdk` with its absolute path if mise cannot resolve it in the temporary checkout.
+Run from the TruffleStar checkout with Bazelisk, a JDK 21 or newer and a configured BuildBuddy login. [The project check](check-projects) archives pinned commits from both trusted local repositories. Each checkout must contain the listed revision. On macOS, use a case-sensitive directory with space for the extracted SDKs.
 
 ```sh
 integration/native/check-projects dist/bazel-native \
   --trufflecel ../trufflecel --truffledata ../truffledata \
-  --komodo "$HOME/workspace/komodo-main" \
-  --output-user-root "$HOME/Library/Caches/komodo-bazel-volume/root"
+  --output-user-root "$BAZEL_CASE_SENSITIVE_ROOT"
 integration/native/commands/check dist/bazel-native
 integration/native/sanitizers/check /path/to/bazel-9.3.3
 ```
@@ -143,9 +142,8 @@ integration/native/sanitizers/check /path/to/bazel-9.3.3
 | --- | --- | --- |
 | trufflecel | b2d861b | `//...` |
 | truffledata | 1fb81a7 | `//tests:test //tests:compiled` |
-| komodo | a5c2f10 | `//komodo:test_smoke` |
 
-The project check compares `query --output=label_kind //...` byte for byte with the project's pinned stock Bazel and checks passing test labels. It requires a Truffle activation trace, disables cached test results for the native run and keeps the stock test cache available. The disposable rc files use default compute by removing the remote profile's pool and self-hosted routing headers. The checks use batch mode and disable lockfile writes. Pass `--query-only` for a shorter run. Use `--analyze-tests` to compare configured test labels from JSON build events without executing actions. This selects `//...` for trufflecel and truffledata, and `//komodo/...` for Komodo. See the [recorded results](results/projects-973f6d9.md).
+The project check compares `query --output=label_kind //...` byte for byte with the project's pinned stock Bazel and checks passing test labels. It requires a Truffle activation trace, disables cached test results for the native run and keeps the stock test cache available. The disposable rc files use default compute by removing the remote profile's pool and self-hosted routing headers. The checks use batch mode and disable lockfile writes. Pass `--query-only` for a shorter run. Use `--analyze-tests` to compare configured test labels from JSON build events without executing actions. This selects `//...` in each checkout. See the [recorded results](results/projects-973f6d9.md).
 
 [The command check](commands/check) launches stock and native daemons with a custom executable test rule. It compares the generated file, application output, query results, configured labels, file-write actions and module graph. Passing and failing tests must produce the expected process exit, test status and complete JSON and binary build-event streams. A separate Java helper decodes the binary stream with the stock server's protobuf schema.
 

@@ -9,7 +9,7 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it after each merge. Pick additional tasks only after checking dependencies and active worktrees. Prefer preventing wrong results over increasing raw parse counts.
 
 * Assign NATIVE-02 to compare cache, execution and event uploads on a local service.
-* Assign NATIVE-03 independently to expand toolchain coverage. Keep the three pinned project checks separate from toolchain-specific reproducers.
+* Assign NATIVE-03 independently to expand toolchain coverage. Keep the pinned project checks separate from toolchain-specific reproducers.
 
 ## Worker contract
 

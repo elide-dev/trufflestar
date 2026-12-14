@@ -57,7 +57,7 @@ def analyze(events, code, root=ROOT):
     ):
         if rule not in rules:
             raise ValueError(f"Unrecognized Trufflecheck rule {rule}")
-        # Like Komodo's ratchet, distinguish repeated findings without making
+        # Distinguish repeated findings without making
         # their identities depend on line numbers or the worktree path.
         source = (root / uri).read_text().splitlines()[int(line) - 1].strip()
         key = (rule, uri, source)
