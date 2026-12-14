@@ -127,12 +127,42 @@ public final class StarLanguageTest {
   }
 
   @Test
-  public void rejectsSlicingAtTheSliceSpan() {
-    var ex = failure("BUILD", "x = [1, 2][1:]");
-    assertTrue(ex.isSyntaxError());
-    assertTrue(
-        ex.getMessage(), ex.getMessage().contains("unsupported syntax in BUILD scope: Slice"));
-    assertEquals("1:", ex.getSourceLocation().getCharacters().toString());
+  public void slicesUseDefaultsClippingAndUtf16Units() {
+    var first =
+        build(
+                """
+                xs = ["a", "b", "c", "d"]
+                filegroup(
+                    name = "docs",
+                    srcs = xs[-2147483648:2147483647:2] +
+                           xs[None:None:-2147483648] +
+                           xs[:-1:-1] + [][::-1] +
+                           ["📘z"[2:], "abc"[8:0:-1], "abc"[2:1]],
+                )
+                """)
+            .getArrayElement(0);
+    assertEquals(List.of("a", "c", "d", "z", "cb", ""), first.getMember("srcs").as(List.class));
+  }
+
+  @Test
+  public void reportsSliceErrorsAtTheSubscriptSpan() {
+    for (String[] invalid :
+        List.of(
+            new String[] {"['📘'][::0]", "slice step cannot be zero"},
+            new String[] {"[1][False:]", "got bool for start index, want int"},
+            new String[] {
+              "[1][:2147483648]", "got 2147483648 for stop index, want value in signed 32-bit range"
+            },
+            new String[] {
+              "[1][::-2147483649]",
+              "got -2147483649 for slice step, want value in signed 32-bit range"
+            },
+            new String[] {"{}[:]", "invalid slice operand: dict"})) {
+      var ex = failure("BUILD", "x = " + invalid[0]);
+      assertFalse(ex.isSyntaxError());
+      assertTrue(ex.getMessage(), ex.getMessage().contains(invalid[1]));
+      assertEquals(invalid[0], ex.getSourceLocation().getCharacters().toString());
+    }
   }
 
   @Test

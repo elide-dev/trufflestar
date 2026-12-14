@@ -34,6 +34,18 @@ func integer(r *rand.Rand, depth int) string {
 	return fmt.Sprintf("(%s %s %s)", left, op, right)
 }
 
+// Vary omitted bounds independently so reverse slices exercise the difference
+// between an omitted stop and an explicit -1. The generated step is nonzero.
+func slice(r *rand.Rand, start, stop, step int) string {
+	bound := func(n int) string {
+		if r.IntN(3) == 0 {
+			return ""
+		}
+		return strconv.Itoa(n)
+	}
+	return fmt.Sprintf("[%s:%s:%s]", bound(start), bound(stop), bound(step))
+}
+
 func program(seed uint64, index int) (source, wantError string) {
 	// Independent streams let a worker replay any case without evaluating its predecessors.
 	r := rand.New(rand.NewPCG(seed, uint64(index)))
@@ -51,7 +63,7 @@ func program(seed uint64, index int) (source, wantError string) {
 	case 0:
 		source = fmt.Sprintf("result = [%s, %s, ~%[1]s, %[1]s < %[2]s]", x, y)
 	case 1:
-		source = fmt.Sprintf("xs = [%s, %s, %d]\nresult = [xs[%d], sorted(xs, reverse=True), xs * %d]", x, y, start, r.IntN(6)-3, r.IntN(5))
+		source = fmt.Sprintf("xs = [%s, %s, %d]\nresult = [xs[%d], sorted(xs, reverse=True), xs * %d, xs%s]", x, y, start, r.IntN(6)-3, r.IntN(5), slice(r, start, stop, step))
 	case 2:
 		source = fmt.Sprintf("xs = range(%d, %d, %d)\nresult = [list(xs), %d in xs, len(xs), any(xs)]", start, stop, step, r.IntN(21)-10)
 	case 3:
@@ -67,7 +79,7 @@ func program(seed uint64, index int) (source, wantError string) {
 		for i := range s {
 			s[i] = alphabet[r.IntN(len(alphabet))]
 		}
-		source = fmt.Sprintf("s = %q\nresult = [s[-1], s.strip().upper(), \"-\".join(s.split(\"_\")), s.replace(\"B\", \"ab\")]", s)
+		source = fmt.Sprintf("s = %q\nresult = [s[-1], s.strip().upper(), \"-\".join(s.split(\"_\")), s.replace(\"B\", \"ab\"), s%s]", s, slice(r, start, stop, step))
 	default:
 		source = fmt.Sprintf(`def total(xs, bias=%d):
     n = bias

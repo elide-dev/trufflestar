@@ -77,7 +77,7 @@ eval/starlark/testdata/list.star:1	275f07af474c97f8701ee559596bbe12f390e286180b5
 eval/starlark/testdata/math.star:1	41de279e5c7ee746c8c831a5df6bb6dc4f00db31c2f632d3a6cd3f973657a70d	true	true	false
 eval/starlark/testdata/misc.star:1	dd4fafbf843a4840591dcdceebe0f593a41853aa2616e17adb0625efa2b04b2f	true	true	false
 eval/starlark/testdata/misc.star:2	a4d16c79b8b495affec73da85ead6d9f908e77c597782fbd839e8a589cdee1b4	true	true	false
-eval/starlark/testdata/misc.star:3	f97e7c107181b3119438040eb863f5cce18f2ed518bb23b08043c446e37165d2	true	true	false
+eval/starlark/testdata/misc.star:3	f97e7c107181b3119438040eb863f5cce18f2ed518bb23b08043c446e37165d2	true	true	true
 eval/starlark/testdata/misc.star:4	2ee6f2716a4874fa4589242679908e6dd04e44e454fe3874d4f2c07473e59740	true	true	true
 eval/starlark/testdata/misc.star:5	913ad38788b4fe23b06e2f4f1dc0aad1e53cb1fb0fac238483227bc6d812cd44	true	true	true
 eval/starlark/testdata/misc.star:6	7e041bb489b79a40e62d1a4c6ac18309a141d06ae62f363dba236501c464eb5d	true	true	true
