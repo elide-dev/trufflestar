@@ -37,6 +37,7 @@ Ordinary builds keep intermediate outputs remote. `--config=download` retrieves 
 | `tools/ledger check --base "$base"` | A dependency, proof, existing case or completion record is invalid. |
 | `bazel test --nocache_test_results //...` | The build or a test failed. The [language target](../BUILD.bazel) compiles with all 38 Trufflecheck 0.2.0 rules at error level. Only PackageHost gets filesystem access under the host-service rule. StarlarkEngine has local exceptions for embedding API calls. |
 | [`tools/corpus/check --base "$base"`](corpus/README.md) | A pinned input, Go decision, parse or lowering result changed. Review each improvement before promotion. |
+| [`tools/oracle/eval/check`](oracle/eval/README.md) | A complete Go fixture or the inventory of executed and excluded cases changed. |
 | [`tools/fuzz/check`](fuzz/README.md) | One of 512 bounded generated programs disagreed with starlark-go, or the stream failed. Replay the printed case. |
 | `integration/bazel/check` | Stock Bazel or the adapter changed its result, a known gap now matches, or an assertion or JNI check failed. This uses the installed server JAR. |
 | `tools/compare` and `tools/check-consumer` | A sample package trace, Bazel query or the independent Bzlmod consumer failed. |

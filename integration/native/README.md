@@ -2,6 +2,8 @@
 
 This build produces one executable for the host. Bazel's C++ client extracts an ahead-of-time compiled Bazel server and the usual embedded tools. It starts the server once per output base and sends commands over Bazel's normal gRPC connection. The server enters `Bazel.main` and includes Shenandoah and the Graal compiler that Truffle uses to generate machine code at runtime. The package omits the server JAR and the embedded JDK. Individual build actions can still require Java or other toolchains.
 
+[Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs BUILD, MODULE.bazel and .bzl code with Bazel resolution. Set `--host_jvm_args=-Dtrufflestar.workspace=true` before the command. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
+
 ## Build and run
 
 Use the [Bazel 9.3.3 source archive and checksum](../../README.md#try-it-inside-bazel). Build on a machine with Bazelisk or Bazel 9.3.3, Python 3.9+, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`.
@@ -19,7 +21,7 @@ pkg=--host_jvm_args=-Dtrufflestar.package=//examples/catalog
 
 The script writes the destination only after verification. Keep the startup options the same to reuse the server. Changing the selected package or switching installations can restart it. Use a separate `--output_base` to run multiple servers in one workspace. Set `--max_idle_secs` to control idle shutdown or use `--batch` for one command.
 
-Skyframe can reuse an unchanged package without executing its BUILD file. When a dependency changes, TruffleStar can evaluate the same compiled BUILD root again. The [code cache](../../src/main/java/dev/trufflestar/StarlarkEngine.java) retains one source and shares a Truffle engine. Each evaluation enters a new context and receives the current Bazel host, loaded symbols and package builder. A changed file gets a new source. A change in the set of predeclared names bypasses the cache.
+Skyframe can reuse an unchanged package without executing its BUILD file. When a dependency changes, TruffleStar can evaluate the same compiled BUILD root again. The [code cache](../../src/main/java/dev/trufflestar/StarlarkEngine.java) retains up to 128 exact-package entries and shares a Truffle engine. Each evaluation enters a new context and receives the current Bazel host, loaded symbols and package builder. A changed file gets a new source. The set of predeclared names is part of the key. Workspace mode separately caches up to 512 resolved call targets and passes the live Bazel frame to each call.
 
 Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown.
 

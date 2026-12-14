@@ -1,8 +1,8 @@
 # TruffleStar
 
-TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.3.3](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. TruffleStar reuses the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
+TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.3.3](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. The standalone and exact-package modes reuse the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
 
-See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. The package hook remains opt-in. The [macro regression](integration/bazel/cases/HOST-01.aliases.star) checks that writes to nested BUILD arguments reach all aliases. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
+See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. The [workspace backend](integration/bazel/README.md#workspace-and-extension-modes) runs Bazel-resolved functions on Truffle. Opt in with `--host_jvm_args=-Dtrufflestar.workspace=true` before the command, or select just extensions with `--host_jvm_args=-Dtrufflestar.bzl=true`. With no selector Bazel uses its stock evaluator. The [macro regression](integration/bazel/cases/HOST-01.aliases.star) checks that writes to nested BUILD arguments reach all aliases. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
 
 ## BuildBuddy
 
@@ -95,11 +95,11 @@ tools/probe --verbose
 
 The first two commands run an external Bzlmod consumer and compare the Bazel adapter against the installed Bazel server's Starlark implementation. [The comparison](tools/compare) uses Go 1.25+ to check both standalone packages against a [pinned starlark-go host](tools/oracle/main.go) byte for byte. It checks the target and source labels separately against `bazel query --output=xml`. With `--native` it also checks the collector log and the result of 400,000 comprehension iterations under a small heap. Omit `--native` to run only the JVM comparison.
 
-[The parser probe](tools/ParserProbe.java) uses the [Go parser](tools/oracle/corpus/main.go) to group 236 inputs. The final column counts files that pass TruffleStar's static checks and produce a call target. **The probe never executes these inputs.**
+[The parser probe](tools/ParserProbe.java) uses the [Go parser](tools/oracle/corpus/main.go) to group 236 inputs. The final column counts files that pass TruffleStar's static checks and produce a call target. **The probe never executes these inputs.** The separate [Go evaluation check](tools/oracle/eval/README.md) executes 35 complete fixtures and reports the reason for each of the other 59 exclusions.
 
 | Corpus and Go parse result | Inputs | Stock GraalPy PEG | Specialized PEG | Lowered |
 | --- | ---: | ---: | ---: | ---: |
-| Go evaluation fixtures, accepted | 94 | 38 | 92 | 55 |
+| Go evaluation fixtures, accepted | 94 | 38 | 92 | 62 |
 | rules_mx BUILD.bazel and .bzl files, accepted | 90 | 90 | 90 | 24 |
 | Go syntax fixtures, accepted | 13 | 10 | 10 | 7 |
 | Go syntax fixtures, rejected | 39 | 17 | 17 | 0 |
@@ -116,10 +116,11 @@ bazel test //:starlark_test \
 
 ## Limits
 
-The evaluator supports arbitrary-precision integers, booleans, None, strings, lists, immutable tuples and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops, lambdas with lexical capture and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. Builtins include `enumerate`, `zip`, `int`, `reversed`, `min`, `max` and stable `sorted` with callable keys. List and dictionary comprehensions accept multiple generators and filters.
+The standalone evaluator supports arbitrary-precision integers, floats, booleans, None, strings, lists, immutable tuples and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops, lambdas with lexical capture and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. Builtins include `enumerate`, `zip`, `int`, `reversed`, `min`, `max` and stable `sorted` with callable keys. List and dictionary comprehensions accept multiple generators and filters.
 
 Indexing and slicing strings use Bazel's UTF-16 code units. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) uses byte offsets for strings, so generated comparisons of indexing and slicing use ASCII. Other dialect differences remain.
 
-* Guest lists support `append`, `extend` and indexed writes. Dictionaries support `update` and indexed writes. Cyclic guest containers are rejected. Augmented indexed writes, floats, additional builtins and full string syntax remain open. Lowercase raw strings and octal escapes up to `\377` are accepted. Identifiers are ASCII. Variadic arguments and dictionary item pairs use tuples. String methods include positional and named formatting, percent formatting, splitting, replacement and bounded searches.
-* The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and supports structs, provider instances, depsets and bound methods. Some values, including guest ranges, cannot cross the host boundary directly.
-* Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. The published timings cover small fixtures. Concurrent package loads and whole-workspace compatibility remain open.
+* Guest containers preserve aliases and cycles. Some cyclic comparisons differ from Bazel. Conversion of ranges preserves their bounds without allocating a list. Materializing a large result can still hit the guest size limit.
+* The standalone host implements a small set of rules for local packages. The [exact-package adapter](integration/bazel/BazelBuildEvaluator.java) delegates native attributes, selectors and frozen values to Bazel. Both paths have gaps in syntax, builtin coverage and diagnostics.
+* Workspace mode uses Bazel's own parser, resolver and module loader. Truffle runs the resolved control flow and expressions, sharing primitive operations and the call binder with Bazel. The [workspace tests](integration/bazel/check-workspace) cover selected repositories, transitions, aspects and rules. They do not establish compatibility with every workspace or toolchain.
+* Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. The published timings cover small fixtures.
