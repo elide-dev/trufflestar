@@ -10,7 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check(work, args):
+def check(work, args, resolved=False):
     workspace = work / "workspace"
     package = workspace / "hot"
     package.mkdir(parents=True)
@@ -28,7 +28,39 @@ def check(work, args):
                 "-Dpolyglot.engine.CompilationFailureAction=Print",
             ]
         )
-    if args.bazel or args.native_bazel:
+    if resolved:
+        # A hot resolved function must actually reach the optimizing tier.
+        (workspace / "MODULE.bazel").write_text('module(name = "jit_test")\n')
+        (package / "hot.bzl").write_text(
+            """def plus(i):
+    return i + 1
+
+def total():
+    n = 0
+    for i in range(50000):
+        n += plus(i)
+    return n
+"""
+        )
+        build.write_text('load(":hot.bzl", "total")\nfilegroup(name = str(total()))\n')
+        command = [
+            (args.bazel or args.native_bazel).resolve(),
+            "--batch",
+            "--ignore_all_rc_files",
+            f"--output_base={work}/output",
+            "--host_jvm_args=-Dtrufflestar.workspace=true",
+            *(
+                ["--host_jvm_args=-Dpolyglot.engine.BackgroundCompilation=false"]
+                if args.native_bazel
+                else []
+            ),
+            *(f"--host_jvm_args={flag}" for flag in flags),
+            "query",
+            "//hot:all",
+        ]
+        expected = "//hot:1250025000"
+        root, source = "TruffleStar ", "/hot/hot.bzl%plus"
+    elif args.bazel or args.native_bazel:
         # In the native fork, test the default policy for single-use BUILD roots.
         if args.bazel:
             flags.append("-Dpolyglot.engine.CompileImmediately=true")
@@ -116,3 +148,5 @@ if __name__ == "__main__":
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ts-jit-") as temp:
         check(Path(temp), options)
+        if options.native_bazel or options.bazel:
+            check(Path(temp) / "resolved", options, resolved=True)

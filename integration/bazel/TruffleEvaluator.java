@@ -1,7 +1,9 @@
 package net.starlark.java.eval;
 
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.ControlFlowException;
+import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.ResolvedProgram;
 import java.util.ArrayList;
@@ -50,10 +52,20 @@ final class TruffleEvaluator extends ResolvedProgram {
     body = new Block(fn.getBody(), fn.isToplevel());
   }
 
+  @TruffleBoundary
+  private void trace() {
+    System.err.println(getName());
+  }
+
+  @Override
+  public String toString() {
+    return getName();
+  }
+
   @Override
   public Object execute(VirtualFrame frame) {
     Frame fr = (Frame) frame.getArguments()[0];
-    if (Boolean.getBoolean("trufflestar.trace")) System.err.println(getName());
+    if (Boolean.getBoolean("trufflestar.trace")) trace();
     try {
       body.run(fr);
       return fr.result;
@@ -72,7 +84,9 @@ final class TruffleEvaluator extends ResolvedProgram {
       for (int i = 0; i < steps.length; i++) steps[i] = new Step(body.get(i));
     }
 
+    @ExplodeLoop
     TokenKind run(Frame fr) throws EvalException, InterruptedException {
+
       for (Step step : steps) {
         TokenKind flow = step.run(fr);
         if (flow != TokenKind.PASS) return flow;
@@ -106,9 +120,14 @@ final class TruffleEvaluator extends ResolvedProgram {
       }
     }
 
+    @TruffleBoundary
+    private TokenKind primitive(Frame fr) throws EvalException, InterruptedException {
+      return Eval.exec(fr, statement);
+    }
+
     TokenKind run(Frame fr) throws EvalException, InterruptedException {
       // Def/load, augmented assignment, bare return and flow use Bazel's primitive operations.
-      if (value == null) return Eval.exec(fr, statement);
+      if (value == null) return primitive(fr);
       Eval.beforeStatement(fr, statement);
       if (statement instanceof IfStatement) {
         Block chosen = Starlark.truth(value.run(fr)) ? first : second;
@@ -266,9 +285,27 @@ final class TruffleEvaluator extends ResolvedProgram {
       }
     }
 
+    // Keep Bazel diagnostics, reflection and callback dispatch out of partial evaluation.
+    @TruffleBoundary
+    private Object atomic(Frame fr) throws EvalException, InterruptedException {
+      return Eval.eval(fr, syntax);
+    }
+
+    @TruffleBoundary
+    private static Object binary(TokenKind op, Object left, Object right, StarlarkThread thread)
+        throws EvalException {
+      return EvalUtils.binaryOp(op, left, right, thread);
+    }
+
+    @TruffleBoundary
+    private Object invoke(Frame fr, CallExpression call, Object fn)
+        throws EvalException, InterruptedException {
+      return Eval.invoke(fr, call, fn, i -> inputs[i + 1].run(fr));
+    }
+
     Object run(Frame fr) throws EvalException, InterruptedException {
       // Atomic reads, empty literals and lambda creation share Bazel's semantics.
-      if (inputs.length == 0) return Eval.eval(fr, syntax);
+      if (inputs.length == 0) return atomic(fr);
       if (++fr.thread.steps >= fr.thread.stepLimit)
         throw new EvalException("Starlark computation cancelled: too many steps");
       if (syntax instanceof Comprehension comp) {
@@ -294,7 +331,7 @@ final class TruffleEvaluator extends ResolvedProgram {
       if (syntax instanceof CallExpression call) {
         fr.thread.checkInterrupt();
         Object fn = inputs[0].run(fr);
-        return Eval.invoke(fr, call, fn, i -> inputs[i + 1].run(fr));
+        return invoke(fr, call, fn);
       }
       if (syntax instanceof ListExpression list) {
         Object[] items = new Object[inputs.length];
@@ -330,7 +367,7 @@ final class TruffleEvaluator extends ResolvedProgram {
           return Starlark.truth(left) ? left : inputs[1].run(fr);
         Object right = inputs[1].run(fr);
         try {
-          return EvalUtils.binaryOp(op.getOperator(), left, right, fr.thread);
+          return binary(op.getOperator(), left, right, fr.thread);
         } catch (EvalException e) {
           fr.setErrorLocation(op.getOperatorLocation());
           throw e;
