@@ -140,6 +140,34 @@ public final class StarlarkEngine {
       return false;
     }
 
+    /** True for shared containers that the guest must treat as frozen, including module exports. */
+    default boolean isFrozen(Object container) {
+      return false;
+    }
+
+    /**
+     * Apply a guest write to an existing shared list or dictionary. Contents are a fresh list or
+     * ordered map whose children have already been converted to their host representation.
+     * Implementations must preserve the container identity and enforce native mutation guards.
+     */
+    @SuppressWarnings("unchecked")
+    default void updateContainer(Object container, Object contents) throws HostException {
+      try {
+        if (container instanceof List<?> list && contents instanceof List<?> items) {
+          list.clear();
+          ((List<Object>) list).addAll(items);
+        } else if (container instanceof Map<?, ?> map && contents instanceof Map<?, ?> entries) {
+          map.clear();
+          ((Map<Object, Object>) map).putAll(entries);
+        } else {
+          throw new HostException("unsupported host container update");
+        }
+      } catch (UnsupportedOperationException e) {
+        String type = contents instanceof List<?> ? "list" : "dict";
+        throw new HostException("trying to mutate a frozen " + type + " value", e);
+      }
+    }
+
     /**
      * Protect a host container during guest iteration. The first active loop enters the guard, or
      * it starts when the container first crosses the boundary. The last loop releases it.

@@ -368,6 +368,31 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void defaultHostUpdatesExistingContainersAndRejectsFrozenTargets() throws Exception {
+    var host = new Host();
+    var original = new ArrayList<Object>(List.of("old"));
+    var box = new java.util.LinkedHashMap<Object, Object>();
+    box.put("child", original);
+    var child = new ArrayList<Object>();
+    host.updateContainer(original, Arrays.asList(child, null, child));
+    assertSame(original, box.get("child"));
+    assertSame(child, original.getFirst());
+    assertNull(original.get(1));
+    assertSame(child, original.getLast());
+
+    host.updateContainer(box, Map.of("new", original));
+    assertEquals(Set.of("new"), box.keySet());
+    assertSame(original, box.get("new"));
+    for (var container : List.of(original, box)) {
+      var frozen = host.toHost(container, true);
+      var error = assertThrows(HostException.class, () -> host.updateContainer(frozen, container));
+      assertTrue(error.getMessage(), error.getMessage().contains("frozen"));
+    }
+    assertSame(original, box.get("new"));
+    assertEquals(3, original.size());
+  }
+
+  @Test
   public void hostCanShareItsOwnContainerAcrossReturns() throws Exception {
     var shared = new ArrayList<Object>();
     var host =
