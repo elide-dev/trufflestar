@@ -152,6 +152,7 @@ def main():
         verify(binary, Path(tmp), args.static_musl)
     subprocess.run([ROOT / "integration/native/check-daemon", binary], check=True)
     subprocess.run([ROOT / "integration/native/check-arguments", binary], check=True)
+    subprocess.run([ROOT / "integration/native/worker/check", binary], check=True)
     subprocess.run([ROOT / "tools/check-jit", "--native-bazel", binary], check=True)
     subprocess.run(
         [

@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Force a sandboxed action and prove worker reuse over two daemon builds."""
+
+import argparse
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+
+def check(binary, base):
+    fixture = Path(__file__).resolve().parent
+    work = base / "workspace"
+    work.mkdir()
+    for name in ("actions.bzl", "worker.py"):
+        shutil.copyfile(fixture / name, work / name)
+    (work / "worker.py").chmod(0o755)
+    (work / "MODULE.bazel").touch()
+    (work / "BUILD.bazel").write_text(
+        'load(":actions.bzl","process")\nprocess(name="work",src="input",worker="worker.py")\n'
+    )
+    startup = [
+        binary,
+        "--ignore_all_rc_files",
+        f"--output_base={base}/out",
+        "--host_jvm_args=-Dtrufflestar.workspace=true",
+    ]
+    pid = None
+    try:
+        for seq, data in enumerate(["first", "changed"], start=1):
+            (work / "input").write_text(data)
+            r = subprocess.run(
+                [
+                    *startup,
+                    "build",
+                    "--lockfile_mode=off",
+                    "--disk_cache=",
+                    "--strategy=ProbeCopy=sandboxed",
+                    "--strategy=ProbeWork=worker",
+                    "--worker_max_instances=1",
+                    "--worker_sandboxing",
+                    "//:work",
+                ],
+                cwd=work,
+                text=True,
+                capture_output=True,
+                timeout=150,
+            )
+            if r.returncode or not re.search(
+                r"\b1 (?:darwin|linux|processwrapper)-sandbox\b", r.stderr
+            ):
+                raise SystemExit(r.stderr[-2400:])
+            current, count, value = (work / "bazel-bin/result").read_text().split()
+            if pid is None:
+                pid = current
+            if current != pid or int(count) != seq or value != data:
+                raise SystemExit(
+                    f"Expected {pid} {seq} {data}, got {current} {count} {value}"
+                )
+            print(next(line for line in r.stderr.splitlines() if "processes:" in line))
+        print(
+            "Verified fresh sandbox outputs and two requests in one persistent worker"
+        )
+    finally:
+        subprocess.run([*startup, "shutdown"], cwd=work, check=True, timeout=120)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    with tempfile.TemporaryDirectory(prefix="ts-worker-") as temp:
+        check(parser.parse_args().binary.resolve(), Path(temp))

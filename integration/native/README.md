@@ -120,6 +120,12 @@ The workflow keeps verified binaries for seven days and measurement JSON for 90 
 
 The Native Image work draws on [Bazel PR 30282](https://github.com/bazelbuild/bazel/pull/30282), its [9.3 port](https://github.com/wayvz-io/bazel/pull/1) and the upstream discussions of [charset registration](https://github.com/bazelbuild/bazel/pull/30284) and [Java runtime discovery](https://github.com/bazelbuild/bazel/pull/30286).
 
+## Sandbox and persistent workers
+
+Every native build runs [a two-build worker probe](worker/check). A sandboxed action copies an input using `/bin/cp`. A sandboxed persistent Python 3 worker reads the copy and records its PID and request count. Changing the input must produce the new output with the same PID and a second request. Check the printed strategy to distinguish Linux namespace isolation from the process-wrapper sandbox in restricted containers.
+
+The probe needs host tools for its actions, including `/bin/cp`, `/usr/bin/env` and Python 3. The standalone client and server can be statically linked while builds still need toolchains, a writable executable cache and access to configured registries or their cached contents. Profiling tools and hardware counters are only needed for the corresponding profiling or benchmark runs. The scratch image query tests a smaller environment and does not exercise workers.
+
 ## Project and command checks
 
 Run from the TruffleStar checkout with Bazelisk, a JDK 21 or newer and a configured BuildBuddy login. [The project check](check-projects) archives pinned commits from the three trusted local repositories. Each checkout must contain the listed revision. On macOS, use a case-sensitive directory with space for the extracted SDKs. Komodo's stock launcher needs its pinned Java installation. Supply `--komodo-jdk` with its absolute path if mise cannot resolve it in the temporary checkout.
