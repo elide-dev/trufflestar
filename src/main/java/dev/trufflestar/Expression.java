@@ -202,62 +202,6 @@ abstract class Expression extends Node {
     }
   }
 
-  static final class Index extends Expression {
-    @Child private Expression receiver;
-    @Child private Expression index;
-
-    Index(SourceSection source, Expression receiver, Expression index) {
-      super(source);
-      this.receiver = receiver;
-      this.index = index;
-    }
-
-    @Override
-    Object execute(VirtualFrame frame) {
-      return Values.index(receiver.execute(frame), index.execute(frame), this);
-    }
-  }
-
-  static final class Comprehension extends Expression {
-    @Child private Expression iterable;
-    @Child private Expression element;
-    @Children private final Expression[] filters;
-    private final int slot;
-
-    Comprehension(
-        SourceSection source,
-        Expression iterable,
-        int slot,
-        Expression element,
-        Expression[] filters) {
-      super(source);
-      this.iterable = iterable;
-      this.slot = slot;
-      this.element = element;
-      this.filters = filters;
-    }
-
-    @ExplodeLoop
-    private boolean matches(VirtualFrame frame) {
-      for (var filter : filters) if (!Values.truth(filter.execute(frame))) return false;
-      return true;
-    }
-
-    @Override
-    Object execute(VirtualFrame frame) {
-      var items = Values.iterationItems(iterable.execute(frame), this);
-      var result = new ArrayList<>(items.length);
-      var state = StarLanguage.MODULES.get(this);
-      for (Object item : items) {
-        state.step(this);
-        frame.setObject(slot, item);
-        if (!matches(frame)) continue;
-        result.add(element.execute(frame));
-      }
-      return Values.list(result);
-    }
-  }
-
   record Builtin(String name) {}
 
   static final class Call extends Expression {

@@ -2,14 +2,11 @@ package dev.trufflestar;
 
 import com.oracle.graal.python.pegparser.sst.*;
 import com.oracle.truffle.api.RootCallTarget;
-import com.oracle.truffle.api.frame.FrameDescriptor;
-import com.oracle.truffle.api.frame.FrameSlotKind;
 import com.oracle.truffle.api.source.Source;
 import com.oracle.truffle.api.source.SourceSection;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,8 +25,7 @@ final class Lowering {
   private final StarLanguage language;
   private final Source source;
   private final Scope scope;
-  private final FrameDescriptor.Builder frame = FrameDescriptor.newBuilder();
-  private final Map<String, Integer> locals = new HashMap<>();
+  private final Targets targets;
   private final Map<String, Integer> globals;
   private final Execution state;
 
@@ -39,6 +35,7 @@ final class Lowering {
     this.source = source;
     this.scope = scope;
     this.globals = globals;
+    targets = new Targets(this, scope == Scope.FUNCTION);
     state = StarLanguage.MODULES.get(null);
   }
 
@@ -48,12 +45,12 @@ final class Lowering {
         name.endsWith(".bzl") ? Scope.MODULE : name.endsWith(".star") ? Scope.SCRIPT : Scope.BUILD;
     var file = new Lowering(language, source, scope, Map.of());
     file.resolve(module.body);
-    var exports = Map.copyOf(file.locals); // Loaded names are file-local.
+    var exports = Map.copyOf(file.targets.locals()); // Loaded names are file-local.
     var body = file.block(module.body, 0);
     return new Statement.FileRoot(
             language,
             source.createSection(0, source.getLength()),
-            file.frame.build(),
+            file.targets.descriptor(),
             body,
             exports)
         .getCallTarget();
@@ -63,7 +60,7 @@ final class Lowering {
     return Frontend.section(source, node.getSourceRange());
   }
 
-  private StarException error(SSTNode node, String message) {
+  StarException error(SSTNode node, String message) {
     return new StarException(message, at(node));
   }
 
@@ -72,36 +69,22 @@ final class Lowering {
     return values == null ? List.of() : Arrays.asList(values);
   }
 
-  private int declare(String name, SSTNode site) {
-    if (name.equals("load") || locals.containsKey(name)) throw error(site, "cannot rebind " + name);
-    int slot = frame.addSlot(FrameSlotKind.Object, name, null);
-    locals.put(name, slot);
-    return slot;
-  }
-
-  private int bind(ExprTy target) {
-    if (!(target instanceof ExprTy.Name name)) throw error(target, "expected a single name");
-    if (scope == Scope.FUNCTION && locals.containsKey(name.id)) return locals.get(name.id);
-    return declare(name.id, name);
-  }
-
   private void resolve(StmtTy[] statements) {
     for (var stmt : items(statements)) {
       if (stmt instanceof StmtTy.Assign assign) {
-        if (items(assign.targets).size() != 1) throw error(stmt, "expected one assignment target");
-        bind(assign.targets[0]);
+        targets.resolve(assign);
       } else if (stmt instanceof StmtTy.FunctionDef def
           && (scope == Scope.MODULE || scope == Scope.SCRIPT)) {
-        declare(def.name, def);
+        targets.declare(def.name, def);
       } else if (scope == Scope.FUNCTION) {
         if (stmt instanceof StmtTy.For loop) {
-          bind(loop.target);
+          targets.resolve(loop);
           resolve(loop.body);
         } else if (stmt instanceof StmtTy.If branch) {
           resolve(branch.body);
           resolve(branch.orElse);
         } else if (stmt instanceof StmtTy.AugAssign assign) {
-          bind(assign.target);
+          targets.resolve(assign);
         }
       }
     }
@@ -125,13 +108,12 @@ final class Lowering {
       loading = false;
       var site = at(stmt);
       if (stmt instanceof StmtTy.Assign assign) {
-        String name = ((ExprTy.Name) assign.targets[0]).id;
-        body.add(new Statement.Assign(site, locals.get(name), expression(assign.value)));
+        body.add(new Statement.Assign(site, targets.binding(assign), expression(assign.value)));
       } else if (stmt instanceof StmtTy.FunctionDef def
           && (scope == Scope.MODULE || scope == Scope.SCRIPT)) {
         body.add(function(def));
       } else if (stmt instanceof StmtTy.Expr expr) {
-        body.add(new Statement.Assign(site, -1, expression(expr.value)));
+        body.add(new Statement.Assign(site, null, expression(expr.value)));
       } else if (scope == Scope.FUNCTION) {
         if (stmt instanceof StmtTy.Return ret) {
           body.add(
@@ -151,15 +133,14 @@ final class Lowering {
           body.add(
               new Statement.Loop(
                   site,
-                  locals.get(((ExprTy.Name) loop.target).id),
+                  targets.binding(loop),
                   expression(loop.iter),
                   block(loop.body, loopDepth + 1)));
         } else if (stmt instanceof StmtTy.AugAssign assign) {
-          int slot = locals.get(((ExprTy.Name) assign.target).id);
           body.add(
               new Statement.Assign(
                   site,
-                  slot,
+                  targets.binding(assign),
                   binary(site, assign.op, expression(assign.target), expression(assign.value))));
         } else if (loopDepth > 0
             && (stmt instanceof StmtTy.Break || stmt instanceof StmtTy.Continue)) {
@@ -170,7 +151,7 @@ final class Lowering {
     return new Statement.Block(body.toArray(Statement[]::new));
   }
 
-  private StarException unsupported(SSTNode node) {
+  StarException unsupported(SSTNode node) {
     return error(
         node, "unsupported syntax in " + scope + " scope: " + node.getClass().getSimpleName());
   }
@@ -185,11 +166,11 @@ final class Lowering {
     var imports = new LinkedHashMap<Integer, String>();
     for (var arg : args.subList(1, args.size())) {
       String name = string(arg);
-      imports.put(declare(name, arg), name);
+      imports.put(targets.declare(name, arg), name);
     }
     for (var kw : items(call.keywords)) {
       if (kw.arg == null) throw unsupported(kw);
-      imports.put(declare(kw.arg, kw), string(kw.value));
+      imports.put(targets.declare(kw.arg, kw), string(kw.value));
     }
     for (var symbol : imports.values()) {
       if (!symbol.matches("[A-Za-z][A-Za-z0-9_]*")) throw error(call, "expected a public symbol");
@@ -203,7 +184,7 @@ final class Lowering {
         || def.returns != null
         || !items(def.typeParams).isEmpty()
         || !items(args.posOnlyArgs).isEmpty()) throw error(def, "unsupported function signature");
-    var function = new Lowering(language, source, Scope.FUNCTION, locals);
+    var function = new Lowering(language, source, Scope.FUNCTION, targets.locals());
     var params = new ArrayList<String>();
     var all = new ArrayList<>(items(args.args));
     int positional = all.size();
@@ -222,17 +203,17 @@ final class Lowering {
     function.resolve(def.body);
     var body = function.block(def.body, 0);
     var root =
-        new Statement.FunctionRoot(language, at(def), function.frame.build(), def.name, body);
+        new Statement.FunctionRoot(language, at(def), function.targets.descriptor(), def.name, body);
     var signature =
         new Statement.Signature(
             def.name, List.copyOf(params), positional, args.varArg != null, args.kwArg != null);
     return new Statement.Define(
-        at(def), locals.get(def.name), root.getCallTarget(), signature, defaults);
+        at(def), targets.slot(def.name), root.getCallTarget(), signature, defaults);
   }
 
   private void parameter(ArgTy arg) {
     if (arg.annotation != null) throw error(arg, "unsupported parameter annotation");
-    declare(arg.arg, arg);
+    targets.declare(arg.arg, arg);
   }
 
   private static boolean named(ExprTy expr, String name) {
@@ -290,7 +271,7 @@ final class Lowering {
     throw error(expr, "expected a string literal");
   }
 
-  private Expression[] expressions(ExprTy[] exprs) {
+  Expression[] expressions(ExprTy[] exprs) {
     return items(exprs).stream().map(this::expression).toArray(Expression[]::new);
   }
 
@@ -301,7 +282,7 @@ final class Lowering {
     return new Expression.Binary(site, op, left, right);
   }
 
-  private Expression expression(ExprTy expr) {
+  Expression expression(ExprTy expr) {
     var section = at(expr);
     if (expr instanceof ExprTy.Constant literal) {
       var v = literal.value;
@@ -317,7 +298,7 @@ final class Lowering {
       return new Expression.Literal(section, value);
     }
     if (expr instanceof ExprTy.Name name) {
-      Integer slot = locals.get(name.id);
+      Integer slot = targets.slot(name.id);
       if (slot != null) return new Expression.Read(section, slot, false);
       Integer global = globals.get(name.id);
       if (global != null) return new Expression.Read(section, global, true);
@@ -340,7 +321,7 @@ final class Lowering {
       return new Expression.Elements(section, expressions(dict.values), expressions(dict.keys));
     }
     if (expr instanceof ExprTy.Subscript sub)
-      return new Expression.Index(section, expression(sub.value), expression(sub.slice));
+      return Subscripts.lower(this, section, sub);
     if (expr instanceof ExprTy.BinOp op)
       return binary(section, op.op, expression(op.left), expression(op.right));
     if (expr instanceof ExprTy.UnaryOp op)
@@ -358,19 +339,8 @@ final class Lowering {
       return new Expression.Condition(
           section, expression(ternary.test), expression(ternary.body), expression(ternary.orElse));
     }
-    if (expr instanceof ExprTy.ListComp comp && items(comp.generators).size() == 1) {
-      var generator = comp.generators[0];
-      if (!generator.isAsync && generator.target instanceof ExprTy.Name name) {
-        var iterable = expression(generator.iter);
-        int slot = frame.addSlot(FrameSlotKind.Object, name.id, null);
-        Integer outer = locals.put(name.id, slot);
-        var filters = expressions(generator.ifs);
-        var element = expression(comp.element);
-        if (outer == null) locals.remove(name.id);
-        else locals.put(name.id, outer);
-        return new Expression.Comprehension(section, iterable, slot, element, filters);
-      }
-    }
+    if (expr instanceof ExprTy.ListComp || expr instanceof ExprTy.DictComp)
+      return Comprehensions.lower(this, targets, section, expr);
     throw unsupported(expr);
   }
 }
