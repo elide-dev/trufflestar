@@ -29,6 +29,7 @@ final class Execution {
   // Identity belongs to one execution, never the cached call target or another package.
   private final Map<Object, Object> guestToHost = new IdentityHashMap<>();
   private final Map<Object, Object> hostToGuest = new IdentityHashMap<>();
+  private final Set<Object> iterating = Collections.newSetFromMap(new IdentityHashMap<>());
   private final Set<Object> frozen = Collections.newSetFromMap(new IdentityHashMap<>());
   private final Filegroups defaults = new Filegroups();
   StarlarkEngine.Host host = defaults;
@@ -51,6 +52,24 @@ final class Execution {
   @TruffleBoundary
   void leaveFunction(Statement.Function function) {
     active.remove(function.target());
+  }
+
+  // Only the outermost loop for this identity owns the guard. Do not convert guest-only
+  // containers just to iterate them: they can contain values with no host representation.
+  @TruffleBoundary
+  boolean enterIteration(Object value) {
+    if (!(value instanceof List<?> || value instanceof Map<?, ?>) || !iterating.add(value))
+      return false;
+    Object container = guestToHost.get(value);
+    if (container != null) host.setIterating(container, true);
+    return true;
+  }
+
+  @TruffleBoundary
+  void leaveIteration(Object value) {
+    iterating.remove(value);
+    Object container = guestToHost.get(value);
+    if (container != null) host.setIterating(container, false);
   }
 
   // Keep module loading, host code and its Java collections out of guest compilation.
@@ -207,6 +226,7 @@ final class Execution {
         Object hostValue = outbound ? result : value;
         guestToHost.put(guestValue, hostValue);
         hostToGuest.put(hostValue, guestValue);
+        if (iterating.contains(guestValue)) host.setIterating(hostValue, true);
       }
       return result;
     }

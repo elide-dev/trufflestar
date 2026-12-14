@@ -109,6 +109,12 @@ public final class StarlarkEngine {
       return false;
     }
 
+    /**
+     * Protect a host container during guest iteration. The first active loop enters the guard, or
+     * it starts when the container first crosses the boundary. The last loop releases it.
+     */
+    default void setIterating(Object container, boolean active) {}
+
     /** Reports work even if the file failed. Counts statements and iteration steps. */
     default void recordSteps(long count) {}
 

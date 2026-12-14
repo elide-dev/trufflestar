@@ -11,6 +11,7 @@ import net.starlark.java.eval.EvalException;
 import net.starlark.java.eval.GuardedValue;
 import net.starlark.java.eval.HasBinary;
 import net.starlark.java.eval.Module;
+import net.starlark.java.eval.Mutability;
 import net.starlark.java.eval.Starlark;
 import net.starlark.java.eval.StarlarkCallable;
 import net.starlark.java.eval.StarlarkInt;
@@ -238,6 +239,11 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     if (value instanceof List<?> list) return StarlarkList.copyOf(mu, list);
     if (value instanceof Map<?, ?> dict) return Dict.copyOf(mu, dict);
     throw new HostException("cannot pass to Bazel: " + value.getClass().getName());
+  }
+
+  @Override
+  public void setIterating(Object container, boolean active) {
+    if (container instanceof Mutability.Freezable value) value.updateIteratorCount(active ? 1 : -1);
   }
 
   @Override

@@ -146,6 +146,49 @@ public final class BazelSmoke {
     }
   }
 
+  private static void loopExits(boolean guest, Map<String, Module> loaded) throws Exception {
+    try (var mu = Mutability.create("loops")) {
+      var thread = StarlarkThread.createTransient(mu, SEMANTICS);
+      thread.setLoader(loaded::get);
+      var xs = StarlarkList.copyOf(mu, List.of("one"));
+      var module = Module.withPredeclared(SEMANTICS, Map.of("XS", xs));
+      String source =
+          """
+          load("//lib:defs.bzl", "mutate")
+          def leave(xs):
+              for x in xs:
+                  break
+              mutate(xs)
+              for x in xs:
+                  return
+          def nested(xs):
+              for x in xs:
+                  for y in xs:
+                      break
+                  mutate(xs)
+          leave(XS)
+          mutate(XS)
+          nested(XS)
+          """;
+      // A script exercises guest function bodies, which BUILD scope does not allow.
+      String file = "loops.star";
+      try {
+        if (guest) {
+          BazelBuildEvaluator.execute(file, source, module, thread, loaded);
+        } else {
+          Starlark.execFile(
+              ParserInput.fromString(source, file), FileOptions.DEFAULT, module, thread);
+        }
+        throw new AssertionError("inner loop released the outer guard");
+      } catch (EvalException e) {
+        check(e.getMessage().contains("active for-loop iteration"), e.getMessageWithStack());
+        check(e.getMessageWithStack().contains("line 12, column 15"), e.getMessageWithStack());
+        check(List.of("one", "extra", "extra").equals(xs), "wrong writes before error");
+        check(!xs.updateIteratorCount(0), "iteration guard leaked after failure");
+      }
+    }
+  }
+
   private static void failures() throws Exception {
     try (var mu = Mutability.create("failure")) {
       var thread = StarlarkThread.createTransient(mu, SEMANTICS);
@@ -203,11 +246,17 @@ public final class BazelSmoke {
     var expected = trace(false, loaded);
     var actual = trace(true, loaded);
     check(actual.equals(expected), "callback traces differ: " + expected + " vs " + actual);
-    for (String statement : List.of("mutate(FROZEN['xs'])", "set_key(FROZEN)")) {
+    for (String statement :
+        List.of(
+            "mutate(FROZEN['xs'])",
+            "set_key(FROZEN)",
+            "[mutate(FROZEN['xs']) for x in FROZEN['xs']]")) {
       check(
           frozenFailure(false, loaded, statement).equals(frozenFailure(true, loaded, statement)),
           "frozen input error differs");
     }
+    loopExits(false, loaded);
+    loopExits(true, loaded);
     failures();
     System.out.println("TruffleStar and Bazel matched " + actual.get(0));
   }
