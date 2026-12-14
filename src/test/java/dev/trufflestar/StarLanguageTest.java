@@ -40,6 +40,19 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void escapedNewlinesPreserveIndentationAndFollowingLocations() {
+    for (String newline : List.of("\n", "\r\n")) {
+      String text = "s = \"foo\\" + newline + "  bar\"" + newline;
+      var item = build(text + "filegroup(name='x', srcs=[s])").getArrayElement(0);
+      assertEquals(List.of("foo  bar"), item.getMember("srcs").as(List.class));
+      var ex = failure("BUILD", text + "other = '\\q'");
+      assertTrue(ex.isSyntaxError());
+      assertEquals(3, ex.getSourceLocation().getStartLine());
+      assertTrue(ex.getMessage().contains("unsupported string escape"));
+    }
+  }
+
+  @Test
   public void immutableStructuredResult() {
     assertEquals(0, build("# empty package").getArraySize());
     var result =

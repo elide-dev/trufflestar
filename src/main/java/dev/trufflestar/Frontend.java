@@ -57,8 +57,9 @@ final class Frontend implements ParserCallbacks {
           if (raw.charAt(0) != '\'' && raw.charAt(0) != '"') {
             throw new StarException("string prefixes are unsupported", section(source, range));
           }
+          // The parser removes escaped physical newlines, preserving indentation.
           for (int i = 0; i < raw.length(); i++) {
-            if (raw.charAt(i) == '\\' && "\\'\"abfnrtv".indexOf(raw.charAt(++i)) < 0) {
+            if (raw.charAt(i) == '\\' && "\\'\"abfnrtv\n".indexOf(raw.charAt(++i)) < 0) {
               throw new StarException("unsupported string escape", section(source, range));
             }
           }
