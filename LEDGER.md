@@ -40,7 +40,7 @@ For the next batch, merge the small refactors independently and rerun the planne
 | BZL-01 | open | CORE-01 | integration/bazel/module-fixtures | Capture stock traces for .bzl diamond loads, exports, private symbols, label remapping, extension edits and failures. Verify each module runs once. | - |
 | PERF-01 | open | CORE-04 | tools/bench_metrics.py tools/bench-build | Explain the 780 ms warm outliers using a client/server trace. Reproduce and classify missing counters without admitting partial reports. Confirm on hwbench. | - |
 | CPP-01 | open | CORE-04 | integration/native/sanitizers | Run ASan and UBSan on a focused extracted client or JNI fixture with positive and failing controls. Report toolchain, scope and runtime separately. | - |
-| HOST-02 | open | HOST-01 | BazelBuildEvaluator.java | Round-trip Label objects including external and remapped labels. Preserve owner context, equality and hashing. | - |
+| HOST-02 | done | HOST-01 | BazelBuildEvaluator.java | Round-trip Label objects including external and remapped labels. Preserve owner context, equality and hashing. | integration/bazel/cases/HOST-02.owner.star |
 | VAL-01 | open | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | - |
 | VAL-02 | open | VAL-00 | Numbers.java | Check float literals and true division including zero, precision, infinities, coercion and hash equality. | - |
 | VAL-03 | open | VAL-00 | Builtins.java | Match max, min, int, zip, enumerate, reversed and sorted key behavior with arity and error cases. | - |

@@ -1,5 +1,6 @@
 package dev.trufflestar.bazel;
 
+import com.google.devtools.build.lib.cmdline.Label;
 import dev.trufflestar.StarlarkEngine;
 import dev.trufflestar.StarlarkEngine.HostException;
 import java.math.BigInteger;
@@ -146,6 +147,54 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     }
   }
 
+  // A label has already been resolved in its owner's repository mapping. Keep the exact
+  // object, including non-visible repositories and their original diagnostics.
+  private final class LabelValue implements StarlarkEngine.HostValue {
+    private final Label value;
+
+    LabelValue(Label value) {
+      this.value = value;
+    }
+
+    @Override
+    public String typeName() {
+      return Starlark.type(value);
+    }
+
+    @Override
+    public boolean truth() {
+      return value.truth();
+    }
+
+    @Override
+    public boolean isHashable() {
+      return true;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof LabelValue label && value.equals(label.value);
+    }
+
+    @Override
+    public int hashCode() {
+      return value.hashCode();
+    }
+
+    @Override
+    public String render(boolean repr) {
+      return repr ? Starlark.repr(value) : Starlark.str(value, thread.getSemantics());
+    }
+
+    @Override
+    public Object combine(String operator, Object other, boolean thisLeft) throws HostException {
+      String left = thisLeft ? typeName() : Starlark.type(other);
+      String right = thisLeft ? Starlark.type(other) : typeName();
+      throw new HostException(
+          "unsupported binary operation: " + left + " " + operator + " " + right);
+    }
+  }
+
   // Keep select() unresolved until Bazel's analysis phase. Depending on HasBinary here
   // avoids a dependency cycle back into the packages target that owns SelectorList.
   private final class Selector implements StarlarkEngine.HostValue {
@@ -180,6 +229,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
   @Override
   public Object toHost(Object value, boolean frozen) throws HostException {
+    if (value instanceof LabelValue label) return label.value;
     if (value instanceof Selector selector) return selector.value;
     if (value == null) return Starlark.NONE;
     if (value instanceof String || value instanceof Boolean) return value;
@@ -199,6 +249,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
   @Override
   public Object fromHost(Object value) throws HostException {
     if (value instanceof StarlarkEngine.Callable) return value;
+    if (value instanceof Label label) return new LabelValue(label);
     if (value instanceof HasBinary binary && Starlark.type(value).equals("select"))
       return new Selector(binary);
     if (value == Starlark.NONE) return null;

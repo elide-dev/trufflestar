@@ -112,14 +112,20 @@ def check(base, options):
         package_dir.mkdir()
         # A loaded macro mutates a nested alias. Dropping the write silently
         # removes a dependency from both the query graph and the genrule.
-        (package_dir / "input.txt").write_text("input\n")
-        (package_dir / "defs.bzl").write_text(
-            'def add_input(groups):\n    groups["srcs"].append("input.txt")\n'
+        # Resolve the exported Label relative to its defining package, then
+        # pass that same value back into Bazel's macro and rule functions.
+        inputs = workspace / "inputs"
+        inputs.mkdir()
+        (inputs / "input.txt").write_text("input\n")
+        (inputs / "BUILD.bazel").write_text('exports_files(["input.txt"])\n')
+        (inputs / "defs.bzl").write_text(
+            'INPUT = Label(":input.txt")\n'
+            'def add_input(groups, src):\n    groups["srcs"].append(src)\n'
         )
         (package_dir / "BUILD.bazel").write_text(
-            'load(":defs.bzl", "add_input")\n'
-            'sources = []\n'
-            'add_input({"srcs": sources})\n'
+            'load("//inputs:defs.bzl", "INPUT", "add_input")\n'
+            "sources = []\n"
+            'add_input({"srcs": sources}, INPUT)\n'
             'genrule(name = "emit", srcs = sources, outs = ["result.txt"], '
             'cmd = "echo " + select({"//conditions:default": "trufflestar"}) + " $(SRCS) > $@")\n'
         )
@@ -224,7 +230,7 @@ def check(base, options):
             run(["build", package + ":all"], package)
             if package == generated:
                 artifact = workspace / "bazel-bin/generated/result.txt"
-                if artifact.read_text() != "trufflestar generated/input.txt\n":
+                if artifact.read_text() != "trufflestar inputs/input.txt\n":
                     sys.exit("Unexpected generated file")
             print(f"{package}:all built")
 

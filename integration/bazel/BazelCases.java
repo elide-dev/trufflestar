@@ -1,6 +1,9 @@
 package dev.trufflestar.bazel;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.devtools.build.lib.cmdline.Label;
+import com.google.devtools.build.lib.cmdline.RepositoryMapping;
+import com.google.devtools.build.lib.cmdline.RepositoryName;
 import com.google.devtools.build.lib.packages.StructProvider;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,16 +27,40 @@ public final class BazelCases {
   private static final StarlarkSemantics SEMANTICS = StarlarkSemantics.DEFAULT;
   private static final String FILE = "pkg/BUILD.bazel";
 
+  // Resolve the same apparent repository in two owners before crossing the guest boundary.
+  private static Label.PackageContext context(String owner, String dependency) throws Exception {
+    var pkg = Label.parseCanonical(owner).getPackageIdentifier();
+    var mapping =
+        RepositoryMapping.create(
+            ImmutableMap.of("dep", RepositoryName.create(dependency)), pkg.getRepository());
+    return Label.PackageContext.of(pkg, mapping);
+  }
+
   private static Module extension() throws Exception {
     try (var mu = Mutability.create("defs")) {
+      var owner = context("@@tools+//defs:defs.bzl", "library+");
       var module =
           Module.withPredeclared(
               SEMANTICS,
-              Map.of("label", Label.parseCanonical("//pkg:item"), "struct", StructProvider.STRUCT));
+              Map.of(
+                  "label", Label.parseCanonical("//pkg:item"),
+                  "local", Label.parseWithPackageContext(":item", owner),
+                  "mapped", Label.parseWithPackageContext("@dep//pkg:item", owner),
+                  "external", Label.parseCanonical("@@library+//pkg:item"),
+                  "hidden", Label.parseWithPackageContext("@missing//pkg:item", owner),
+                  "struct", StructProvider.STRUCT));
       Starlark.execFile(
           ParserInput.fromString(
               """
               ITEM = label
+              LOCAL = local
+              MAPPED = mapped
+              EXTERNAL = external
+              HIDDEN = hidden
+              def label_table(value):
+                  return {MAPPED: value, LOCAL: MAPPED}
+              def lookup_label(table):
+                  return table[EXTERNAL]
               PAIR = ("one", "two")
               META = struct(name = "hello")
               def mutate(xs):
@@ -80,7 +107,35 @@ public final class BazelCases {
               return Starlark.NONE;
             }
           };
-      var module = Module.withPredeclared(SEMANTICS, Map.of("capture", capture));
+      var checkLabel =
+          new StarlarkCallable() {
+            @Override
+            public String getName() {
+              return "check_label";
+            }
+
+            @Override
+            public Object call(StarlarkThread t, Tuple args, Dict<String, Object> kwargs)
+                throws EvalException {
+              Object original = defs.getGlobal((String) args.get(0));
+              if (!(original instanceof Label label) || label != args.get(1))
+                throw new AssertionError("lost original Bazel label");
+              return label.getRepoName();
+            }
+          };
+      var caller = context("//pkg:BUILD.bazel", "other+");
+      var module =
+          Module.withPredeclared(
+              SEMANTICS,
+              Map.of(
+                  "capture",
+                  capture,
+                  "check_label",
+                  checkLabel,
+                  "CALLER_LOCAL",
+                  Label.parseWithPackageContext(":item", caller),
+                  "CALLER_MAPPED",
+                  Label.parseWithPackageContext("@dep//pkg:item", caller)));
       try {
         if (guest) {
           BazelBuildEvaluator.execute(FILE, source, module, thread, loaded);
