@@ -10,6 +10,9 @@ public final class NativeBazel {
   private NativeBazel() {}
 
   public static void main(String[] args) throws IOException {
+    // The builder's tcnative library is unavailable in the deployed binary.
+    // Use the JDK TLS provider for BuildBuddy's gRPC connections.
+    System.setProperty("io.netty.handler.ssl.noOpenSsl", "true");
     if (System.getProperty("java.util.logging.config.file") != null) {
       LogManager.getLogManager().readConfiguration();
     }

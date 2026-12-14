@@ -29,6 +29,7 @@ For the next batch, merge the small refactors independently and rerun the planne
 | CORE-02 | done | - | tools/corpus | Every pinned Go and rules_mx input has a protected static decision. | tools/corpus/baseline.tsv |
 | CORE-03 | done | - | tools/fuzz | Seeded, bounded programs agree with starlark-go or report an individual replay. | tools/fuzz/Differential.java |
 | CORE-04 | done | - | integration/native/check | Native daemon, JIT, Shenandoah and static musl smoke checks pass for the documented builds. | integration/native/results/README.md |
+| CORE-05 | done | CORE-04 | examples/buildbuddy | A macOS arm64 native client executes a TruffleStar genrule on BuildBuddy default compute, retrieves its result in a new output base and runs the four Java tests remotely. | integration/native/README.md |
 | HOST-01 | open | CORE-01 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java Values.java | Preserve aliases and nested mutations across calls. The mutation case returns 1, two references see the same write, frozen inputs stay frozen and each callback runs once. | - |
 | VAL-00 | open | - | Values.java | Extract per-type helpers for sequences, numbers, string methods and builtins. Keep operator results, allocation checks and errors unchanged. | - |
 | AST-00 | open | - | Lowering.java Expression.java Statement.java | Split target binding, subscript and comprehension lowering into independent helpers. Preserve source spans, slot layout and current rejections. | - |

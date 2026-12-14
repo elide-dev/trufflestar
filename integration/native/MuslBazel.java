@@ -9,13 +9,13 @@ public final class MuslBazel {
   private MuslBazel() {}
 
   public static void main(String[] args) throws IOException {
-    // Netty's bundled shared objects require glibc. Use NIO and the JDK TLS provider.
+    // Netty's bundled shared objects require glibc. Use NIO.
     System.setProperty("io.netty.transport.noNative", "true");
-    System.setProperty("io.netty.handler.ssl.noOpenSsl", "true");
     System.loadLibrary("zstd_jni");
     Native.assumeLoaded();
     if (!JniLoader.isJniAvailable()) {
-      throw new IllegalStateException("Missing static Bazel JNI library", JniLoader.getJniLoadError());
+      throw new IllegalStateException(
+          "Missing static Bazel JNI library", JniLoader.getJniLoadError());
     }
     NativeBazel.main(args);
   }

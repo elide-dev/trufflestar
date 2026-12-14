@@ -2,8 +2,14 @@ module(name = "trufflestar")
 
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "rules_java", version = "9.1.0")
 bazel_dep(name = "rules_jvm_external", version = "6.7")
+
+# The remote Java profile uses rules_cc's no-compiler configuration for
+# analysis of Bazel's optional launcher tools. No C++ actions run there.
+cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")
+use_repo(cc_configure, "local_config_cc")
 
 # Import only the suite extension. A transitive archive_override would require
 # every consuming root to pin rules_mx and resolve all of its build tools.

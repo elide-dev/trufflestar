@@ -83,7 +83,7 @@ def main():
         ["tools/ledger", "check", "--base", base, *target],
         [sys.executable, "tools/test_ledger.py"],
         [sys.executable, "tools/corpus/test_check.py"],
-        ["bazel", "test", "--jobs=2", "--nocache_test_results", "//..."],
+        ["bazel", "test", "--nocache_test_results", "//..."],
         ["tools/corpus/check", "--base", base],
         ["tools/fuzz/check"],
         ["integration/bazel/check"],

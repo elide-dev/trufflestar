@@ -41,6 +41,23 @@ def supplement(server: Path, output: Path, jars=(), *, static_musl=False):
     with ZipFile(server) as jar:
         classes = {entry[:-6] for entry in jar.namelist() if entry.endswith(".class")}
     messages = {c.removesuffix("OrBuilder") for c in classes if c.endswith("OrBuilder")}
+    # RemoteSpawnRunner inspects ExecuteOperationMetadata through protobuf
+    # descriptors. Generated enum accessors call valueOf(EnumValueDescriptor)
+    # and getValueDescriptor reflectively. Enums have no OrBuilder companion.
+    for enum in (
+        "ChunkingFunction$Value",
+        "Command$OutputDirectoryFormat",
+        "Compressor$Value",
+        "DigestFunction$Value",
+        "ExecutionStage$Value",
+        "SymlinkAbsolutePathStrategy$Value",
+    ):
+        reflection.append(
+            {
+                "type": "build.bazel.remote.execution.v2." + enum,
+                "allDeclaredMethods": True,
+            }
+        )
     for cls in sorted(classes):
         simple = cls.rpartition("/")[2]
         proto = cls.removesuffix("OrBuilder").removesuffix("$Builder") in messages

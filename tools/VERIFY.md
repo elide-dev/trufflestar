@@ -9,12 +9,33 @@ tools/verify
 
 The [ledger](../LEDGER.md) is the work queue. The planner prints commands and leaves creation to the coordinator. After creating a linked worktree, record its starting revision with `base=$(git rev-parse HEAD)`. The planner reserves the files listed for each local `gap/ID` worktree. Keep independent tests in separate files. Ask the integrator to handle shared registrations and ledger changes.
 
+## BuildBuddy
+
+The [remote configuration](../.bazelrc) targets Linux x86-64 on BuildBuddy's default compute. Both the main and [consumer](../integration/consumer/.bazelrc) workspaces use the same settings. The cache namespace `elide-dev/trufflestar/v1` is shared across branches and worktrees. Every checkout has its own Bazel output base. Avoid adding per-branch stamps or a second disk cache. The remote profile allows up to 32 concurrent actions per client and never retries failed actions locally.
+
+The [Bazelisk launcher](bazel) selects `--config=remote` when it finds a `common --remote_header=x-buildbuddy-api-key=…` line in `~/.bazelrc`. An ignored `user.bazelrc` in the checkout takes precedence. Unconfigured checkouts stay local. To select a profile explicitly, put `common --config=local` or `common --config=remote` in `user.bazelrc`. Direct Bazel invocations skip the Bazelisk launcher and need explicit selection for remote execution.
+
+For a worktree-specific credential instead of a home header, create `user.bazelrc` once in a fresh worktree with the key already exported.
+
+```sh
+(
+  set -C
+  umask 077
+  printf 'common --remote_header=x-buildbuddy-api-key=%s\ncommon --config=remote\n' \
+    "${BUILDBUDDY_API_KEY:?}" > user.bazelrc
+)
+```
+
+Configure the header in only one place. Keep credentials and gRPC logs out of version control. Pull request CI uses the local profile on hosted Linux. Trusted main pushes use the organization key when available. For a cluster smoke test, run `bazel test --nocache_test_results //...`. Expect four passing tests and remote processes in the summary. Inspect the printed invocation link for individual execution records.
+
+Ordinary builds keep intermediate outputs remote. `--config=download` retrieves the top-level outputs. `--config=host` keeps compilation remote and materializes the host Java launcher and runfiles for scripts. `bazel run` uses this automatically. The Java profile uses Bazel's prebuilt Linux tools. For native linking and host-specific measurements, use `--config=local`. Local results stay out of the shared cache.
+
 ## During development
 
 | Check | What a failure means |
 | --- | --- |
 | `tools/ledger check --base "$base"` | A dependency, proof, existing case or completion record is invalid. |
-| `bazel test --jobs=2 --nocache_test_results //...` | The build or a test failed. The [language target](../BUILD.bazel) compiles with all 38 Trufflecheck 0.2.0 rules at error level. Only PackageHost gets filesystem access under the host-service rule. StarlarkEngine has local exceptions for embedding API calls. |
+| `bazel test --nocache_test_results //...` | The build or a test failed. The [language target](../BUILD.bazel) compiles with all 38 Trufflecheck 0.2.0 rules at error level. Only PackageHost gets filesystem access under the host-service rule. StarlarkEngine has local exceptions for embedding API calls. |
 | [`tools/corpus/check --base "$base"`](corpus/README.md) | A pinned input, Go decision, parse or lowering result changed. Review each improvement before promotion. |
 | [`tools/fuzz/check`](fuzz/README.md) | One of 512 bounded generated programs disagreed with starlark-go, or the stream failed. Replay the printed case. |
 | `integration/bazel/check` | Stock Bazel or the adapter changed its result, a known gap now matches, or an assertion or JNI check failed. This uses the installed server JAR. |
@@ -22,7 +43,7 @@ The [ledger](../LEDGER.md) is the work queue. The planner prints commands and le
 
 `tools/verify` runs all these checks plus negative tests for the ledger and corpus guards. It compares against the merge base with `origin/main` by default and falls back to HEAD when the remote or its ledger is absent. Supply `--base "$base"` to pin the comparison across commits. The reference must contain the ledger and corpus. [CI](../.github/workflows/verify.yml) uses the pull request base or the previous main commit. The first push introducing the ledger establishes the baseline.
 
-The overall deadline is **270 seconds**. A failure or timeout stops the run and returns a nonzero status. Use `--seconds` to shorten it. Prime dependency downloads once before starting multiple worktrees. Each gets its own Bazel output base. Two simultaneous new worktrees on an M5 Max with shared downloads took 43.0 and 45.6 seconds. A warm rerun took 9.0 seconds. Bazel test-result caching was disabled. Fresh downloads can take longer.
+The overall deadline is **270 seconds**. A failure or timeout stops the run and returns a nonzero status. Use `--seconds` to shorten it. Prime dependency downloads once before starting multiple worktrees. Each gets its own Bazel output base. A new BuildBuddy worktree on an M5 Max with shared downloads and a partly warm remote cache took 70.1 seconds. A warm rerun took 19.1 seconds. The local profile took 39.4 seconds in a separate new worktree. Bazel test-result caching was disabled. Fresh downloads can take longer.
 
 ## Promote a fix
 

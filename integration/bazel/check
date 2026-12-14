@@ -17,12 +17,18 @@ def output(*args):
 
 def main():
     subprocess.run(
-        ["bazel", "build", "//:trufflestar", "//:trufflestar_deploy.jar"],
+        [
+            "bazel",
+            "build",
+            "--config=host",
+            "//:trufflestar",
+            "//:trufflestar_deploy.jar",
+        ],
         check=True,
         cwd=ROOT,
     )
     server = Path(output("bazel", "info", "install_base")) / "A-server.jar"
-    binary = Path(output("bazel", "info", "bazel-bin")) / "trufflestar"
+    binary = Path(output("bazel", "info", "--config=host", "bazel-bin")) / "trufflestar"
     java = Path(output(binary, "--print_javabin"))
     classpath = os.pathsep.join([str(server), str(binary) + "_deploy.jar"])
     with tempfile.TemporaryDirectory() as temporary:

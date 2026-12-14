@@ -51,7 +51,18 @@ jobs:
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BUILDBUDDY_API_KEY: ${{ github.event_name == 'push' && github.repository == 'elide-dev/trufflestar' && secrets.BUILDBUDDY_API_KEY || '' }}
         run: |
+          # Only trusted main pushes receive the organization's cache credential.
+          umask 077
+          trap 'rm -f user.bazelrc' EXIT
+          if [[ -n "$BUILDBUDDY_API_KEY" ]]; then
+            printf 'common --remote_header=x-buildbuddy-api-key=%s\ncommon --config=remote\ncommon --config=ci\n' \
+              "$BUILDBUDDY_API_KEY" > user.bazelrc
+          else
+            printf 'common --config=local\n' > user.bazelrc
+          fi
+          unset BUILDBUDDY_API_KEY
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then BASE=HEAD; fi
           git rev-parse --verify "$BASE^{commit}"
           # Bootstrap only when the previous commit predates the ledger.

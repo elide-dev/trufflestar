@@ -4,6 +4,12 @@ TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java emb
 
 See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. In particular, a loaded macro can mutate a copy of a BUILD list and silently change the graph. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
 
+## BuildBuddy
+
+With the organization's `common --remote_header=x-buildbuddy-api-key=…` in `~/.bazelrc`, Bazelisk automatically uses BuildBuddy's default Linux x86-64 compute, remote cache and build events across worktrees. Unconfigured checkouts build locally. For plain Bazel or a worktree-specific profile, see [BuildBuddy setup](tools/VERIFY.md#buildbuddy).
+
+Use `bazel test //...` for remote tests. Use `--config=download` when you need the top-level artifacts or `--config=host` to build a launcher for this computer. `bazel run` selects the host launcher automatically. Native Image builds need the local compiler.
+
 ## Try it inside Bazel
 
 The fork can opt a single package into TruffleStar. Bazel still parses and validates the BUILD file, resolves loads through Skyframe, runs the loaded `.bzl` files and supplies its own rule functions, globber and package builder. TruffleStar evaluates the BUILD body on the loading thread. Bazel analyzes the resulting rules and executes their actions. Omitting the package property keeps Bazel's original evaluator.
@@ -50,7 +56,7 @@ filegroup(name = "index", srcs = ["docs/README.md"])
 ### Native Image and Shenandoah
 
 ```sh
-bazel build //:trufflestar_native
+bazel build --config=local //:trufflestar_native
 bazel-bin/trufflestar_native --package . examples/catalog
 tools/check-jit bazel-bin/trufflestar_native
 ```

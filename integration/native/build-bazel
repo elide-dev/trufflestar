@@ -27,8 +27,10 @@ def run(*cmd, cwd=ROOT):
     subprocess.run(cmd, cwd=cwd, check=True)
 
 
-def bazel_path(*command):
-    result = subprocess.check_output(["bazel", *command], cwd=ROOT, text=True)
+def bazel_path(command, *args):
+    result = subprocess.check_output(
+        ["bazel", command, "--config=local", *args], cwd=ROOT, text=True
+    )
     return Path(result.strip())
 
 
@@ -45,7 +47,7 @@ def extract(archive, fork):
 
 def dependencies(work, ee=False):
     target = "//:elide_ee_jdk" if ee else "//:elide_jdk"
-    run("bazel", "build", "//:trufflestar", target)
+    run("bazel", "build", "--config=local", "//:trufflestar", target)
     install = bazel_path("info", "install_base")
     if (install / "build-label.txt").read_text().strip() != VERSION:
         sys.exit(f"Expected Bazel {VERSION} to supply the server classes")
@@ -188,6 +190,9 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
         # Netty's bundled configuration initializes io.netty at build time.
         # The scheduler's nanoTime origin must belong to the running host.
         "--initialize-at-run-time=io.netty.util.concurrent.AbstractScheduledEventExecutor",
+        # Resolve TLS capabilities on the target, without tcnative JNI links.
+        "-Dio.netty.handler.ssl.noOpenSsl=true",
+        "--initialize-at-run-time=io.netty.internal.tcnative,io.netty.handler.ssl",
         "-Dfile.encoding=ISO-8859-1",
         "-Dnative.encoding=UTF-8",
         "-H:+UnlockExperimentalVMOptions",
@@ -312,9 +317,7 @@ def musl_options(work, fork, jdk, toolchain):
         f"--native-compiler-path={toolchain}/bin/x86_64-linux-musl-gcc",
         "-H:NativeLinkerOption=-flto=thin",
         "-Dio.netty.transport.noNative=true",
-        "-Dio.netty.handler.ssl.noOpenSsl=true",
-        "--initialize-at-run-time=io.netty.internal.tcnative,io.netty.handler.ssl,"
-        "io.netty.channel.epoll,io.netty.channel.unix",
+        "--initialize-at-run-time=io.netty.channel.epoll,io.netty.channel.unix",
         *build_jni(work, fork, jdk, toolchain),
         *build_zstd(work, fork, jdk, toolchain),
     ]

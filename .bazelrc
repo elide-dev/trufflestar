@@ -1,6 +1,75 @@
+startup --digest_function=BLAKE3
+startup --experimental_remote_repo_contents_cache
+startup --host_jvm_args=-DBAZEL_TRACK_SOURCE_DIRECTORIES=1
+
 common --java_language_version=21
 common --java_runtime_version=remotejdk_25
 common --tool_java_language_version=21
 common --tool_java_runtime_version=remotejdk_25
-test --test_output=errors
 common --repo_env=ANDROID_HOME=
+common --repo_env=ANDROID_SDK_ROOT=
+common --repo_contents_cache_gc_max_age=3d
+common --experimental_platform_in_output_dir
+common --experimental_output_paths=strip
+common --rewind_lost_inputs
+build --incompatible_strict_action_env
+build --nostamp
+build --workspace_status_command=tools/workspace_status.sh
+test --test_output=errors
+test --remote_download_regex=.*/testlogs/.*
+
+# tools/bazel selects remote for a configured home header. Direct Bazel and
+# CI can enable it with "common --config=remote" in the ignored user.bazelrc.
+common:buildbuddy --bes_results_url=https://app.buildbuddy.io/invocation/
+common:buildbuddy --bes_backend=grpcs://remote.buildbuddy.io
+common:buildbuddy --remote_cache=grpcs://remote.buildbuddy.io
+common:buildbuddy --experimental_remote_downloader=grpcs://remote.buildbuddy.io
+common:buildbuddy --experimental_remote_downloader_local_fallback
+common:buildbuddy --remote_instance_name=elide-dev/trufflestar/v1
+common:buildbuddy --build_metadata=REPO_URL=https://github.com/elide-dev/trufflestar
+common:buildbuddy --remote_cache_compression
+common:buildbuddy --experimental_remote_cache_chunking
+common:buildbuddy --remote_download_outputs=minimal
+common:buildbuddy --noremote_upload_local_results
+common:buildbuddy --remote_timeout=180s
+
+# Let BuildBuddy route requests to default compute. Keep both the target and
+# execution platform stable for Java compilation and tests on every client.
+common:remote --config=buildbuddy
+common:remote --remote_executor=grpcs://remote.buildbuddy.io
+common:remote --platforms=@trufflestar//bazel/platforms:rbe_linux_amd64
+common:remote --host_platform=@trufflestar//bazel/platforms:rbe_linux_amd64
+common:remote --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+common:remote --extra_toolchains=@trufflestar//bazel/platforms:java_only_cc
+common:remote --jobs=32
+common:remote --spawn_strategy=remote
+common:remote --noremote_local_fallback
+common:remote --experimental_remote_execution_keepalive
+common:remote --experimental_remote_mark_tool_inputs
+common:remote --experimental_inmemory_jdeps_files
+common:remote --experimental_inmemory_dotd_files
+common:remote --disk_cache=
+common:remote --nobuild_runfile_links
+common:ci --build_metadata=ROLE=CI
+common:download --remote_download_outputs=toplevel
+
+# Build a launcher for this machine while running build actions on Linux.
+common:host --platforms=@bazel_tools//tools:host_platform
+common:host --config=download
+common:host --build_runfile_links
+run --config=host
+
+# Native Image links with the host C toolchain. Keep its outputs local.
+common:local --remote_executor=
+common:local --remote_cache=
+common:local --bes_backend=
+common:local --bes_results_url=
+common:local --experimental_remote_downloader=
+common:local --platforms=@bazel_tools//tools:host_platform
+common:local --host_platform=@bazel_tools//tools:host_platform
+common:local --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0
+common:local --spawn_strategy=worker,sandboxed,local
+common:local --build_runfile_links
+common:local --jobs=2
+
+try-import %workspace%/user.bazelrc

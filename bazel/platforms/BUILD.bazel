@@ -1,0 +1,35 @@
+constraint_setting(name = "executor")
+
+constraint_value(
+    name = "remote",
+    constraint_setting = ":executor",
+)
+
+# Same pinned, public action image as elide-dev/komodo. Toolchains are inputs.
+platform(
+    name = "rbe_linux_amd64",
+    constraint_values = [
+        ":remote",
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    exec_properties = {
+        "Arch": "amd64",
+        "EstimatedCPU": "2",
+        "EstimatedMemory": "6GB",
+        "OSFamily": "Linux",
+        "container-image": "docker://ghcr.io/elide-dev/komodo/rbe@sha256:c1533e168472c251b5664603002b190ae2fe9d895b1df729adc265ca268dd54f",
+        "network": "off",
+    },
+    visibility = ["//visibility:public"],
+)
+
+# Bazel analyzes C++ dependencies of the Windows launcher and zipper even on
+# a Mac targeting Linux. Java uses prebuilt tools on Linux. Keep the host's
+# auto-detected compiler out of remote analysis and off the execution path.
+toolchain(
+    name = "java_only_cc",
+    exec_compatible_with = [":remote"],
+    toolchain = "@local_config_cc//:local",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)

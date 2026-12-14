@@ -1,3 +1,6 @@
 /bazel-*
 /dist/
+user.bazelrc
+execution_log.binpb.zst
+bazel-remote-grpc.log
 __pycache__/

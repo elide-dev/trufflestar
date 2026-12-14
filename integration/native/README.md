@@ -23,6 +23,24 @@ Skyframe can reuse an unchanged package without executing its BUILD file. When a
 
 Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown.
 
+## BuildBuddy
+
+The native client reads the workspace rc directly. With the [organization header configured](../../tools/VERIFY.md#buildbuddy), select the remote profile explicitly. This manual probe opts a BUILD package into TruffleStar, asks for a fresh remote action and downloads the output.
+
+```sh
+./dist/bazel-native --batch \
+  --host_jvm_args=-Dtrufflestar.package=//examples/buildbuddy \
+  build --config=remote --remote_download_outputs=toplevel --noremote_accept_cached \
+  //examples/buildbuddy:execution_platform
+cat bazel-bin/examples/buildbuddy/machine.txt
+```
+
+Check for `TruffleStar evaluating`, a remote process in the action summary and `Linux x86_64` in the file. Use a fresh output base to exclude local action reuse on repeated runs. The probe covers one genrule. See [NATIVE-02](../../LEDGER.md) for broader protocol coverage.
+
+The server uses the JDK TLS provider for gRPC. The native smoke test checks that the build event client sends a TLS ClientHello to a loopback listener. It needs no BuildBuddy credential. The live probe above also exercises remote execution and event uploads.
+
+On macOS arm64 the CE image [executed the probe remotely](https://app.buildbuddy.io/invocation/4ed1481d-741d-4511-bcf5-cccf6ef99536) and a separate daemon [retrieved its output from cache](https://app.buildbuddy.io/invocation/46e98ef0-0202-45ae-ae0d-31604b659d91). With stock package evaluation, [all four Java tests ran remotely](https://app.buildbuddy.io/invocation/7566f0f4-c571-411a-8228-8aa5068ae28a) using `test --config=remote --nocache_test_results //...`. The remote runners supplied Linux x86-64 in each case.
+
 ## Trace compilation
 
 ```sh

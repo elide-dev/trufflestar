@@ -80,7 +80,8 @@ def compare(package, native):
             )
 
     prefix = f"//{package}:"
-    xml = ET.fromstring(run("bazel", "query", "--output=xml", prefix + "all"))
+    profile = ["--config=local"] if native else []
+    xml = ET.fromstring(run("bazel", "query", *profile, "--output=xml", prefix + "all"))
     bazel = []
     for rule in xml.findall("rule[@class='filegroup']"):
         srcs = rule.findall("list[@name='srcs']/label")
@@ -103,7 +104,12 @@ if __name__ == "__main__":
     targets = ["//:trufflestar"]
     if options.native:
         targets.append("//:trufflestar_native")
-    run("bazel", "build", *targets)
+    run(
+        "bazel",
+        "build",
+        "--config=local" if options.native else "--config=host",
+        *targets,
+    )
     if options.native:
         check_native_gc()
     for fixture in ("examples/package", "examples/catalog"):

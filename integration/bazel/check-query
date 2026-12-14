@@ -31,13 +31,19 @@ def compile_overlay(base, bazel_source):
     )
 
     subprocess.run(
-        ["bazel", "build", "//:trufflestar", "//:trufflestar_deploy.jar"],
+        [
+            "bazel",
+            "build",
+            "--config=host",
+            "//:trufflestar",
+            "//:trufflestar_deploy.jar",
+        ],
         cwd=ROOT,
         check=True,
     )
     install = Path(output("bazel", "info", "install_base"))
     server = install / "A-server.jar"
-    binary = Path(output("bazel", "info", "bazel-bin")) / "trufflestar"
+    binary = Path(output("bazel", "info", "--config=host", "bazel-bin")) / "trufflestar"
     java = Path(output(binary, "--print_javabin"))
     deploy = str(binary) + "_deploy.jar"
     classes = base / "classes"

@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
 from zipfile import ZipFile
@@ -47,6 +48,37 @@ def verify_static(binary, archive, work):
     print("Verified static ELF client, server and embedded tools", flush=True)
 
 
+def verify_bes_tls(invoke):
+    # The local listener deliberately never answers. Stock Bazel sends a
+    # TLS ClientHello and times out uploading events (exit 38). A broken
+    # tcnative binding crashes before sending anything, even on a query.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        listener.settimeout(2)
+        result = invoke(
+            "query",
+            f"--bes_backend=grpcs://127.0.0.1:{listener.getsockname()[1]}",
+            "--bes_timeout=2s",
+            "//:sample",
+            expected_exit=38,
+        )
+        if (
+            result.stdout.strip() != "//:sample"
+            or "upload timed out" not in result.stderr
+        ):
+            raise SystemExit(result.stderr + result.stdout)
+        connection, _ = listener.accept()
+        with connection:
+            connection.settimeout(2)
+            header = connection.recv(6, socket.MSG_WAITALL)
+        if header[:2] != b"\x16\x03" or header[5:] != b"\x01":
+            raise SystemExit(
+                f"Expected a TLS ClientHello from BES, received {header!r}"
+            )
+    print("Verified a TLS ClientHello from the build event client", flush=True)
+
+
 def verify(binary, work, static_musl):
     with ZipFile(binary) as archive:
         names = archive.namelist()
@@ -70,7 +102,7 @@ def verify(binary, work, static_musl):
     workspace.mkdir()
     (workspace / "MODULE.bazel").write_text('module(name = "native_check")\n')
 
-    def invoke(*args):
+    def invoke(*args, expected_exit=0):
         result = subprocess.run(
             [
                 binary,
@@ -85,7 +117,7 @@ def verify(binary, work, static_musl):
             text=True,
             timeout=120,
         )
-        if result.returncode:
+        if result.returncode != expected_exit:
             raise SystemExit(result.stderr + result.stdout)
         return result
 
@@ -97,10 +129,11 @@ def verify(binary, work, static_musl):
     if home.stdout.strip() != "unknown":
         raise SystemExit(f"Unexpected java.home\n{home.stderr}{home.stdout}")
     print(f"Verified {LABEL} with Shenandoah and no embedded JVM", flush=True)
+    (workspace / "BUILD.bazel").write_text('filegroup(name = "sample")\n')
+    verify_bes_tls(invoke)
     if static_musl:
         # Exercise the actual JNI backend, including the compressed log writer.
         log = work / "execution.zst"
-        (workspace / "BUILD.bazel").write_text('filegroup(name = "sample")\n')
         invoke("build", f"--execution_log_compact_file={log}", "//:sample")
         with log.open("rb") as stream:
             if stream.read(4) != b"\x28\xb5\x2f\xfd":

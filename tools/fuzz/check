@@ -5,5 +5,5 @@ cd "$(dirname "$0")/../.."
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   exec go -C tools/oracle run -mod=readonly ./fuzz --help
 fi
-bazel build //tools/fuzz:differential
+bazel build --config=host //tools/fuzz:differential
 go -C tools/oracle run -mod=readonly ./fuzz "$@" | bazel-bin/tools/fuzz/differential

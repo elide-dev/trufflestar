@@ -1,0 +1,8 @@
+# A manual probe for a real remote spawn. Force a fresh execution with
+# --noremote_accept_cached when checking routing from a new client.
+genrule(
+    name = "execution_platform",
+    outs = ["machine.txt"],
+    cmd = "uname -sm > $@",
+    tags = ["manual"],
+)
