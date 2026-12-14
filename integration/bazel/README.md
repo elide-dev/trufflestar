@@ -36,7 +36,7 @@ integration/bazel/check-query /tmp/bazel-9.3.3 --bazel-packages
 integration/bazel/check-query /tmp/bazel-9.3.3 --bazel-packages --binary dist/bazel-native
 ```
 
-This check compares full `query --output=build` text, including source locations. It selects each of five BUILD packages separately, covering repository documentation rules, Xcode flags, Skyframe tests, Starlark evaluation and label handling. To choose other packages, list them immediately after the source directory. The check does not compile these packages or run their actions. Use a separate checkout because querying a workspace can fetch dependencies and run repository rules.
+This check compares full `query --output=build` text, including source locations. It selects each of six BUILD packages separately, covering repository documentation rules, Xcode flags, late loads in gRPC, Skyframe tests, Starlark evaluation and label handling. To choose other packages, list them immediately after the source directory. The check does not compile these packages or run their actions. Use a separate checkout because querying a workspace can fetch dependencies and run repository rules.
 
 To verify the Bazel source build of the adapter as well, use `tools/check-consumer --bazel-archive /path/to/bazel-9.3.3.tar.gz` with a trusted checkout archive. It runs in a disposable tree.
 

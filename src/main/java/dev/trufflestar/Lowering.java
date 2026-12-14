@@ -105,7 +105,8 @@ final class Lowering {
           && stmt instanceof StmtTy.Expr doc
           && doc.value instanceof ExprTy.Constant literal
           && literal.value.kind == ConstantValue.Kind.CODEPOINTS) continue;
-      loading = false;
+      // Bazel's PackageFunction allows loads after licenses(), package() and other statements.
+      loading = scope == Scope.BUILD;
       var site = at(stmt);
       if (stmt instanceof StmtTy.Assign assign) {
         body.add(new Statement.Assign(site, targets.binding(assign), expression(assign.value)));
@@ -268,8 +269,7 @@ final class Lowering {
     }
     if (state.defaultHost()
         && callee instanceof Expression.Predeclared
-        && (!args.isEmpty()
-            || (!names.contains("**") && !seen.equals(Set.of("name", "srcs"))))) {
+        && (!args.isEmpty() || (!names.contains("**") && !seen.equals(Set.of("name", "srcs"))))) {
       throw error(call, "expected filegroup(name = ..., srcs = ...)");
     }
     return new Expression.Call(

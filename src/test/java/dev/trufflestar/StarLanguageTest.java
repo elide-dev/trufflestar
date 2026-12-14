@@ -192,7 +192,8 @@ public final class StarLanguageTest {
                       k = %s
                   return {k: 1}
               table()
-              """.formatted(child));
+              """
+                  .formatted(child));
       assertTrue(ex.getMessage(), ex.getMessage().contains("too deeply nested"));
       assertEquals("{k: 1}", ex.getSourceLocation().getCharacters().toString());
     }
@@ -384,7 +385,7 @@ public final class StarLanguageTest {
     failure("bad.bzl", "X = []");
     failure("BUILD", "load(':bad.bzl', '_Y')");
     failure("BUILD", "load(':bad.bzl', 'missing')");
-    var result = build("load(':bad.bzl', 'X')\nfilegroup(name='ok', srcs=X)");
+    var result = build("name = 'ok'\nload(':bad.bzl', 'X')\nfilegroup(name=name, srcs=X)");
     assertEquals("ok", result.getArrayElement(0).getMember("srcs").getArrayElement(0).asString());
   }
 
@@ -407,7 +408,6 @@ public final class StarLanguageTest {
             "K = 'no'",
             "x = y = []",
             "x = []\nx = []",
-            "x = []\nload(':d.bzl', 'f')",
             "filegroup('x', [])",
             "open('BUILD')",
             "load('', 'x')",
@@ -422,6 +422,7 @@ public final class StarLanguageTest {
             "def f(x): import sys",
             "def f(x): return y",
             "native.filegroup(name='a', srcs=[])",
+            "x = []\nload(':d.bzl', 'f')",
             "def f(): load(':x.bzl', 'x')")) {
       assertTrue(failure("defs.bzl", snippet).isSyntaxError());
     }

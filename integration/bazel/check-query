@@ -106,6 +106,7 @@ def check(base, options):
         packages = options.packages or [
             "//tools/build_defs/repo",
             "//tools/osx",
+            "//third_party/grpc/bazel",
             "//src/test/java/com/google/devtools/build/lib/skyframe",
             "//src/main/java/net/starlark/java/eval",
             "//src/main/java/com/google/devtools/build/lib/cmdline",
