@@ -12,6 +12,7 @@ import sys
 import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
+import release_files
 from client_build import compile_client, musl_helpers
 from metadata import supplement
 from version import LABEL, VERSION
@@ -378,7 +379,14 @@ def main():
         type=Path,
         help="Elide LLVM prefix for --optimize-client (default ELIDE_TOOLCHAIN or system Clang)",
     )
+    parser.add_argument(
+        "--release-files",
+        action="store_true",
+        help="strip binaries and export symbols, SBOM and Native Image build report (EE)",
+    )
     args = parser.parse_args()
+    if args.release_files and not (args.ee or args.pgo):
+        parser.error("--release-files requires EE")
     toolchain = args.toolchain or os.environ.get("ELIDE_TOOLCHAIN")
     toolchain = Path(toolchain).expanduser().resolve() if toolchain else None
     if args.static_musl:
@@ -420,6 +428,7 @@ def main():
             optimize=args.optimize_client,
             toolchain=toolchain,
             static_musl=args.static_musl,
+            keep_symbols=args.release_files,
         )
         helpers = musl_helpers(fork) if args.static_musl else None
         link = musl_options(work, fork, jdk, toolchain) if args.static_musl else []
@@ -445,7 +454,11 @@ def main():
             package(client, recording, install, trainer, helpers=helpers)
             blobs = collect_profile(heap, trainer, heap=True)
             flags.append(f"-H:HeapBlobProfile={blobs}")
+        if args.release_files:
+            flags.extend(release_files.image_flags(work))
         image = compile_server(work, *inputs, flags)
+        if args.release_files:
+            client, bundle = release_files.prepare(work, client, image, helpers)
         binary = work / "bazel-native"
         package(client, image, install, binary, helpers=helpers)
         run(HERE / "check", binary, *(["--static-musl"] if args.static_musl else []))
@@ -454,6 +467,8 @@ def main():
             staged = Path(staging) / binary.name
             shutil.copy2(binary, staged)
             os.replace(staged, args.output)
+        if args.release_files:
+            release_files.publish(args.output, bundle)
         print(f"Verified native Bazel written to {args.output}")
 
 

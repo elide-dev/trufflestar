@@ -174,3 +174,13 @@ The `warm-rpc-diagnostics` artifact contains client output times since process l
 The idle control verifies rejection of a stopped process with zero retired instructions. An unavailable, zero or multiplexed counter during an actual trial still fails the job. Diagnostic traces and newly recorded incomplete samples are ineligible for comparison via `tools/report-bench`.
 
 See the [RPC diagnosis](results/rpc-diagnostics.md) for stalls after the build success message and the [held-out project matrix](results/trufflecel-incremental.md) for warm module reuse and edit latency.
+
+## Release artifacts
+
+Add `--release-files` to an EE build to retain symbols separately and generate a Native Image build report and CycloneDX SBOM. The CI builds use this option. For `--output dist/bazel-native`, look in `dist/bazel-native.files/`. Verify with `(cd dist/bazel-native.files && shasum -a 256 -c SHA256SUMS)`.
+
+* `symbols.tar.gz` contains symbols from the client and server before the ZIP is appended. Linux stores ELF symbol files and a GNU debug link in each stripped executable. Static builds include symbols for the rebuilt helper programs. macOS stores UUIDs and sorted address maps from `nm`. Use the matching Mach-O UUID and account for the image slide when looking up addresses. These files provide symbol names, with no guarantee of source line information. The obfuscation mapping stays out of the archive.
+* `build-report.html` is the final server's Native Image build report.
+* `sbom.json` is the final server's Native Image CycloneDX inventory with component hashes. Static analysis can leave classes unattributed, particularly in merged JARs. The C++ launcher, embedded tools and dependencies fetched by a user's build are outside its scope.
+
+The release build strips the client and server before packaging and runs the native checks on the finished executable. Running a strip tool directly on the self-extracting file can destroy its appended archive.

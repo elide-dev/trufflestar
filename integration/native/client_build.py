@@ -113,7 +113,14 @@ def _optimized_flags(toolchain, static_musl=False):
 
 
 def compile_client(
-    work, fork, label, *, optimize=False, toolchain=None, static_musl=False
+    work,
+    fork,
+    label,
+    *,
+    optimize=False,
+    toolchain=None,
+    static_musl=False,
+    keep_symbols=False,
 ):
     """Compile the C++ client in a patched Bazel source checkout."""
     flags = []
@@ -121,6 +128,9 @@ def compile_client(
         flags = _optimized_flags(
             toolchain or os.environ.get("ELIDE_TOOLCHAIN"), static_musl
         )
+    if keep_symbols:
+        flags = [f for f in flags if f != "--linkopt=-Wl,--strip-all"]
+        flags.append("--strip=never")
     targets = ["//src/main/cpp:client"]
     if static_musl:
         targets.extend(_MUSL_HELPERS.values())
