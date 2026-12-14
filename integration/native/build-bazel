@@ -13,6 +13,7 @@ import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import release_files
+import rpc
 from client_build import compile_client, musl_helpers
 from metadata import supplement
 from version import LABEL, VERSION
@@ -35,7 +36,7 @@ def bazel_path(command, *args):
     return Path(result.strip())
 
 
-def extract(archive, fork):
+def extract(archive, fork, *, bemo=False):
     fork.mkdir()
     run("tar", "-xzf", archive, "--strip-components=1", "-C", fork)
     for patch in (
@@ -43,6 +44,7 @@ def extract(archive, fork):
         BRIDGE / "resolved.patch",
         HERE / "server.patch",
         HERE / "client.patch",
+        *([HERE / "bemo.patch"] if bemo else []),
     ):
         run("patch", "-p1", "-i", patch, cwd=fork)
 
@@ -138,22 +140,28 @@ def image_options(*, instrument=False, profile=None, obfuscate=False):
     return flags
 
 
-def compile_server(work, fork, install, jdk, jars, config, flags):
+def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()):
     server = install / "A-server.jar"
     work.mkdir(exist_ok=True)
+    static_musl = "--libc=musl" in flags
+    if rpc.classifier(static_musl):
+        server = rpc.without_netty(server, work)
     classes = work / "classes"
     classes.mkdir()
-    classpath = os.pathsep.join(map(str, [classes, server, *jars]))
+    classpath = os.pathsep.join(map(str, [classes, *rpc_jars, server, *jars]))
     lib = fork / JAVA
-    static_musl = "--libc=musl" in flags
     entry_point = "MuslBazel" if static_musl else "NativeBazel"
     sources = (
         [HERE / "MuslBazel.java", lib / "jni/JniLoader.java"] if static_musl else []
     )
+    if rpc.classifier(static_musl):
+        sources.extend(
+            [HERE / "BemoTransport.java", lib / "server/GrpcServerImpl.java"]
+        )
     run(
         jdk / "bin/javac",
         "--release",
-        "21",
+        "25",
         "-proc:none",
         "-cp",
         classpath,
@@ -411,7 +419,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="trufflestar-native-") as tmp:
         work = Path(tmp)
         fork = work / "fork"
-        extract(args.bazel_archive.resolve(), fork)
+        target = rpc.classifier(args.static_musl)
+        extract(args.bazel_archive.resolve(), fork, bemo=bool(target))
+        rpc_jars, rpc_flags = rpc.dependencies(work, target)
         if args.static_musl:
             run("patch", "-p1", "-i", HERE / "musl.patch", cwd=fork)
         install, jdk, jars = dependencies(work, ee=ee)
@@ -433,11 +443,15 @@ def main():
         )
         helpers = musl_helpers(fork) if args.static_musl else None
         link = musl_options(work, fork, jdk, toolchain) if args.static_musl else []
+        link.extend(rpc_flags)
         inputs = fork, install, jdk, jars, config
         profile = None
         if args.pgo:
             instrumented = compile_server(
-                work / "instrument", *inputs, image_options(instrument=True) + link
+                work / "instrument",
+                *inputs,
+                image_options(instrument=True) + link,
+                rpc_jars=rpc_jars,
             )
             trainer = work / "trainer"
             package(client, instrumented, install, trainer, helpers=helpers)
@@ -450,14 +464,16 @@ def main():
             # Chunks are identified by a content hash. Record on an optimized
             # build so the layout and compiled code match the final image.
             heap = work / "heap"
-            recording = compile_server(heap, *inputs, [*flags, "-H:+HeapBlobProfiling"])
+            recording = compile_server(
+                heap, *inputs, [*flags, "-H:+HeapBlobProfiling"], rpc_jars=rpc_jars
+            )
             trainer = heap / "trainer"
             package(client, recording, install, trainer, helpers=helpers)
             blobs = collect_profile(heap, trainer, heap=True)
             flags.append(f"-H:HeapBlobProfile={blobs}")
         if args.release_files:
             flags.extend(release_files.image_flags(work))
-        image = compile_server(work, *inputs, flags)
+        image = compile_server(work, *inputs, flags, rpc_jars=rpc_jars)
         if args.release_files:
             client, bundle = release_files.prepare(work, client, image, helpers)
         binary = work / "bazel-native"
