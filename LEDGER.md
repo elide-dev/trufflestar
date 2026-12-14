@@ -8,7 +8,7 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 
 Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it after each merge. Pick additional tasks only after checking dependencies and active worktrees. Prefer preventing wrong results over increasing raw parse counts.
 
-* Assign PERF-01 to investigate the warm delay after the build completion message. Gate PERF-02 on a verified diagnosis.
+* Assign PERF-02 to measure a held-out workspace. Keep timestamp waits in tail statistics.
 * Assign NATIVE-05 independently for Linux arm64 qualification and Windows scope.
 
 ## Worker contract
@@ -38,7 +38,7 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | NATIVE-01 | done | CORE-04 | integration/native/commands | Reproduce custom rule build, run, test, query, cquery, aquery, mod graph and JSON and binary build events on stock and native, with the hook on and off. Compare outputs and exit codes. | integration/native/commands/check |
 | PKG-01 | done | - | PackageHost.java | Standalone load aliases, module cycles, glob exclusions, package boundaries and symlink behavior agree on a local package corpus. | tools/check-packages |
 | BZL-01 | done | CORE-01 | integration/bazel/module-fixtures | Capture stock traces for .bzl diamond loads, exports, private symbols, label remapping, extension edits and failures. Verify each module runs once. | integration/bazel/check-workspace |
-| PERF-01 | open | CORE-04 | tools/bench_metrics.py tools/bench-build | Explain the 780 ms warm outliers using a client/server trace. Reproduce and classify missing counters without admitting partial reports. Confirm on hwbench. | - |
+| PERF-01 | done | CORE-04 | tools/bench_metrics.py tools/bench-build | Explain the 780 ms warm outliers using a client/server trace. Reproduce and classify missing counters without admitting partial reports. Confirm on hwbench. | integration/native/results/rpc-diagnostics.md |
 | CPP-01 | done | CORE-04 | integration/native/sanitizers | Run ASan and UBSan on a focused extracted client or JNI fixture with positive and failing controls. Report toolchain, scope and runtime separately. | integration/native/sanitizers/check |
 | HOST-02 | done | HOST-01 | BazelBuildEvaluator.java | Round-trip Label objects including external and remapped labels. Preserve owner context, equality and hashing. | integration/bazel/cases/HOST-02.owner.star |
 | VAL-01 | done | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | integration/bazel/cases/VAL-01.indexed.star |

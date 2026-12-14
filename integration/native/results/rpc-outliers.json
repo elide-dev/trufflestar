@@ -1,0 +1,176 @@
+{
+  "metadata": {
+    "os": "Linux",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen Threadripper PRO 9965WX 24-Cores",
+    "kernel": "6.8.0-147-generic",
+    "diagnostic": true,
+    "bazel": "9.3.3",
+    "sha256": {
+      "native": "5e586336f56b86c72fce2a0615acf3ca60b3806d3af947b11e2479affaf98c99"
+    },
+    "complete": true
+  },
+  "outliers": [
+    {
+      "variant": "Native TruffleStar interp., daemon",
+      "trial": 12,
+      "warm": {
+        "client_waits_ms": {
+          "101": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "202": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "303": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "404": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "505": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "606": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "707": {
+            "main": "ep_poll",
+            "threads": 10
+          }
+        },
+        "seconds": 0.7858537510037422,
+        "server": {
+          "pid": 671848,
+          "instructions": 149313144,
+          "peak_rss_bytes": 375480320,
+          "rss_start_bytes": 360308736,
+          "rss_end_bytes": 375480320
+        },
+        "client": {
+          "pid": 672136,
+          "instructions": 12193066,
+          "peak_rss_bytes": 11173888,
+          "rss_start_bytes": null,
+          "rss_end_bytes": null
+        },
+        "instruction_source": "perf_event_open instructions:u from attachment",
+        "rss_sample_ms": 10,
+        "notes": [],
+        "client_output_ms": {
+          "Running (pid=": 1.259,
+          "Acquired the client lock": 1.426,
+          "Trying to connect to server": 2.436,
+          "Connected (server pid=": 6.457,
+          "Released the client-side locks": 6.536,
+          "INFO: Analyzed target": 32.591,
+          "INFO: Build completed successfully": 33.537,
+          "RECV_STATUS_ON_CLIENT": 785.237,
+          "grpc_completion_queue_destroy(": 785.255,
+          "grpc_call_unref(": 785.255,
+          "grpc_metadata_array_destroy(": 785.287
+        },
+        "server_phases_ms": {
+          "Launch Blaze": -5.0,
+          "Initialize command": 0.0,
+          "Evaluate target patterns": 20.945,
+          "Load, analyze dependencies and build artifacts": 22.091,
+          "Complete build": 26.463
+        },
+        "command_thread": {
+          "dispatch_to_close_ms": 779,
+          "longest_gap_ms": 752,
+          "before": "runtime.CacheFileDigestsModule.logStats",
+          "after": "util.io.TimestampGranularityMonitor.waitForTimestampGranularity"
+        }
+      }
+    },
+    {
+      "variant": "Native TruffleStar interp., daemon",
+      "trial": 18,
+      "warm": {
+        "client_waits_ms": {
+          "101": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "202": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "303": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "404": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "505": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "606": {
+            "main": "ep_poll",
+            "threads": 10
+          },
+          "707": {
+            "main": "ep_poll",
+            "threads": 10
+          }
+        },
+        "seconds": 0.7312293909999426,
+        "server": {
+          "pid": 682322,
+          "instructions": 149117771,
+          "peak_rss_bytes": 375922688,
+          "rss_start_bytes": 360857600,
+          "rss_end_bytes": 375922688
+        },
+        "client": {
+          "pid": 682610,
+          "instructions": 12118508,
+          "peak_rss_bytes": 11296768,
+          "rss_start_bytes": null,
+          "rss_end_bytes": null
+        },
+        "instruction_source": "perf_event_open instructions:u from attachment",
+        "rss_sample_ms": 10,
+        "notes": [],
+        "client_output_ms": {
+          "Running (pid=": 1.162,
+          "Acquired the client lock": 1.326,
+          "Trying to connect to server": 2.337,
+          "Connected (server pid=": 3.832,
+          "Released the client-side locks": 3.902,
+          "INFO: Analyzed target": 28.015,
+          "INFO: Build completed successfully": 28.966,
+          "RECV_STATUS_ON_CLIENT": 730.549,
+          "grpc_completion_queue_destroy(": 730.566,
+          "grpc_call_unref(": 730.57,
+          "grpc_metadata_array_destroy(": 730.627
+        },
+        "server_phases_ms": {
+          "Launch Blaze": -3.0,
+          "Initialize command": 0.0,
+          "Evaluate target patterns": 18.576,
+          "Load, analyze dependencies and build artifacts": 19.734,
+          "Complete build": 24.587
+        },
+        "command_thread": {
+          "dispatch_to_close_ms": 726,
+          "longest_gap_ms": 701,
+          "before": "runtime.CacheFileDigestsModule.logStats",
+          "after": "util.io.TimestampGranularityMonitor.waitForTimestampGranularity"
+        }
+      }
+    }
+  ]
+}
