@@ -7,7 +7,10 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+
+from trufflecheck.sarif import REPORT, write_report
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,8 +54,7 @@ def run(command, deadline):
             raise
         raise SystemExit("Deadline exceeded during " + command[0]) from exc
     print(f"{command[0]} finished in {time.monotonic() - start:.1f}s", flush=True)
-    if code:
-        raise SystemExit(f"{command[0]} failed (exit {code})")
+    return code
 
 
 def main():
@@ -74,6 +76,7 @@ def main():
     args = parser.parse_args()
     if not 0 < args.seconds <= BUDGET:
         parser.error(f"--seconds must be between 1 and {BUDGET}")
+    REPORT.unlink(missing_ok=True)
     base = reference(args.base)
     target = ["--task", args.task] if args.task else []
     if args.proof:
@@ -83,7 +86,8 @@ def main():
         ["tools/ledger", "check", "--base", base, *target],
         [sys.executable, "tools/test_ledger.py"],
         [sys.executable, "tools/corpus/test_check.py"],
-        ["bazel", "test", "--nocache_test_results", "//..."],
+        [sys.executable, "tools/trufflecheck/test_sarif.py"],
+        ["bazel", "test", "--nocache_test_results", "--color=no", "//..."],
         ["tools/corpus/check", "--base", base],
         ["tools/fuzz/check"],
         ["integration/bazel/check"],
@@ -91,7 +95,17 @@ def main():
         ["tools/check-consumer"],
     ]
     for command in commands:
-        run(command, start + args.seconds)
+        if command[:2] == ["bazel", "test"]:
+            with tempfile.TemporaryDirectory(prefix="trufflestar-bep-") as tmp:
+                events = Path(tmp) / "events.json"
+                command.insert(2, f"--build_event_json_file={events}")
+                code = run(command, start + args.seconds)
+                if events.exists() or not code:
+                    write_report(events, code)
+        else:
+            code = run(command, start + args.seconds)
+        if code:
+            raise SystemExit(f"{command[0]} failed (exit {code})")
     print(
         f"PASS: {len(commands)} checks in {time.monotonic() - start:.1f}s (budget {args.seconds}s)"
     )

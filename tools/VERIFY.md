@@ -45,6 +45,12 @@ Ordinary builds keep intermediate outputs remote. `--config=download` retrieves 
 
 The overall deadline is **270 seconds**. A failure or timeout stops the run and returns a nonzero status. Use `--seconds` to shorten it. Prime dependency downloads once before starting multiple worktrees. Each gets its own Bazel output base. A new BuildBuddy worktree on an M5 Max with shared downloads and a partly warm remote cache took 70.1 seconds. A warm rerun took 19.1 seconds. The local profile took 39.4 seconds in a separate new worktree. Bazel test-result caching was disabled. Fresh downloads can take longer.
 
+## Trufflecheck and GitHub code scanning
+
+`tools/verify` writes [SARIF 2.1.0](trufflecheck/sarif.py) to `dist/trufflecheck.sarif` from the Bazel test invocation. The report covers the Trufflecheck rules on `//:starlark`. It uses repository-relative source locations and fingerprints that survive line shifts. The raw build event file stays in a temporary directory. Running `bazel test` directly enforces the compiler checks without generating this report.
+
+On pull requests and pushes to main, [Compatibility](../.github/workflows/verify.yml) saves the report as the `trufflecheck-sarif` artifact for seven days. A separate job publishes it to [GitHub code scanning](https://github.com/elide-dev/trufflestar/security/code-scanning). Compiler findings still fail verification. A successful Bazel test run that built the language target can publish zero findings to resolve old alerts. A truncated scan or unrelated build failure cannot publish a clean result.
+
 ## Promote a fix
 
 1. Add a minimal regression and a negative case. For BUILD behavior, use `integration/bazel/cases/ID.name.star` with a first line like `# bazel value 1` and one `capture(value)`. Both evaluators run the same fragment. A known mismatch has an exact second line such as `# gap value 0` or `# gap error ...`. Only remove that line once the case matches. Keep earlier cases unchanged and add new examples separately.
