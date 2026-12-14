@@ -97,7 +97,7 @@ final class Targets {
   private ExprTy[] elements(ExprTy target) {
     ExprTy[] items;
     if (target instanceof ExprTy.List list) items = list.elements;
-    else if (target instanceof ExprTy.Tuple tuple) items = tuple.elements;
+    else if (target instanceof ExprTy.Tuple tuple) items = lowering.tupleElements(tuple);
     else throw lowering.error(target, "expected a single name");
     return items == null ? new ExprTy[0] : items;
   }

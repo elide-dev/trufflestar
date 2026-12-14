@@ -63,7 +63,11 @@ public final class ValuesTest {
     var map = Values.dict(List.of("b", "a"), List.of(ONE, Values.NONE), AT);
     assertEquals(List.of("b", "a"), Values.iterable(map, AT));
     assertEquals(List.of(ONE, Values.NONE), method(map, "values"));
-    assertEquals(List.of(List.of("b", ONE), List.of("a", Values.NONE)), method(map, "items"));
+    assertEquals(
+        List.of(
+            new StarlarkEngine.Tuple(List.of("b", ONE)),
+            new StarlarkEngine.Tuple(List.of("a", Values.NONE))),
+        method(map, "items"));
     assertEquals(ONE, Values.index(map, "b", AT));
     assertSame(Values.NONE, method(map, "get", "a", "default"));
     assertEquals("default", method(map, "get", "absent", "default"));

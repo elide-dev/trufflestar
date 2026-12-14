@@ -125,6 +125,69 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void tupleLiteralsUnpackAndPreserveTypeThroughSlices() {
+    var first =
+        build(
+                """
+                () = ()
+                [a, (b,)] = "one", ("two",)
+                (c, d,) = ("three", "four")
+                pairs = {("one", "two"): (a, b, c, d)}
+                xs = pairs[a, b][::-2] + (a,)
+                filegroup(name = type(xs), srcs = list(xs) + [repr((None,)), repr(())])
+                """)
+            .getArrayElement(0);
+    assertEquals("tuple", first.getMember("name").asString());
+    assertEquals(
+        List.of("four", "two", "one", "(None,)", "()"), first.getMember("srcs").as(List.class));
+
+    for (String source : List.of("a, b, = 1, 2", "a, b = 1, 2,", "a = 1,")) {
+      var error = failure("BUILD", source);
+      assertTrue(error.toString(), error.isSyntaxError());
+      assertTrue(error.getMessage(), error.getMessage().contains("Trailing comma"));
+    }
+    var shortTuple = failure("BUILD", "(x, y) = (1,)");
+    assertEquals("(x, y)", shortTuple.getSourceLocation().getCharacters().toString());
+    assertTrue(shortTuple.getMessage(), shortTuple.getMessage().contains("too few values"));
+    var longTuple = failure("BUILD", "() = (1, 2)");
+    assertTrue(longTuple.getMessage(), longTuple.getMessage().contains("too many values"));
+
+    var invalid = failure("BUILD", "x = {(a,): b for a, b in [(1, 2), ([], 3)]}");
+    assertTrue(invalid.getMessage(), invalid.getMessage().contains("unhashable type: 'list'"));
+    assertEquals("(a,)", invalid.getSourceLocation().getCharacters().toString());
+  }
+
+  @Test
+  public void tupleAllocationLimitsApplyBeforeMaterializingResults() {
+    for (var expr : List.of("(1, 2) * 1048576", "tuple(range(1048576)) + (1,)")) {
+      var ex = failure("BUILD", "x = " + expr);
+      assertTrue(ex.getMessage(), ex.getMessage().contains("result exceeds size limit"));
+      assertEquals(expr, ex.getSourceLocation().getCharacters().toString());
+    }
+  }
+
+  @Test
+  public void tupleKeyHashingBoundsDepthAndRepeatedReferences() {
+    for (String child : List.of("(k, k)", "(k,)")) {
+      var ex =
+          failure(
+              "tuple.star",
+              """
+              def table():
+                  k = (1,)
+                  for i in range(101):
+                      k = %s
+                  return {k: 1}
+              table()
+              """.formatted(child));
+      assertTrue(ex.getMessage(), ex.getMessage().contains("too deeply nested"));
+      assertEquals("{k: 1}", ex.getSourceLocation().getCharacters().toString());
+    }
+    var ex = failure("BUILD", "x = {((1,) * 1024,) * 1024: 1}");
+    assertTrue(ex.getMessage(), ex.getMessage().contains("result exceeds size limit"));
+  }
+
+  @Test
   public void reportsUnpackingFailuresAtTheirTargetSpans() {
     var nested = failure("BUILD", "a, [b, c] = [1, [2]]");
     assertFalse(nested.isSyntaxError());

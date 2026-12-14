@@ -6,6 +6,7 @@ import dev.trufflestar.StarlarkEngine.EvaluationException;
 import dev.trufflestar.StarlarkEngine.HostException;
 import dev.trufflestar.StarlarkEngine.Location;
 import dev.trufflestar.StarlarkEngine.ModuleSource;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -166,6 +167,163 @@ public final class StarlarkEngineTest {
         };
     host.run("data = record()\nrecord (data, missing=None)");
     assertTrue(mutable.isEmpty());
+  }
+
+  @Test
+  public void tupleVarargsAndItemPairsRemainDistinctFromLists() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def pack(*args, **kwargs):
+            return args, tuple(kwargs.items())
+        record(pack(), pack(*("a", "b"), **dict(x = "c")))
+        record({pack(): "empty"}[((), ())], ("a",) != ["a"], ["a"] != ("a",))
+        """);
+    var empty = new Tuple(List.of());
+    var pair = new Tuple(List.of("x", "c"));
+    assertEquals(
+        List.of(
+            List.of(
+                new Tuple(List.of(empty, empty)),
+                new Tuple(List.of(new Tuple(List.of("a", "b")), new Tuple(List.of(pair))))),
+            List.of("empty", true, true)),
+        host.calls);
+  }
+
+  @Test
+  public void evaluatesKeywordBeforeLaterTupleExpansion() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def trace(x):
+            record(x)
+            return (x,)
+        def pack(*args, **kwargs):
+            return args, kwargs
+        t, kw = pack(trace("a"), x = trace("b"), *trace("c"), **dict(y = trace("d")))
+        record(t == (("a",), "c"), kw == {"x": ("b",), "y": ("d",)})
+        """);
+    assertEquals(
+        List.of(List.of("a"), List.of("b"), List.of("c"), List.of("d"), List.of(true, true)),
+        host.calls);
+  }
+
+  @Test
+  public void tupleArgumentsRetainAliasesAndNestedMutation() throws Exception {
+    var host =
+        new Host() {
+          @Override
+          @SuppressWarnings("unchecked")
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            calls.add(args);
+            var tuple = (Tuple) args.getFirst();
+            var child = (List<Object>) tuple.items().getFirst();
+            assertThrows(UnsupportedOperationException.class, tuple.items()::clear);
+            assertNull(tuple.items().getLast());
+            assertSame(child, args.get(1));
+            if (calls.size() == 1) {
+              child.add("added");
+              return new Tuple(List.of(tuple, child));
+            }
+            assertSame(calls.getFirst().getFirst(), tuple);
+            assertEquals("added", args.get(2));
+            return null;
+          }
+        };
+    host.run(
+        """
+        xs = []
+        t = (xs, None)
+        result = record(t, xs)
+        record(result[0], result[1], xs[0])
+        """);
+    assertEquals(2, host.calls.size());
+  }
+
+  @Test
+  public void tupleDefaultsFreezeTheirChildrenAtModulePublication() throws Exception {
+    var host = new Host();
+    host.sources.put(
+        ":defs.bzl",
+        """
+        _T = (["safe"],)
+        record(_T)
+        def check(t = _T):
+            record(t)
+        """);
+    host.run("load(':defs.bzl', 'check')\ncheck()");
+    assertEquals(2, host.calls.size());
+    var tuple = (Tuple) host.calls.getLast().getFirst();
+    var child = (List<?>) tuple.items().getFirst();
+    assertEquals(List.of("safe"), child);
+    assertThrows(UnsupportedOperationException.class, child::clear);
+  }
+
+  @Test
+  public void rejectsMutableKeysReturnedByHostBeforeCallingAgain() {
+    for (var key : List.of(List.of(), new Tuple(List.of(List.of())))) {
+      var host =
+          new Host() {
+            @Override
+            public Object call(
+                String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+              calls.add(args);
+              return Map.of(key, "bad");
+            }
+          };
+      var error =
+          assertThrows(EvaluationException.class, () -> host.run("record()\nrecord()"));
+      assertEquals(
+          key instanceof Tuple ? "unhashable type: 'list'" : "unhashable key", error.getMessage());
+      assertEquals(new Location("test.star", 1, 7), error.location());
+      assertEquals(1, host.calls.size());
+    }
+  }
+
+  @Test
+  public void tupleSnapshotsRespectExpandedSizeDepthAndCycles() {
+    for (String child : List.of("(t, t)", "(t,)")) {
+      var host = new Host();
+      var error =
+          assertThrows(
+              EvaluationException.class,
+              () ->
+                  host.run(
+                      """
+                      def tree():
+                          t = ("leaf",)
+                          for i in range(100):
+                              t = %s
+                          return t
+                      record(tree())
+                      """.formatted(child)));
+      assertTrue(error.getMessage(), error.getMessage().contains("too deeply nested"));
+      assertTrue(host.calls.isEmpty());
+    }
+    var host = new Host();
+    var error =
+        assertThrows(EvaluationException.class, () -> host.run("record(((1,) * 1000,) * 100)"));
+    assertTrue(error.getMessage(), error.getMessage().contains("too large"));
+    assertTrue(host.calls.isEmpty());
+
+    var loop = new ArrayList<Object>();
+    var cyclic = new Tuple(List.of(loop));
+    loop.add(cyclic);
+    var returning =
+        new Host() {
+          @Override
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            calls.add(args);
+            return cyclic;
+          }
+        };
+    var cycle =
+        assertThrows(EvaluationException.class, () -> returning.run("record()\nrecord()"));
+    assertTrue(cycle.getMessage(), cycle.getMessage().contains("cyclic"));
+    assertEquals(new Location("test.star", 1, 7), cycle.location());
+    assertEquals(1, returning.calls.size());
   }
 
   @Test

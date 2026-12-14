@@ -9,6 +9,7 @@ import static dev.trufflestar.Values.type;
 
 import com.oracle.graal.python.pegparser.sst.OperatorTy;
 import com.oracle.truffle.api.nodes.Node;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import dev.trufflestar.Values.GuestDict;
 import dev.trufflestar.Values.GuestList;
 import java.math.BigInteger;
@@ -28,11 +29,15 @@ final class Sequences {
         checkSize((long) a.length() + b.length(), at);
         return a + b;
       }
-      if (x instanceof List<?> a && y instanceof List<?> b) {
+      if ((x instanceof Tuple && y instanceof Tuple)
+          || (x instanceof List<?> && y instanceof List<?>)) {
+        var a = iterable(x, at);
+        var b = iterable(y, at);
         checkSize((long) a.size() + b.size(), at);
-        var result = new ArrayList<Object>(a);
+        var result = new ArrayList<Object>(a.size() + b.size());
+        result.addAll(a);
         result.addAll(b);
-        return new GuestList(result);
+        return x instanceof Tuple ? new Tuple(result) : new GuestList(result);
       }
     }
     if (op == OperatorTy.Mult) {
@@ -44,6 +49,12 @@ final class Sequences {
       result.putAll(b);
       return new GuestDict(result);
     }
+    if ((x instanceof Tuple || y instanceof Tuple)
+        && (op == OperatorTy.Add || op == OperatorTy.Mult)) {
+      String symbol = op == OperatorTy.Add ? "+" : "*";
+      throw new StarException(
+          "unsupported binary operation: " + type(x) + " " + symbol + " " + type(y), at);
+    }
     throw new StarException("unsupported operation: " + type(x) + " " + op + " " + type(y), at);
   }
 
@@ -53,12 +64,13 @@ final class Sequences {
       checkSize((long) n * s.length(), at);
       return s.repeat(n);
     }
-    if (x instanceof List<?> list) {
-      if (list.isEmpty()) return new GuestList(List.of());
+    if (x instanceof Tuple || x instanceof List<?>) {
+      var list = iterable(x, at);
+      if (list.isEmpty()) return x instanceof Tuple ? x : new GuestList(List.of());
       checkSize((long) n * list.size(), at);
       var result = new ArrayList<>(n * list.size());
       for (int i = 0; i < n; i++) result.addAll(list);
-      return new GuestList(result);
+      return x instanceof Tuple ? new Tuple(result) : new GuestList(result);
     }
     throw new StarException("cannot repeat " + type(x), at);
   }
@@ -67,6 +79,9 @@ final class Sequences {
     var result = new LinkedHashMap<Object, Object>();
     for (int i = 0; i < keys.size(); i++) {
       if (result.put(key(keys.get(i), at), values.get(i)) != null) {
+        if (keys.get(i) instanceof Tuple tuple)
+          throw new StarException(
+              "dictionary expression has duplicate key: " + StringMethods.text(tuple, true, at), at);
         throw new StarException("duplicate dictionary key", at);
       }
     }
@@ -80,6 +95,7 @@ final class Sequences {
   }
 
   static List<?> iterableOrNull(Object value) {
+    if (value instanceof Tuple tuple) return tuple.items();
     if (value instanceof List<?> list) return list;
     if (value instanceof Map<?, ?> map) return List.copyOf(map.keySet());
     if (value instanceof Range range) return range.elements();
@@ -89,12 +105,25 @@ final class Sequences {
   static Object index(Object x, Object subscript, Node at) {
     if (x instanceof Map<?, ?> map) {
       Object result = map.get(key(subscript, at));
+      if (result == null && subscript instanceof Tuple tuple)
+        throw new StarException(
+            "key " + StringMethods.text(tuple, true, at) + " not found in dictionary", at);
       if (result == null) throw new StarException("key not found in dictionary", at);
       return result;
     }
     int n = length(x, at);
+    if (x instanceof Tuple) {
+      if (!(subscript instanceof BigInteger number))
+        throw new StarException("got " + type(subscript) + " for sequence index, want int", at);
+      if (number.bitLength() > 31)
+        throw new StarException(
+            "got " + number + " for sequence index, want value in signed 32-bit range", at);
+    }
     int i = integer(subscript, at);
     if (i < 0) i += n;
+    if ((i < 0 || i >= n) && x instanceof Tuple)
+      throw new StarException(
+          "index out of range (index is " + subscript + ", but sequence has " + n + " elements)", at);
     if (i < 0 || i >= n) throw new StarException("index out of range", at);
     if (x instanceof String s) return s.substring(i, i + 1);
     return iterable(x, at).get(i);
@@ -163,6 +192,8 @@ final class Sequences {
 
   static Object method(
       Object receiver, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
+    if (receiver instanceof Tuple)
+      throw new StarException("'tuple' value has no field or method '" + name + "'", at);
     Builtins.rejectKeywords(name, kwargs, at);
     if (receiver instanceof Map<?, ?> map) {
       if (name.equals("get")) {
@@ -177,7 +208,9 @@ final class Sequences {
         case "values" -> new GuestList(List.copyOf(map.values()));
         case "items" ->
             new GuestList(
-                map.entrySet().stream().map(e -> List.of(e.getKey(), e.getValue())).toList());
+                map.entrySet().stream()
+                    .map(e -> new Tuple(List.of(e.getKey(), e.getValue())))
+                    .toList());
         default -> throw new StarException("unsupported dict method " + name, at);
       };
     }

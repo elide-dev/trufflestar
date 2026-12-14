@@ -8,6 +8,7 @@ import static dev.trufflestar.Values.type;
 
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.Sequences.Range;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import dev.trufflestar.Values.GuestList;
 import java.math.BigInteger;
 import java.util.List;
@@ -120,8 +121,12 @@ final class StringMethods {
               .replace("\t", "\\t")
           + "\"";
     }
-    if (x instanceof List<?> list) {
-      var out = new StringJoiner(", ", "[", "]");
+    if (x instanceof Tuple || x instanceof List<?>) {
+      var list = iterable(x, at);
+      var out =
+          x instanceof Tuple
+              ? new StringJoiner(", ", "(", list.size() == 1 ? ",)" : ")")
+              : new StringJoiner(", ", "[", "]");
       for (Object item : list) {
         out.add(text(item, true, at));
         checkSize(out.length(), at);

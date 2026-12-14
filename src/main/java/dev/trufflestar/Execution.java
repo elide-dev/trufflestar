@@ -7,6 +7,7 @@ import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.Source;
 import dev.trufflestar.StarlarkEngine.HostException;
 import dev.trufflestar.StarlarkEngine.Location;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -108,10 +109,12 @@ final class Execution {
       Object value = pending.removeLast();
       if (value instanceof Statement.Function fn) {
         for (Object arg : fn.defaults()) if (arg != null) pending.add(arg);
-      } else if ((value instanceof List<?> || value instanceof Map<?, ?>) && frozen.add(value)) {
+      } else if ((value instanceof Tuple || value instanceof List<?> || value instanceof Map<?, ?>)
+          && frozen.add(value)) {
         Object previous = guestToHost.remove(value);
         if (previous != null) hostToGuest.remove(previous);
-        if (value instanceof List<?> list) pending.addAll(list);
+        if (value instanceof Tuple tuple) pending.addAll(tuple.items());
+        else if (value instanceof List<?> list) pending.addAll(list);
         else pending.addAll(((Map<?, ?>) value).values());
       }
     }
@@ -196,7 +199,9 @@ final class Execution {
           || value instanceof StarlarkEngine.HostValue)
         return outbound ? host.toHost(value, true) : value;
 
-      if (!(value instanceof List<?> || value instanceof Map<?, ?>))
+      List<?> tupleItems =
+          outbound ? (value instanceof Tuple tuple ? tuple.items() : null) : host.tupleItems(value);
+      if (tupleItems == null && !(value instanceof List<?> || value instanceof Map<?, ?>))
         throw new StarException("unsupported value crossing host boundary", node);
       if (converted.containsKey(value)) {
         Copy previous = converted.get(value);
@@ -214,10 +219,14 @@ final class Execution {
       // A new child attached to an argument participates in its identity graph, even if
       // the callback also returns that child separately.
       boolean share = transfer != Transfer.RESULT || target != null || host.shareContainer(value);
-      Object result =
-          value instanceof List<?> list
-              ? copyList(list, target, share, depth)
-              : copyDict((Map<?, ?>) value, target, share, depth);
+      Object result;
+      if (tupleItems != null) {
+        result = copySequence(tupleItems, target, true, share, depth);
+      } else if (value instanceof List<?> list) {
+        result = copySequence(list, target, false, share, depth);
+      } else {
+        result = copyDict((Map<?, ?>) value, target, share, depth);
+      }
       converted.put(value, new Copy(result, start - remaining, deepest - depth));
       deepest = Math.max(parentDepth, deepest);
       if (outbound) arguments.add(result);
@@ -231,16 +240,20 @@ final class Execution {
       return result;
     }
 
-    private Object copyList(List<?> list, Object target, boolean share, int depth)
-        throws HostException {
+    private Object copySequence(
+        List<?> list, Object target, boolean tuple, boolean share, int depth) throws HostException {
       reserve(list.size());
-      if (transfer == Transfer.ARGUMENTS && target != null) {
+      if (target != null && (tuple || transfer == Transfer.ARGUMENTS)) {
         // Reuse the original but still visit all children for budgets and write-back.
         for (Object item : list) copy(item, depth + 1);
         return target;
       }
       var items = new ArrayList<Object>(list.size());
       for (Object item : list) items.add(copy(item, depth + 1));
+      if (tuple) {
+        var result = new Tuple(items);
+        return transfer == Transfer.ARGUMENTS ? host.toHost(result, true) : result;
+      }
       if (transfer == Transfer.ARGUMENTS)
         return host.toHost(items, !(list instanceof Values.GuestList) || frozen.contains(list));
       if (target instanceof Values.GuestList guest) guest.replace(items);
@@ -255,8 +268,11 @@ final class Execution {
       var items = new LinkedHashMap<Object, Object>();
       for (var e : dict.entrySet()) {
         Object key = copy(e.getKey(), depth + 1);
-        if (key instanceof List<?> || key instanceof Map<?, ?>)
+        // A native host tuple may itself implement java.util.List. Validate nested
+        // elements in the guest representation before admitting a returned tuple key.
+        if (key instanceof Map<?, ?> || (key instanceof List<?> && !(e.getKey() instanceof Tuple)))
           throw new StarException("unhashable key", node);
+        if (transfer != Transfer.ARGUMENTS && key instanceof Tuple) Values.key(key, node, true);
         Object child = copy(e.getValue(), depth + 1);
         if (!reuse) items.put(key, child);
       }
