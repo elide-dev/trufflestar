@@ -65,6 +65,12 @@ public final class BazelCases {
               META = struct(name = "hello")
               def mutate(xs):
                   xs.append("extra")
+              def mutate_box(box):
+                  mutate(box["xs"])
+              def count(xs):
+                  return len(xs)
+              def insert(d):
+                  d["new"] = True
               def replace(box, alias):
                   old = box["xs"]
                   old.append(None)

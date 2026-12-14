@@ -138,10 +138,17 @@ final class Comprehensions {
 
     @Override
     void run(VirtualFrame frame, Execution state, Object result) {
-      for (Object item : items(iterable.execute(frame))) {
-        state.step(this);
-        target.write(frame, item);
-        if (matches(frame)) next.run(frame, state, result);
+      Object value = iterable.execute(frame);
+      Object[] items = items(value);
+      boolean outermost = state.enterIteration(value);
+      try {
+        for (Object item : items) {
+          state.step(this);
+          target.write(frame, item);
+          if (matches(frame)) next.run(frame, state, result);
+        }
+      } finally {
+        if (outermost) state.leaveIteration(value);
       }
     }
 

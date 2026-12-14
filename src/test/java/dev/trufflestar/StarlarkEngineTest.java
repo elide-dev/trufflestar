@@ -352,6 +352,46 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void cancellationReleasesNestedIterationWithoutReplayingTheCall() {
+    var cancelled = new InterruptedException("stop");
+    var host =
+        new Host() {
+          Object guarded;
+          int exits;
+
+          @Override
+          public void setIterating(Object container, boolean active) {
+            if (active) {
+              assertNull(guarded);
+              guarded = container;
+            } else {
+              assertSame(guarded, container);
+              guarded = null;
+              exits++;
+            }
+          }
+
+          @Override
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at)
+              throws InterruptedException {
+            calls.add(args);
+            assertSame(guarded, args.getFirst());
+            throw cancelled;
+          }
+        };
+    var thrown =
+        assertThrows(
+            InterruptedException.class,
+            () -> host.run("xs = [1]\nresult = [record(xs) for x in xs for y in xs]"));
+    assertSame(cancelled, thrown);
+    assertNull(host.guarded);
+    assertEquals(1, host.exits);
+    assertEquals(1, host.calls.size());
+    assertEquals(4, host.steps);
+  }
+
+  @Test
   public void chargesEveryGeneratorIterationEvenWhenFiltersRejectIt() {
     var host =
         new Host() {

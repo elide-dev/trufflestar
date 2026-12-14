@@ -74,7 +74,7 @@ bazel_dep(name = "trufflestar")
 local_path_override(module_name = "trufflestar", path = "/absolute/path/to/trufflestar")
 ```
 
-The [example consumer](integration/consumer/Consumer.java) calls `StarlarkEngine.execute(file, source, host)`. Each call enters a fresh Truffle context. The [host](src/main/java/dev/trufflestar/StarlarkEngine.java) declares names, receives positional and keyword arguments with source locations and can supply either module source or previously loaded symbols. Host functions run synchronously on the caller's thread. Calls receive read-only argument lists and keyword maps. Successful callbacks can mutate guest-created lists and dictionaries inside them. Ordinary Java results are read-only snapshots by default. A host that shares its containers must enforce their mutability. The host owns all side effects and should discard incomplete results on failure. Evaluation errors carry locations and preserve host causes. Interruption propagates to the caller.
+The [example consumer](integration/consumer/Consumer.java) calls `StarlarkEngine.execute(file, source, host)`. Each call enters a fresh Truffle context. The [host](src/main/java/dev/trufflestar/StarlarkEngine.java) declares names, receives positional and keyword arguments with source locations and can supply either module source or previously loaded symbols. Host functions run synchronously on the caller's thread. Calls receive read-only argument lists and keyword maps. Successful callbacks can mutate guest-created lists and dictionaries inside them. Ordinary Java results are read-only snapshots by default. A host that shares its containers must enforce their mutability. Implement `Host.setIterating` to prevent mutations during guest iteration. The Bazel adapter does this. The default Java hook does nothing. The host owns all side effects and should discard incomplete results on failure. Evaluation errors carry locations and preserve host causes. Interruption propagates to the caller.
 
 ## Compatibility checks
 
@@ -108,7 +108,9 @@ bazel test //:starlark_test \
 
 ## Limits
 
-The evaluator supports arbitrary-precision integers, booleans, None, strings, lists and dictionaries, indexing, string and list slicing, arithmetic, comparisons, short-circuit logic, conditionals, loops, nested assignment and loop unpacking, nested list and dictionary comprehensions with filters and functions with defaults, keyword-only parameters and argument expansion. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) and Bazel have dialect differences. Coverage remains partial.
+The evaluator supports arbitrary-precision integers, booleans, None, strings, lists and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. List and dictionary comprehensions accept multiple generators and filters.
+
+Indexing and slicing strings use Bazel's UTF-16 code units. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) uses byte offsets for strings, so generated comparisons of indexing and slicing use ASCII. Other dialect differences remain.
 
 * Guest-side container mutation, tuple semantics, floats, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use lists.
 * The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and still has conversion limitations.

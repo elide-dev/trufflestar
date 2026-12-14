@@ -167,14 +167,21 @@ abstract class Statement extends Node {
 
     @Override
     void execute(VirtualFrame frame, Execution state) {
-      for (var item : Values.iterationItems(iterable.execute(frame), this)) {
-        state.step(this);
-        target.write(frame, item);
-        try {
-          body.run(frame, state);
-        } catch (LoopControl flow) {
-          if (flow.stop) break;
+      Object value = iterable.execute(frame);
+      Object[] items = Values.iterationItems(value, this);
+      boolean outermost = state.enterIteration(value);
+      try {
+        for (Object item : items) {
+          state.step(this);
+          target.write(frame, item);
+          try {
+            body.run(frame, state);
+          } catch (LoopControl flow) {
+            if (flow.stop) break;
+          }
         }
+      } finally {
+        if (outermost) state.leaveIteration(value);
       }
     }
   }
