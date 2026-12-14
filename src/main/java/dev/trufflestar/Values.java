@@ -266,7 +266,7 @@ final class Values {
     if (x instanceof List<?>
         || x instanceof Map<?, ?>
         || x instanceof Range
-        || x instanceof StarlarkEngine.HostValue) {
+        || (x instanceof StarlarkEngine.HostValue value && !value.isHashable())) {
       throw new StarException("unhashable type: " + type(x), at);
     }
     return x;
@@ -564,6 +564,10 @@ final class Values {
       return out.toString();
     }
     if (x instanceof Range || x instanceof BigInteger) return x.toString();
+    if (x instanceof StarlarkEngine.HostValue value) {
+      String rendered = value.render(repr);
+      if (rendered != null) return rendered;
+    }
     throw new StarException("cannot convert " + type(x) + " to string", at);
   }
 }

@@ -32,6 +32,16 @@ public final class StarlarkEngine {
 
     boolean truth();
 
+    /** Dictionary keys must provide stable value equality and hashing. */
+    default boolean isHashable() {
+      return false;
+    }
+
+    /** Return the host's str or repr, or null if the value cannot be rendered. */
+    default String render(boolean repr) {
+      return null;
+    }
+
     /**
      * Combine with + or | in source order. The other operand uses the same types as call arguments.
      */
