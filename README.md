@@ -91,9 +91,9 @@ The first two commands run an external Bzlmod consumer and compare the Bazel ada
 
 | Corpus and Go parse result | Inputs | Stock GraalPy PEG | Specialized PEG | Lowered |
 | --- | ---: | ---: | ---: | ---: |
-| Go evaluation fixtures, accepted | 94 | 38 | 92 | 33 |
+| Go evaluation fixtures, accepted | 94 | 38 | 92 | 45 |
 | rules_mx BUILD.bazel and .bzl files, accepted | 90 | 90 | 90 | 24 |
-| Go syntax fixtures, accepted | 13 | 10 | 10 | 6 |
+| Go syntax fixtures, accepted | 13 | 10 | 10 | 7 |
 | Go syntax fixtures, rejected | 39 | 17 | 17 | 0 |
 
 [The build](BUILD.bazel) specializes GraalPython's generated parser by removing `assert` from its keyword table. This allows 54 additional evaluation fixtures to parse. Both PEG parsers also accept 17 inputs rejected by Go. [Frontend](src/main/java/dev/trufflestar/Frontend.java) checks raw tokens before Python normalization and maps source positions. [Lowering](src/main/java/dev/trufflestar/Lowering.java) resolves slots, validates scopes and rejects unsupported syntax, including in unused functions. [Statements](src/main/java/dev/trufflestar/Statement.java) and [expressions](src/main/java/dev/trufflestar/Expression.java) execute as Truffle nodes.
@@ -108,10 +108,10 @@ bazel test //:starlark_test \
 
 ## Limits
 
-The evaluator supports arbitrary-precision integers, booleans, None, strings, lists and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. List and dictionary comprehensions accept multiple generators and filters.
+The evaluator supports arbitrary-precision integers, booleans, None, strings, lists, immutable tuples and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. List and dictionary comprehensions accept multiple generators and filters.
 
 Indexing and slicing strings use Bazel's UTF-16 code units. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) uses byte offsets for strings, so generated comparisons of indexing and slicing use ASCII. Other dialect differences remain.
 
-* Guest-side container mutation, tuple semantics, floats, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use lists.
+* Guest-side container mutation, floats, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use tuples. String methods include positional and named formatting, percent formatting, splitting, replacement and bounded searches.
 * The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and still has conversion limitations.
 * Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. The published timings cover small fixtures. Concurrent package loads and whole-workspace compatibility remain open.

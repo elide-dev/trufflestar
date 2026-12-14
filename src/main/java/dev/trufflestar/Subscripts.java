@@ -5,6 +5,7 @@ import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.SourceSection;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
@@ -79,6 +80,7 @@ final class Subscripts {
   private static Object slice(Object receiver, Object start, Object stop, Object stride, Node at) {
     int size;
     if (receiver instanceof String string) size = string.length();
+    else if (receiver instanceof Tuple tuple) size = tuple.items().size();
     else if (receiver instanceof List<?> list) size = list.size();
     else throw new StarException("invalid slice operand: " + Values.type(receiver), at);
 
@@ -105,10 +107,10 @@ final class Subscripts {
       for (int i = 0; i < count; i++) chars[i] = string.charAt(first + i * step);
       return new String(chars);
     }
-    var list = (List<?>) receiver;
+    var list = Values.iterable(receiver, at);
     var items = new ArrayList<Object>(count);
     for (int i = 0; i < count; i++) items.add(list.get(first + i * step));
-    return Values.list(items);
+    return receiver instanceof Tuple ? Values.tuple(items, at) : Values.list(items);
   }
 
   private static int clip(int index, int size, int least, int greatest) {

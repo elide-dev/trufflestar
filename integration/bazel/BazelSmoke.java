@@ -192,6 +192,8 @@ public final class BazelSmoke {
   private static void failures() throws Exception {
     try (var mu = Mutability.create("failure")) {
       var thread = StarlarkThread.createTransient(mu, SEMANTICS);
+      var child = StarlarkList.copyOf(mu, List.of("one"));
+      var returned = Tuple.of(Tuple.empty(), child);
       var reject = new EvalException("invalid rule");
       var cancel = new InterruptedException("cancelled");
       var calls = new ArrayList<Object>();
@@ -209,7 +211,22 @@ public final class BazelSmoke {
               return switch ((String) args.get(0)) {
                 case "reject" -> throw reject;
                 case "cancel" -> throw cancel;
-                default -> Tuple.empty();
+                case "tuple" -> returned;
+                case "check" -> {
+                  check(args.get(1) == returned, "lost tuple identity");
+                  check(args.get(2) == child, "lost nested list identity");
+                  check(
+                      args.get(3) instanceof Tuple pair
+                          && pair.get(0) == returned
+                          && pair.get(1) == child,
+                      "lost aliases in guest tuple");
+                  check(
+                      args.get(4) instanceof Dict<?, ?> table
+                          && table.get(Tuple.of("k", Tuple.empty())) == returned,
+                      "lost tuple key or nested tuple value");
+                  yield Starlark.NONE;
+                }
+                default -> Tuple.of(this);
               };
             }
           };
@@ -227,7 +244,17 @@ public final class BazelSmoke {
       } catch (InterruptedException e) {
         check(e == cancel, "lost interruption");
       }
-      for (String source : List.of("probe('tuple')", "load(':missing.bzl', 'f')", "import os")) {
+      BazelBuildEvaluator.execute(
+          FILE,
+          """
+          t = probe("tuple")
+          probe("check", t, t[1], (t, t[1]), {("k", t[0]): t})
+          """,
+          module,
+          thread,
+          Map.of());
+      for (String source :
+          List.of("probe('unsupported')", "load(':missing.bzl', 'f')", "import os")) {
         try {
           BazelBuildEvaluator.execute(FILE, source, module, thread, Map.of());
           throw new AssertionError("accepted " + source);
@@ -235,7 +262,9 @@ public final class BazelSmoke {
           check(e.getMessageWithStack().contains(FILE), "missing guest error location");
         }
       }
-      check(calls.equals(List.of("reject", "cancel", "tuple")), "missing or repeated callback");
+      check(
+          calls.equals(List.of("reject", "cancel", "tuple", "check", "unsupported")),
+          "missing or repeated callback");
       check(thread.getExecutedSteps() > 0, "guest work did not reach Bazel step counter");
       check(thread.getCallStack().isEmpty(), "leaked frame after error");
     }

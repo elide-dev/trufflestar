@@ -61,7 +61,7 @@ func program(seed uint64, index int) (source, wantError string) {
 	}
 	switch index % 9 {
 	case 0:
-		source = fmt.Sprintf("x, [y, z] = [%s, [%s, ~%[1]s]]\nresult = [x, y, z, x < y]", x, y)
+		source = fmt.Sprintf("x, [y, z] = [%s, [%s, ~%[1]s]]\npair = (x, y)\nd = {pair: z}\nresult = [x, y, z, x < y, d[(x, y)], pair[::-1], (x,), (), pair == [x, y]]", x, y)
 	case 1:
 		source = fmt.Sprintf("xs = [%s, %s, %d]\nresult = [xs[%d], sorted(xs, reverse=True), xs * %d, xs%s]", x, y, start, r.IntN(6)-3, r.IntN(5), slice(r, start, stop, step))
 	case 2:
@@ -75,7 +75,7 @@ result = [flat, nested, x]`, x, start, r.IntN(25), r.IntN(5)+1, r.IntN(9))
 		source = fmt.Sprintf(`d = {"a": %s, "b": %s}
 pairs = [[i, i + %d] for i in range(%d)]
 by_key = {k %% %d: v for k, v in pairs if v != 0}
-result = [d.get("z", None), d.keys(), d | {"a": %d}, by_key]`, x, y, step, r.IntN(20), r.IntN(4)+1, start)
+result = [d.get("z", None), d.keys(), d.items(), d | {"a": %d}, by_key]`, x, y, step, r.IntN(20), r.IntN(4)+1, start)
 	case 5:
 		source = fmt.Sprintf("x = %s\nresult = [(x if x else %s), (x == 0 or x // x), (True or fail(\"dead\"))]", x, y)
 	case 6:
@@ -85,7 +85,11 @@ result = [d.get("z", None), d.keys(), d | {"a": %d}, by_key]`, x, y, step, r.Int
 		for i := range s {
 			s[i] = alphabet[r.IntN(len(alphabet))]
 		}
-		source = fmt.Sprintf("s = %q\nresult = [s[-1], s.strip().upper(), \"-\".join(s.split(\"_\")), s.replace(\"B\", \"ab\"), s%s]", s, slice(r, start, stop, step))
+		source = fmt.Sprintf(`s = %q
+formatted = "{{{0}}}:{suffix}".format(s, suffix=%d)
+percent = "%%s:%%d" %% (s, %d)
+result = [s[-1], s.strip().upper(), "-".join(s.split("_")), s.replace("B", "ab"), s%s,
+          formatted, percent, s.split("_", 2), s.replace("a", "b", 1), s.strip("aB ")]`, s, start, stop, slice(r, start, stop, step))
 	default:
 		source = fmt.Sprintf(`def total(xs, bias=%d):
     n = bias

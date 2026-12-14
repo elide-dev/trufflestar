@@ -6,6 +6,7 @@ import com.oracle.graal.python.pegparser.sst.UnaryOpTy;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.Sequences.Range;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import java.math.BigInteger;
 import java.util.AbstractList;
 import java.util.AbstractMap;
@@ -84,6 +85,7 @@ final class Values {
     if (x instanceof Boolean) return "bool";
     if (x instanceof BigInteger) return "int";
     if (x instanceof String) return "string";
+    if (x instanceof Tuple) return "tuple";
     if (x instanceof List<?>) return "list";
     if (x instanceof Map<?, ?>) return "dict";
     if (x instanceof Range) return "range";
@@ -97,6 +99,7 @@ final class Values {
     if (x instanceof Boolean b) return b;
     if (x instanceof BigInteger i) return i.signum() != 0;
     if (x instanceof String s) return !s.isEmpty();
+    if (x instanceof Tuple tuple) return !tuple.items().isEmpty();
     if (x instanceof List<?> list) return !list.isEmpty();
     if (x instanceof Map<?, ?> map) return !map.isEmpty();
     if (x instanceof Range range) return range.size() > 0;
@@ -144,6 +147,11 @@ final class Values {
     if (x instanceof String a && y instanceof String b) return a.compareTo(b);
     if (x instanceof BigInteger a && y instanceof BigInteger b) return a.compareTo(b);
     if (x instanceof Boolean a && y instanceof Boolean b) return a.compareTo(b);
+    if (x instanceof Tuple || y instanceof Tuple) {
+      if (!(x instanceof Tuple a && y instanceof Tuple b))
+        throw new StarException("unsupported comparison: " + type(x) + " <=> " + type(y), at);
+      return order(a.items(), b.items(), at);
+    }
     if (x instanceof List<?> a && y instanceof List<?> b) {
       for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
         if (!a.get(i).equals(b.get(i))) return order(a.get(i), b.get(i), at);
@@ -158,6 +166,7 @@ final class Values {
   }
 
   static Object key(Object x, Node at, boolean quoteType) {
+    if (x instanceof Tuple tuple) checkTupleKey(tuple, at, 0, 0);
     if (x instanceof List<?>
         || x instanceof Map<?, ?>
         || x instanceof Range
@@ -166,6 +175,25 @@ final class Values {
       throw new StarException("unhashable type: " + (quoteType ? "'" + name + "'" : name), at);
     }
     return x;
+  }
+
+  // Hashing a tuple walks its expanded contents. Bound the work even when repeated
+  // references make a small object graph expand exponentially.
+  private static int checkTupleKey(Tuple tuple, Node at, int depth, int size) {
+    if (depth > 100) throw new StarException("tuple key too deeply nested", at);
+    checkSize((long) size + tuple.items().size(), at);
+    size += tuple.items().size();
+    for (Object item : tuple.items()) {
+      if (item instanceof Tuple nested) size = checkTupleKey(nested, at, depth + 1, size);
+      else key(item, at, true);
+    }
+    return size;
+  }
+
+  @TruffleBoundary(transferToInterpreterOnException = false)
+  static Tuple tuple(List<?> items, Node at) {
+    checkSize(items.size(), at);
+    return new Tuple(items);
   }
 
   @TruffleBoundary

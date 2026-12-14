@@ -82,10 +82,20 @@ abstract class Expression extends Node {
     @Children private final Expression[] items;
     @Children private final Expression[] keys;
 
+    private final boolean tuple;
+
+    Elements(SourceSection source, Expression[] items, boolean tuple) {
+      super(source);
+      this.items = items;
+      this.keys = null;
+      this.tuple = tuple;
+    }
+
     Elements(SourceSection source, Expression[] items, Expression[] keys) {
       super(source);
       this.items = items;
       this.keys = keys;
+      this.tuple = false;
     }
 
     @Override
@@ -97,7 +107,8 @@ abstract class Expression extends Node {
         if (keys != null) evaluatedKeys.add(keys[i].execute(frame));
         result.add(items[i].execute(frame));
       }
-      return keys == null ? Values.list(result) : Values.dict(evaluatedKeys, result, this);
+      if (keys != null) return Values.dict(evaluatedKeys, result, this);
+      return tuple ? Values.tuple(result, this) : Values.list(result);
     }
   }
 

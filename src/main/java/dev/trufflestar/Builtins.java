@@ -11,6 +11,7 @@ import static dev.trufflestar.Values.type;
 
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.Sequences.Range;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import dev.trufflestar.Values.GuestDict;
 import dev.trufflestar.Values.GuestList;
 import java.math.BigInteger;
@@ -34,6 +35,7 @@ final class Builtins {
           "type",
           "repr",
           "list",
+          "tuple",
           "sorted",
           "fail",
           "dict",
@@ -45,6 +47,7 @@ final class Builtins {
   }
 
   static Object call(String name, List<Object> args, Map<String, Object> kwargs, Node at) {
+    if (name.equals("tuple")) return tuple(args, kwargs, at);
     if (name.equals("dict")) {
       arity(name, args, 0, 1, at);
       var result = new LinkedHashMap<Object, Object>();
@@ -95,6 +98,28 @@ final class Builtins {
       case "any" -> iterable(x, at).stream().anyMatch(Values::truth);
       default -> throw new StarException("unknown builtin " + name, at);
     };
+  }
+
+  private static Tuple tuple(List<Object> args, Map<String, Object> kwargs, Node at) {
+    if (!kwargs.isEmpty()) {
+      String name = kwargs.keySet().iterator().next();
+      throw new StarException(
+          name.equals("x")
+              ? "tuple() got named argument for positional-only parameter 'x'"
+              : "tuple() got unexpected keyword argument '" + name + "'",
+          at);
+    }
+    if (args.isEmpty()) return new Tuple(List.of());
+    Object x = args.getFirst();
+    var items = Sequences.iterableOrNull(x);
+    if (items == null)
+      throw new StarException(
+          "in call to tuple(), parameter 'x' got value of type '" + type(x) + "', want 'iterable'",
+          at);
+    if (args.size() > 1)
+      throw new StarException(
+          "tuple() accepts no more than 1 positional argument but got " + args.size(), at);
+    return x instanceof Tuple tuple ? tuple : Values.tuple(items, at);
   }
 
   static void rejectKeywords(String name, Map<String, Object> kwargs, Node at) {

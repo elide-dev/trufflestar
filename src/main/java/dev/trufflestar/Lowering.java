@@ -240,23 +240,35 @@ final class Lowering {
     var values = new ArrayList<Expression>();
     var names = new ArrayList<String>();
     var seen = new HashSet<String>();
-    for (var arg : items(call.args)) {
-      if (arg instanceof ExprTy.Starred star) {
-        names.add("*");
-        values.add(expression(star.value));
+    // PEG groups *args with positional arguments even when a keyword appeared first.
+    // Restore source order before evaluating any argument with side effects.
+    var args = items(call.args);
+    var keywords = items(call.keywords);
+    int i = 0;
+    int j = 0;
+    while (i < args.size() || j < keywords.size()) {
+      if (i == args.size()
+          || (j < keywords.size()
+              && args.get(i) instanceof ExprTy.Starred
+              && at(keywords.get(j)).getCharIndex() < at(args.get(i)).getCharIndex())) {
+        var kw = keywords.get(j++);
+        if (kw.arg != null && !seen.add(kw.arg)) throw error(kw, "duplicate argument " + kw.arg);
+        names.add(kw.arg == null ? "**" : kw.arg);
+        values.add(expression(kw.value));
       } else {
-        names.add("");
-        values.add(expression(arg));
+        var arg = args.get(i++);
+        if (arg instanceof ExprTy.Starred star) {
+          names.add("*");
+          values.add(expression(star.value));
+        } else {
+          names.add("");
+          values.add(expression(arg));
+        }
       }
-    }
-    for (var kw : items(call.keywords)) {
-      if (kw.arg != null && !seen.add(kw.arg)) throw error(kw, "duplicate argument " + kw.arg);
-      names.add(kw.arg == null ? "**" : kw.arg);
-      values.add(expression(kw.value));
     }
     if (state.defaultHost()
         && callee instanceof Expression.Predeclared
-        && (!items(call.args).isEmpty()
+        && (!args.isEmpty()
             || (!names.contains("**") && !seen.equals(Set.of("name", "srcs"))))) {
       throw error(call, "expected filegroup(name = ..., srcs = ...)");
     }
@@ -270,6 +282,14 @@ final class Lowering {
       return literal.value.getCodePoints().toJavaString();
     }
     throw error(expr, "expected a string literal");
+  }
+
+  // A trailing comma requires parentheses in Starlark, even on an unpacking target.
+  ExprTy[] tupleElements(ExprTy.Tuple tuple) {
+    var text = at(tuple).getCharacters();
+    if (text.charAt(text.length() - 1) == ',')
+      throw error(tuple, "Trailing comma is allowed only in parenthesized tuples.");
+    return tuple.elements;
   }
 
   Expression[] expressions(ExprTy[] exprs) {
@@ -316,7 +336,10 @@ final class Lowering {
     }
     if (expr instanceof ExprTy.Call call) return call(call);
     if (expr instanceof ExprTy.List list)
-      return new Expression.Elements(section, expressions(list.elements), null);
+      return new Expression.Elements(section, expressions(list.elements), false);
+    if (expr instanceof ExprTy.Tuple tuple) {
+      return new Expression.Elements(section, expressions(tupleElements(tuple)), true);
+    }
     if (expr instanceof ExprTy.Dict dict) {
       if (dict.keys != null && Arrays.asList(dict.keys).contains(null)) throw unsupported(dict);
       return new Expression.Elements(section, expressions(dict.values), expressions(dict.keys));

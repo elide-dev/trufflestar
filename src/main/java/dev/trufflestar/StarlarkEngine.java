@@ -1,5 +1,6 @@
 package dev.trufflestar;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,13 @@ public final class StarlarkEngine {
       Objects.requireNonNull(file);
       Objects.requireNonNull(source);
       if (!file.endsWith(".bzl")) throw new IllegalArgumentException("expected .bzl module");
+    }
+  }
+
+  /** An immutable sequence distinct from a list. Host-side None elements are null. */
+  public record Tuple(List<?> items) {
+    public Tuple {
+      items = Collections.unmodifiableList(new ArrayList<>(items));
     }
   }
 
@@ -55,8 +63,8 @@ public final class StarlarkEngine {
   }
 
   /**
-   * A host may provide strings, BigInteger, booleans, null (None), lists, maps, callables and host
-   * values. Calls run on the invoking thread. Argument lists and keyword maps are read-only.
+   * A host may provide strings, BigInteger, booleans, null (None), tuples, lists, maps, callables
+   * and host values. Calls run on the invoking thread. Argument lists and keyword maps are read-only.
    * Guest-created lists and dictionaries inside them can be mutated during the call. Successful
    * calls publish those changes to all aliases, including containers inserted into arguments. Only
    * mutate containers reachable from the current call's arguments. The host must discard staged
@@ -87,7 +95,7 @@ public final class StarlarkEngine {
     }
 
     /**
-     * Encode one argument value after its children. Containers are fresh lists and ordered maps.
+     * Encode one argument value after its children. Containers are tuples, fresh lists or maps.
      * Preserve the frozen flag when constructing a host-specific representation.
      */
     default Object toHost(Object value, boolean frozen) throws HostException {
@@ -96,9 +104,14 @@ public final class StarlarkEngine {
       return value;
     }
 
-    /** Decode a scalar or return a list or map as-is. The engine visits its children. */
+    /** Decode a scalar or return a container as-is. The engine visits its children. */
     default Object fromHost(Object value) throws HostException {
       return value;
+    }
+
+    /** Return the elements of a native tuple without copying them, or null for other values. */
+    default List<?> tupleItems(Object value) {
+      return value instanceof Tuple tuple ? tuple.items() : null;
     }
 
     /**

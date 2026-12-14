@@ -8,6 +8,7 @@ import static dev.trufflestar.Values.type;
 
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.Sequences.Range;
+import dev.trufflestar.StarlarkEngine.Tuple;
 import dev.trufflestar.Values.GuestList;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -33,7 +34,8 @@ final class StringMethods {
   }
 
   static String format(String pattern, Object value, Node at) {
-    return formatPercent(pattern, List.of(value), at);
+    return formatPercent(
+        pattern, value instanceof Tuple tuple ? tuple.items() : List.of(value), at);
   }
 
   static String formatPercent(String pattern, List<?> args, Node at) {
@@ -318,7 +320,9 @@ final class StringMethods {
               value == NONE || value instanceof BigInteger ? null : "int or NoneType";
           case "chars" -> value == NONE || value instanceof String ? null : "string or NoneType";
           case "sub" ->
-              value instanceof String ? null : name.endsWith("with") ? "string or tuple" : "string";
+              value instanceof String || (name.endsWith("with") && value instanceof Tuple)
+                  ? null
+                  : name.endsWith("with") ? "string or tuple" : "string";
           default -> value instanceof String ? null : "string";
         };
     if (expected != null)
@@ -356,7 +360,8 @@ final class StringMethods {
   }
 
   private static Object search(String slice, int start, String name, Object sub, Node at) {
-    if (name.endsWith("with")) return matches(slice, name, List.of(sub), at);
+    if (name.endsWith("with"))
+      return matches(slice, name, sub instanceof Tuple tuple ? tuple.items() : List.of(sub), at);
     String part = (String) sub;
     if (name.equals("count")) {
       if (part.isEmpty()) return BigInteger.valueOf(slice.length() + 1L);
@@ -484,8 +489,12 @@ final class StringMethods {
     if (x == NONE) return "None";
     if (x instanceof Boolean b) return b ? "True" : "False";
     if (x instanceof String s) return repr ? quote(s, at) : s;
-    if (x instanceof List<?> list) {
-      var out = new StringJoiner(", ", "[", "]");
+    if (x instanceof Tuple || x instanceof List<?>) {
+      var list = iterable(x, at);
+      var out =
+          x instanceof Tuple
+              ? new StringJoiner(", ", "(", list.size() == 1 ? ",)" : ")")
+              : new StringJoiner(", ", "[", "]");
       for (Object item : list) {
         out.add(text(item, true, at));
         checkSize(out.length(), at);

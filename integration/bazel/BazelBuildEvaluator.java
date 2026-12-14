@@ -235,6 +235,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     if (value == null) return Starlark.NONE;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof BigInteger number) return StarlarkInt.of(number);
+    if (value instanceof StarlarkEngine.Tuple tuple) return Tuple.copyOf(tuple.items());
     var mu = frozen ? null : thread.mutability();
     if (value instanceof List<?> list) return StarlarkList.copyOf(mu, list);
     if (value instanceof Map<?, ?> dict) return Dict.copyOf(mu, dict);
@@ -253,6 +254,11 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
   }
 
   @Override
+  public List<?> tupleItems(Object value) {
+    return value instanceof Tuple tuple ? tuple : null;
+  }
+
+  @Override
   public Object fromHost(Object value) throws HostException {
     if (value instanceof StarlarkEngine.Callable) return value;
     if (value instanceof Label label) return new LabelValue(label);
@@ -261,7 +267,8 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     if (value == Starlark.NONE) return null;
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof StarlarkInt number) return number.toBigInteger();
-    if (value instanceof StarlarkList<?> || value instanceof Dict<?, ?>) return value;
+    if (value instanceof Tuple || value instanceof StarlarkList<?> || value instanceof Dict<?, ?>)
+      return value;
     throw new HostException("unsupported Bazel value: " + Starlark.type(value));
   }
 }

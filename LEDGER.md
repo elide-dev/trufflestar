@@ -45,16 +45,16 @@ Run `tools/ledger plan --limit 2` for two independent assignments. Re-run it aft
 | VAL-01 | open | VAL-00 HOST-01 | Sequences.java Execution.java | Implement list append, extend, indexed update and dictionary updates. Test aliases, iteration locks, freeze and cycles across module boundaries. | - |
 | VAL-02 | open | VAL-00 | Numbers.java | Check float literals and true division including zero, precision, infinities, coercion and hash equality. | - |
 | VAL-03 | open | VAL-00 | Builtins.java | Match max, min, int, zip, enumerate, reversed and sorted key behavior with arity and error cases. | - |
-| VAL-04 | open | VAL-00 | StringMethods.java | Match format fields, percent formatting, split, strip, replace and bounds with invalid format cases. | - |
-| VAL-05 | open | VAL-00 | Sequences.java | Add real immutable hashable tuples, tuple keys, varargs and dictionary item pairs. Distinguish tuple and list equality. | - |
+| VAL-04 | done | VAL-00 | StringMethods.java | Match format fields, percent formatting, split, strip, replace and bounds with invalid format cases. | integration/bazel/cases/VAL-04.tuple.star |
+| VAL-05 | done | VAL-00 | Sequences.java | Add real immutable hashable tuples, tuple keys, varargs and dictionary item pairs. Distinguish tuple and list equality. | src/test/java/dev/trufflestar/StarlarkEngineTest.java |
 | AST-01 | done | AST-00 | Subscripts.java | Match slicing, defaults, clipping, negative steps and zero-step errors for strings and lists. | integration/bazel/cases/AST-01.bounds.star |
 | AST-02 | done | AST-00 | Targets.java | Support assignment and loop unpacking with arity checks before mutation and correct local slots. | integration/bazel/cases/AST-02.nested.star |
 | AST-03 | done | AST-00 | Comprehensions.java | Match nested generators, filters, dictionary comprehensions, shadowing, duplicate keys and step limits. | src/test/java/dev/trufflestar/StarLanguageTest.java |
 | AST-04 | open | AST-00 | Lowering.java Statement.java | Add lambda and captured-scope support where the selected dialect permits it. Test defaults, lifetime and recursion diagnostics. | - |
 | AST-05 | open | AST-00 | Expression.java Lowering.java | Implement general attribute reads and method binding with missing fields and source location parity. | - |
 | AST-06 | open | AST-00 VAL-02 | Lowering.java Execution.java BazelBuildEvaluator.java | Wire float literals and division to numeric helpers. Match stock syntax, conversion and errors. | - |
-| AST-07 | open | AST-00 VAL-05 | Lowering.java Expression.java | Wire tuple literals, slicing and tuple-producing expressions to the immutable tuple type. | - |
-| HOST-03 | open | VAL-05 | BazelBuildEvaluator.java BazelSmoke.java | Preserve tuple types and nesting across both conversion directions. Replace the obsolete negative tuple probe. | - |
+| AST-07 | done | AST-00 VAL-05 | Lowering.java Expression.java | Wire tuple literals, slicing and tuple-producing expressions to the immutable tuple type. | integration/bazel/cases/AST-07.slices.star |
+| HOST-03 | done | VAL-05 | BazelBuildEvaluator.java BazelSmoke.java | Preserve tuple types and nesting across both conversion directions. Replace the obsolete negative tuple probe. | integration/bazel/BazelSmoke.java |
 | HOST-04 | open | AST-05 HOST-02 | BazelBuildEvaluator.java | Round-trip structs, depsets and providers using host identity, fields and callable semantics. | - |
 | HOST-05 | open | HOST-01 | BazelBuildEvaluator.java BazelSmoke.java | Match macro call frames, load stacks, locations and step accounting. Prove a late error never replays rule registration. | - |
 | HOST-06 | open | HOST-01 | StarlarkEngine.java Execution.java | Enforce per-evaluation bounds for deep, cyclic and large values and cancellation, including repeated failures on the same engine. | - |

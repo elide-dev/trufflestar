@@ -251,7 +251,7 @@ abstract class Statement extends Node {
         if (slots[i] == null)
           throw new StarException(name + ": missing argument " + params.get(i), site);
       }
-      if (star) slots[params.size()] = List.copyOf(args.subList(count, args.size()));
+      if (star) slots[params.size()] = Values.tuple(args.subList(count, args.size()), site);
       if (kwargs) slots[slots.length - 1] = Collections.unmodifiableMap(extras);
       return slots;
     }
