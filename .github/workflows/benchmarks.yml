@@ -226,7 +226,8 @@ jobs:
         run: |
           options=(--runs 5)
           if [[ "$DIAGNOSE" == true ]]; then
-            options=(--diagnose --native-only --daemons --runs 15)
+            tools/check-bench --linux-perf-control
+            options=(--diagnose --native-only --daemons --runs 30)
           fi
           tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
             "${options[@]}" --require-metrics --json "$RUNNER_TEMP/build.json"

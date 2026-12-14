@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Check benchmark rejection paths without timing a build."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import runpy
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from bench_metrics import _Task, _linux_total
+
+READ = runpy.run_path(str(Path(__file__).with_name("report-bench")))["read"]
+
+
+class CounterChecks(unittest.TestCase):
+    def test_perf_events(self):
+        for count, enabled, running, reason in (
+            (0, 0, 0, "0 ns running"),
+            (0, 10, 10, "10 ns running"),
+            (80, 10, 8, "multiplexed"),
+        ):
+            data = struct.pack("=QQQ", count, enabled, running)
+            with mock.patch("os.read", return_value=data):
+                with self.assertRaisesRegex(OSError, reason):
+                    _linux_total([1])
+        with mock.patch("os.read", return_value=struct.pack("=QQQ", 100, 10, 10)):
+            self.assertEqual(_linux_total([1, 2]), 200)
+
+    def test_reject_non_baselines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "build.json"
+            for metadata in ({"diagnostic": True}, {"complete": False}):
+                path.write_text(json.dumps({"metadata": metadata}))
+                with self.assertRaisesRegex(ValueError, "performance comparisons"):
+                    READ(path)
+
+
+def check_idle_process():
+    # Attach after the process has stopped. It cannot retire user instructions
+    # until continued. Always reap our own child, including on assertion failure.
+    notes = []
+    task = _Task("idle control", notes)
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import os, signal; os.kill(os.getpid(), signal.SIGSTOP)",
+        ]
+    ) as child:
+        try:
+            _, status = os.waitpid(child.pid, os.WUNTRACED)
+            if not os.WIFSTOPPED(status):
+                raise RuntimeError("idle control did not stop")
+            task.attach(child.pid)
+            task.finish(persistent=True)
+            if task.instructions is not None or not any(
+                "zero instructions" in n for n in notes
+            ):
+                raise RuntimeError(f"Expected an idle counter rejection, got {notes}")
+            print("Idle counter control rejected", notes)
+        finally:
+            child.kill()
+            task.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux-perf-control", action="store_true")
+    if parser.parse_args().linux_perf_control:
+        check_idle_process()
+    unittest.main(argv=[sys.argv[0]])

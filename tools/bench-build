@@ -278,6 +278,7 @@ def benchmark(work, args):
         print(f"{name:<34} {cold:7.3f}s {warm:7.3f}s")
     for note in sorted(notes):
         print(note, file=sys.stderr)
+    metadata["complete"] = not missing
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(
