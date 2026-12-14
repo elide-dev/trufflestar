@@ -1,0 +1,51 @@
+#!/bin/sh
+# Run only the tools selected by the registered fixture toolchain.
+set -eu
+
+out=$1
+shift
+case "$1" in
+  java)
+    javac=$2
+    jar=$3
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    "$javac" --release 17 -d "$tmp" Probe.java
+    "$jar" --create --file "$out" --main-class Probe -C "$tmp" Probe.class
+    ;;
+  rust)
+    "$2" --edition=2024 main.rs -o "$out"
+    ;;
+  go)
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    export GOCACHE="$tmp/cache" GOENV=off GO111MODULE=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local CGO_ENABLED=0
+    "$2" build -trimpath -o "$out" main.go
+    ;;
+  swift)
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    shift
+    swiftc=$1
+    shift
+    "$swiftc" -module-cache-path "$tmp" "$@" main.swift -o "$out"
+    ;;
+  android)
+    javac=$2
+    java=$3
+    jar=$4
+    aapt2=$5
+    r8=$6
+    android=$7
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    "$javac" --release 8 -Xlint:-options -cp "$android" -d "$tmp" ProbeActivity.java
+    "$java" -cp "$r8" com.android.tools.r8.D8 --min-api 16 --lib "$android" \
+      --output "$tmp" "$tmp/dev/trufflestar/probe/ProbeActivity.class"
+    "$aapt2" compile -o "$tmp/resources.zip" res/values/strings.xml
+    "$aapt2" link -I "$android" --manifest AndroidManifest.xml \
+      -o "$out" "$tmp/resources.zip"
+    "$jar" --update --no-manifest --file "$out" -C "$tmp" classes.dex
+    ;;
+  *) printf 'unexpected toolchain %s\n' "$1" >&2; exit 2 ;;
+esac
