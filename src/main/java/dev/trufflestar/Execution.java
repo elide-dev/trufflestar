@@ -8,6 +8,7 @@ import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.Source;
 import dev.trufflestar.StarlarkEngine.HostException;
 import dev.trufflestar.StarlarkEngine.Location;
+import dev.trufflestar.StarlarkEngine.PendingContainer;
 import dev.trufflestar.StarlarkEngine.Tuple;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
@@ -16,7 +17,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -96,7 +96,6 @@ final class Execution {
     checkMutable(receiver, at);
     if (!(receiver instanceof Values.GuestList guest)) throw new StarException("expected list", at);
     Values.checkSize(items.size(), at);
-    checkAcyclic(receiver, items, at);
     guest.replace(items);
     syncMutation(receiver, at);
   }
@@ -106,44 +105,8 @@ final class Execution {
     checkMutable(receiver, at);
     if (!(receiver instanceof Values.GuestDict guest)) throw new StarException("expected dict", at);
     Values.checkSize(items.size(), at);
-    checkAcyclic(receiver, items, at);
     guest.replace(items);
     syncMutation(receiver, at);
-  }
-
-  // Bazel permits recursive containers. Guest rendering, equality and host conversion require
-  // acyclic values, so reject cycles before publishing a replacement to any alias. Walk by
-  // identity without Java recursion. Finished nodes can be shared by arbitrarily many paths.
-  private static void checkAcyclic(Object receiver, Object replacement, Node at) {
-    record Visit(Object container, Iterator<?> children) {}
-    var active = new IdentityHashMap<Object, Boolean>();
-    var pending = new ArrayDeque<Visit>();
-    Object value = replacement;
-    while (true) {
-      Boolean visiting = active.get(value);
-      if (value == receiver || Boolean.TRUE.equals(visiting)) {
-        throw new StarException("cyclic guest value", at);
-      }
-      if (visiting == null) {
-        // Dict keys have already been checked for hashability and cannot contain mutable values.
-        Iterable<?> children =
-            switch (value) {
-              case Tuple tuple -> tuple.items();
-              case List<?> list -> list;
-              case Map<?, ?> map -> map.values();
-              default -> null;
-            };
-        if (children != null) {
-          active.put(value, true);
-          pending.push(new Visit(value, children.iterator()));
-        }
-      }
-      while (!pending.isEmpty() && !pending.peek().children().hasNext()) {
-        active.put(pending.pop().container(), false);
-      }
-      if (pending.isEmpty()) return;
-      value = pending.peek().children().next();
-    }
   }
 
   // Keep module loading, host code and its Java collections out of guest compilation.
@@ -280,6 +243,9 @@ final class Execution {
     private final Transfer transfer;
     private final Map<Object, Copy> converted = new IdentityHashMap<>(4);
     private final List<Object> arguments = new ArrayList<>();
+    // Only cycles need a container while its elements are still being converted.
+    private final Map<Object, PendingContainer> pending = new IdentityHashMap<>(2);
+    private final Map<Object, Object> recursiveTuples = new IdentityHashMap<>(2);
     private int remaining = 100_000;
     private int deepest;
 
@@ -360,7 +326,7 @@ final class Execution {
         throws HostException, InterruptedException {
       if (converted.containsKey(value)) {
         Copy previous = converted.get(value);
-        if (previous == null) throw new StarException("cyclic host value", node);
+        if (previous == null) return backReference(value, depth);
         reserve(previous.size());
         visit(depth + previous.height());
         return previous.value();
@@ -373,6 +339,57 @@ final class Execution {
       converted.put(value, new Copy(result, start - remaining, deepest - depth));
       deepest = Math.max(parentDepth, deepest);
       return result;
+    }
+
+    private Object backReference(Object value, int depth)
+        throws HostException, InterruptedException {
+      boolean outbound = transfer == Transfer.ARGUMENTS;
+      Object existing = outbound ? guestToHost.get(value) : hostToGuest.get(value);
+      if (existing != null) return existing;
+      var incomplete = pending.get(value);
+      if (incomplete != null) return incomplete.value();
+      if (outbound && value instanceof Expression.BoundMethod method)
+        return bindMethod(method, depth);
+      List<?> tupleItems =
+          outbound ? (value instanceof Tuple tuple ? tuple.items() : null) : host.tupleItems(value);
+      if (tupleItems != null) {
+        // A tuple cannot be patched. Follow it to a mutable child, then reuse the
+        // completed tuple when the original traversal unwinds.
+        Object tuple = recursiveTuples.get(value);
+        if (tuple == null) {
+          tuple = copyTuple(value, tupleItems, null, depth);
+          recursiveTuples.put(value, tuple);
+        }
+        return tuple;
+      }
+      if (!(value instanceof List<?> || value instanceof Map<?, ?>)) {
+        if (!outbound && host.fromHost(value) instanceof StarlarkEngine.HostValue opaque)
+          return opaque;
+        throw new StarException("unsupported cyclic host value", node);
+      }
+      boolean list = value instanceof List<?>;
+      if (outbound) {
+        boolean readOnly =
+            !(value instanceof Values.GuestList || value instanceof Values.GuestDict)
+                || frozen.contains(value);
+        incomplete = host.beginContainer(list, readOnly);
+      } else {
+        incomplete = guestContainer(list);
+        if (transfer == Transfer.RESULT && !host.shareContainer(value))
+          frozen.add(incomplete.value());
+      }
+      pending.put(value, incomplete);
+      return incomplete.value();
+    }
+
+    @SuppressWarnings("unchecked")
+    private PendingContainer guestContainer(boolean list) {
+      if (list) {
+        var guest = new Values.GuestList(List.of());
+        return new PendingContainer(guest, items -> guest.replace((List<?>) items));
+      }
+      var guest = new Values.GuestDict(Map.of());
+      return new PendingContainer(guest, items -> guest.replace((Map<Object, Object>) items));
     }
 
     private Object bindMethod(Expression.BoundMethod method, int depth)
@@ -396,9 +413,9 @@ final class Execution {
       boolean share = transfer != Transfer.RESULT || target != null || host.shareContainer(value);
       Object result;
       if (tupleItems != null) {
-        result = copySequence(tupleItems, target, true, share, depth);
+        result = copyTuple(value, tupleItems, target, depth);
       } else if (value instanceof List<?> list) {
-        result = copySequence(list, target, false, share, depth);
+        result = copyList(list, target, share, depth);
       } else {
         result = copyDict((Map<?, ?>) value, target, share, depth);
       }
@@ -414,19 +431,32 @@ final class Execution {
       return result;
     }
 
-    private Object copySequence(
-        List<?> list, Object target, boolean tuple, boolean share, int depth)
+    private Object copyTuple(Object original, List<?> list, Object target, int depth)
         throws HostException, InterruptedException {
-      if (target != null && (tuple || transfer == Transfer.ARGUMENTS)) {
+      if (target != null) {
         reserve(list.size());
-        // Reuse the original but still visit all children for budgets and write-back.
         for (Object item : list) copy(item, depth + 1);
         return target;
       }
       var items = copyItems(list, depth);
-      if (tuple) {
-        var result = new Tuple(items);
-        return transfer == Transfer.ARGUMENTS ? host.toHost(result, true) : result;
+      Object recursive = recursiveTuples.get(original);
+      if (recursive != null) return recursive;
+      var result = new Tuple(items);
+      return transfer == Transfer.ARGUMENTS ? host.toHost(result, true) : result;
+    }
+
+    private Object copyList(List<?> list, Object target, boolean share, int depth)
+        throws HostException, InterruptedException {
+      if (target != null && transfer == Transfer.ARGUMENTS) {
+        reserve(list.size());
+        for (Object item : list) copy(item, depth + 1);
+        return target;
+      }
+      var items = copyItems(list, depth);
+      var shell = pending.remove(list);
+      if (shell != null) {
+        shell.initializer().fill(items);
+        return shell.value();
       }
       if (transfer == Transfer.ARGUMENTS)
         return host.toHost(items, !(list instanceof Values.GuestList) || frozen.contains(list));
@@ -466,6 +496,11 @@ final class Execution {
       boolean reuse = transfer == Transfer.ARGUMENTS && target != null;
       var items = copyEntries(dict, depth, reuse);
       if (reuse) return target;
+      var shell = pending.remove(dict);
+      if (shell != null) {
+        shell.initializer().fill(items);
+        return shell.value();
+      }
       if (transfer == Transfer.ARGUMENTS)
         return host.toHost(items, !(dict instanceof Values.GuestDict) || frozen.contains(dict));
       if (target instanceof Values.GuestDict guest) guest.replace(items);

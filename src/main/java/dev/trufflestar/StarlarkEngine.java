@@ -44,6 +44,14 @@ public final class StarlarkEngine {
     }
   }
 
+  /** A list or dictionary whose identity is needed before its contents are available. */
+  public record PendingContainer(Object value, Initializer initializer) {
+    @FunctionalInterface
+    public interface Initializer {
+      void fill(Object contents) throws HostException;
+    }
+  }
+
   /** A build-system value whose representation and combination rules stay inside the host. */
   public interface HostValue {
     String typeName();
@@ -126,6 +134,16 @@ public final class StarlarkEngine {
       if (frozen && value instanceof List<?> list) return Collections.unmodifiableList(list);
       if (frozen && value instanceof Map<?, ?> map) return Collections.unmodifiableMap(map);
       return value;
+    }
+
+    /**
+     * Reserve a container only when conversion finds a back-reference. Hosts with native
+     * representations can allocate their own empty container and seal it after initialization.
+     */
+    default PendingContainer beginContainer(boolean list, boolean frozen) throws HostException {
+      Object storage = list ? new ArrayList<>() : new LinkedHashMap<>();
+      return new PendingContainer(
+          toHost(storage, frozen), contents -> updateContainer(storage, contents));
     }
 
     /** Encode a bound guest method after converting its receiver. */

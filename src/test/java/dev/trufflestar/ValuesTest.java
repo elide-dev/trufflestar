@@ -108,6 +108,29 @@ public final class ValuesTest {
   }
 
   @Test
+  public void characterPredicatesFollowBazelCaseAndWhitespaceRules() {
+    for (String name :
+        List.of("isalpha", "isalnum", "isdigit", "isspace", "isupper", "islower", "istitle"))
+      assertEquals(false, method("", name));
+    assertEquals(true, method("\u0085\u00a0\u2008", "isspace"));
+    assertEquals(false, method("\u001c", "isspace"));
+    assertEquals(false, method("é", "isalpha"));
+    assertEquals(true, method("٣", "isdigit"));
+    assertEquals(false, method("٣", "islower"));
+    assertEquals("Éa", method("ÉA", "lower"));
+    assertEquals("éA", method("éa", "upper"));
+    assertEquals("Usa-B2C", method("USA-b2c", "title"));
+    var elements = (List<?>) method("ab", "elems");
+    assertEquals(List.of("a", "b"), elements);
+    assertThrows(UnsupportedOperationException.class, elements::clear);
+    error(
+        "partition() missing 1 required positional argument: sep", () -> method("ab", "partition"));
+    error(
+        "isalpha() got unexpected keyword argument 'bad'",
+        () -> Values.method("a", "isalpha", List.of(), Map.of("bad", ONE), AT));
+  }
+
+  @Test
   public void replacementFieldsKeepTheirOwnNumbering() {
     assertEquals(
         "{a} x b",
@@ -241,6 +264,8 @@ public final class ValuesTest {
     error(message, () -> StringMethods.format("%s!", large, AT));
     error(message, () -> StringMethods.format("%r", "\f".repeat(1 << 19), AT));
     error(message, () -> method(large, "split", "a"));
+    error(message, () -> method(large + "b", "elems"));
+    error(message, () -> method(large + "b", "title"));
     error(message, () -> method("abc", "replace", "", large, ONE));
     assertEquals(large, method("aaa", "replace", "aaa", large, ONE));
     assertEquals(large, method("{}", "format", large));
@@ -254,14 +279,16 @@ public final class ValuesTest {
     error("cannot repeat bool", () -> Values.binary(OperatorTy.Mult, true, ONE, AT));
     error("range expects 1 to 3 arguments, got 0", () -> call("range"));
     error("fail: 1 2", () -> call("fail", ONE, TWO));
-    error("key not found in dictionary", () -> Values.index(Map.of(), "k", AT));
-    error("unhashable type: list", () -> method(Map.of(), "get", List.of()));
-    error("expected string, got int", () -> method(",", "join", List.of(ONE)));
+    error("key \"k\" not found in dictionary", () -> Values.index(Map.of(), "k", AT));
+    error("unhashable type: 'list'", () -> method(Map.of(), "get", List.of()));
     error(
-        "join does not accept named arguments",
+        "expected string for sequence element 0, got '1' of type int",
+        () -> method(",", "join", List.of(ONE)));
+    error(
+        "join() got unexpected keyword argument 'items'",
         () -> Values.method(",", "join", List.of(), Map.of("items", List.of()), AT));
     error(
-        "get does not accept named arguments",
+        "get() got named argument for positional-only parameter 'key'",
         () -> Values.method(Map.of(), "get", List.of(), Map.of("key", "k"), AT));
     error(
         "incomplete format pattern ends with %: \"%\"",
@@ -334,17 +361,20 @@ public final class ValuesTest {
   }
 
   @Test
-  public void mutationChecksIdentitiesAndLeavesFailedWritesUnpublished() {
+  public void mutationPreservesIdentitiesAcrossRecursiveAssignments() {
     var state = new Execution(null);
     var list = Values.list(List.of(ONE));
     var other = Values.list(List.of(ONE));
     var dict = Values.dict(List.of("child"), List.of(list), AT);
     var tuple = Values.tuple(List.of(dict), AT);
-    error("cyclic guest value", () -> state.replaceList(list, List.of(list), AT));
-    error("cyclic guest value", () -> state.replaceList(list, List.of(tuple), AT));
-    error("cyclic guest value", () -> state.replaceDict(dict, Map.of("self", tuple), AT));
-    assertEquals(List.of(ONE), list);
+    state.replaceList(list, List.of(list), AT);
+    assertSame(list, list.getFirst());
+    state.replaceList(list, List.of(tuple), AT);
+    assertSame(tuple, list.getFirst());
     assertSame(list, dict.get("child"));
+    state.replaceDict(dict, Map.of("self", tuple), AT);
+    assertSame(tuple, dict.get("self"));
+    state.replaceDict(dict, Map.of("child", list), AT);
     state.replaceList(list, List.of(other, other), AT);
     state.replaceList(other, List.of(TWO), AT);
     assertSame(other, list.getFirst());
@@ -357,21 +387,37 @@ public final class ValuesTest {
   }
 
   @Test
-  public void mutationWalkIsIterativeAndVisitsEachSharedContainerOnce() {
+  public void recursiveRenderingLimitsBothDepthAndExpansion() {
     var state = new Execution(null);
     var list = Values.list(List.of());
     Object nested = list;
     for (int i = 0; i < 20_000; i++) nested = List.of(nested);
     var chain = List.of(nested);
-    error("cyclic guest value", () -> state.replaceList(list, chain, AT));
+    state.replaceList(list, chain, AT);
+    error("value too deeply nested to render", () -> call("repr", list));
     var foreign = new java.util.ArrayList<Object>();
     foreign.add(foreign);
-    error("cyclic guest value", () -> state.replaceList(list, List.of(foreign), AT));
-    assertTrue(list.isEmpty());
+    state.replaceList(list, List.of(foreign), AT);
+    assertSame(foreign, list.getFirst());
+    assertEquals("[[...]]", call("repr", list));
     Object dag = List.of(ONE);
     for (int i = 0; i < 60; i++) dag = List.of(dag, dag);
     state.replaceList(list, List.of(dag), AT);
     assertSame(dag, list.getFirst());
+    error("result exceeds size limit of 1048576", () -> call("repr", list));
+  }
+
+  @Test
+  public void recursiveEqualityStillChecksSiblingsAndOrderingIsBounded() {
+    var state = new Execution(null);
+    var a = Values.list(List.of());
+    var b = Values.list(List.of());
+    state.replaceList(a, List.of(a, ONE), AT);
+    state.replaceList(b, List.of(b, ONE), AT);
+    assertTrue(Values.compare(CmpOpTy.Eq, a, b, AT));
+    state.replaceList(b, List.of(b, TWO), AT);
+    assertFalse(Values.compare(CmpOpTy.Eq, a, b, AT));
+    error("comparison too deeply nested", () -> Values.order(a, b, AT));
   }
 
   @Test

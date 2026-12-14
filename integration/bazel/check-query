@@ -288,19 +288,19 @@ def check(base, options):
             print(f"{package}:all built")
 
     if options.build:
-        # Fail after an actual rule registration. Retrying the program against
+        # Exceed the guest collection limit after registering a rule. Retrying against
         # the same builder would define "once" twice or hide the guest error.
         (workspace / "unsupported").mkdir()
         (workspace / "unsupported/BUILD.bazel").write_text(
-            'filegroup(name = "once")\nx = [1, 2].index(2)\n'
+            'filegroup(name = "once")\nx = [0] * 1048577\n'
         )
         query = ["query", "//unsupported:all"]
         if run(query).strip() != "//unsupported:once":
             sys.exit("Native evaluator did not register the test rule")
         diagnostic = run(
-            query, "//unsupported", expect_error="unsupported method list.index"
+            query, "//unsupported", expect_error="result exceeds size limit of 1048576"
         )
-        if "line 2, column 17" not in diagnostic or "already exists" in diagnostic:
+        if "line 2, column 5" not in diagnostic or "already exists" in diagnostic:
             sys.exit(diagnostic)
         print("Verified location of the guest error after a rule registration")
 

@@ -1,6 +1,5 @@
 package dev.trufflestar;
 
-import static dev.trufflestar.Builtins.arity;
 import static dev.trufflestar.Numbers.integer;
 import static dev.trufflestar.Values.NONE;
 import static dev.trufflestar.Values.checkSize;
@@ -48,8 +47,7 @@ final class Sequences {
       result.putAll(b);
       return new GuestDict(result);
     }
-    if ((x instanceof Tuple || y instanceof Tuple)
-        && (op == OperatorTy.Add || op == OperatorTy.Mult)) {
+    if (op == OperatorTy.Add || op == OperatorTy.Mult) {
       String symbol = op == OperatorTy.Add ? "+" : "*";
       throw new StarException(
           "unsupported binary operation: " + type(x) + " " + symbol + " " + type(y), at);
@@ -105,15 +103,14 @@ final class Sequences {
 
   static Object index(Object x, Object subscript, Node at) {
     if (x instanceof Map<?, ?> map) {
-      Object result = map.get(key(subscript, at));
-      if (result == null && (subscript instanceof Tuple || subscript instanceof Double))
+      Object result = map.get(key(subscript, at, true));
+      if (result == null)
         throw new StarException(
             "key " + StringMethods.text(subscript, true, at) + " not found in dictionary", at);
-      if (result == null) throw new StarException("key not found in dictionary", at);
       return result;
     }
     int n = length(x, at);
-    if (x instanceof Tuple || subscript instanceof Double) {
+    if (x instanceof Tuple || x instanceof List<?> || subscript instanceof Double) {
       if (!(subscript instanceof BigInteger number))
         throw new StarException("got " + type(subscript) + " for sequence index, want int", at);
       if (number.bitLength() > 31)
@@ -122,7 +119,7 @@ final class Sequences {
     }
     int i = integer(subscript, at);
     if (i < 0) i += n;
-    if ((i < 0 || i >= n) && x instanceof Tuple)
+    if ((i < 0 || i >= n) && (x instanceof Tuple || x instanceof List<?>))
       throw new StarException(
           "index out of range (index is " + subscript + ", but sequence has " + n + " elements)",
           at);
@@ -199,37 +196,85 @@ final class Sequences {
           name + "() accepts no more than 1 positional argument but got " + args.size(), at);
   }
 
-  private static Object addItems(
-      List<?> list, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
-    boolean append = name.equals("append");
-    String param = append ? "item" : "items";
-    List<?> extra = args;
-    if (!append && !args.isEmpty()) {
-      Object arg = args.getFirst();
-      extra = iterableOrNull(arg);
-      if (extra == null)
+  // Collection arguments are positional except for the optional dictionary default.
+  private static Object[] bind(
+      String name,
+      List<Object> args,
+      Map<String, Object> kwargs,
+      Node at,
+      int required,
+      String... params) {
+    var values = new Object[params.length];
+    for (int i = 0; i < Math.min(args.size(), params.length); i++) {
+      String param = params[i];
+      Object arg = args.get(i);
+      boolean needsInt =
+          switch (param) {
+            case "index", "start", "end", "i" -> true;
+            default -> false;
+          };
+      if ((needsInt && !(arg instanceof BigInteger))
+          || (param.equals("items") && iterableOrNull(arg) == null))
         throw new StarException(
-            "in call to extend(), parameter 'items' got value of type '"
+            "in call to "
+                + name
+                + "(), parameter '"
+                + param
+                + "' got value of type '"
                 + type(arg)
-                + "', want 'iterable'",
+                + "', want '"
+                + (needsInt ? "int" : "iterable")
+                + "'",
             at);
+      values[i] = arg;
     }
-    if (!kwargs.isEmpty()) {
-      String key = kwargs.keySet().iterator().next();
-      if (key.equals(param))
-        throw new StarException(
-            name + "() got named argument for positional-only parameter '" + key + "'", at);
+    if (args.size() > params.length) {
+      if (params.length == 0)
+        throw new StarException(name + "() got unexpected positional argument", at);
       throw new StarException(
           name
-              + "() got unexpected keyword argument '"
-              + key
-              + "'"
-              + StringMethods.keywordHint(key, List.of(param)),
+              + "() accepts no more than "
+              + params.length
+              + " positional argument"
+              + (params.length == 1 ? "" : "s")
+              + " but got "
+              + args.size(),
           at);
     }
-    if (args.isEmpty())
-      throw new StarException(name + "() missing 1 required positional argument: " + param, at);
-    atMostOne(name, args, at);
+    for (var entry : kwargs.entrySet()) {
+      String key = entry.getKey();
+      int i = List.of(params).indexOf(key);
+      if (i < 0)
+        throw new StarException(
+            name
+                + "() got unexpected keyword argument '"
+                + key
+                + "'"
+                + StringMethods.keywordHint(key, List.of(params)),
+            at);
+      if (!key.equals("default"))
+        throw new StarException(
+            name + "() got named argument for positional-only parameter '" + key + "'", at);
+      if (values[i] != null)
+        throw new StarException(name + "() got multiple values for argument '" + key + "'", at);
+      values[i] = entry.getValue();
+    }
+    if (args.size() < required) {
+      int n = required - args.size();
+      throw new StarException(
+          name
+              + "() missing "
+              + n
+              + " required positional argument"
+              + (n == 1 ? "" : "s")
+              + ": "
+              + String.join(", ", List.of(params).subList(args.size(), required)),
+          at);
+    }
+    return values;
+  }
+
+  private static Object extend(List<?> list, List<?> extra, Node at) {
     var state = StarLanguage.MODULES.get(at);
     state.checkMutable(list, at);
     checkSize((long) list.size() + extra.size(), at);
@@ -292,34 +337,134 @@ final class Sequences {
     }
   }
 
+  private static int bound(Object value, String param, int size, int fallback, Node at) {
+    if (value == null) return fallback;
+    int i = StringMethods.intArg(value, param, at);
+    return i < 0 ? Math.max(0, size + i) : Math.min(size, i);
+  }
+
+  private static int find(List<?> list, Object item, int start, int end, Node at) {
+    for (int i = start; i < end; i++) if (Values.equal(list.get(i), item, at)) return i;
+    throw new StarException(
+        "item " + StringMethods.text(item, true, at) + " not found in list", at);
+  }
+
+  private static Object listMethod(
+      List<?> list, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
+    int index;
+    switch (name) {
+      case "append" -> {
+        bind(name, args, kwargs, at, 1, "item");
+        return extend(list, args, at);
+      }
+      case "extend" -> {
+        var values = bind(name, args, kwargs, at, 1, "items");
+        return extend(list, iterable(values[0], at), at);
+      }
+      case "index" -> {
+        var values = bind(name, args, kwargs, at, 1, "x", "start", "end");
+        int start = bound(values[1], "start", list.size(), 0, at);
+        int end = bound(values[2], "end", list.size(), list.size(), at);
+        return BigInteger.valueOf(find(list, values[0], start, end, at));
+      }
+      case "insert" -> {
+        var values = bind(name, args, kwargs, at, 2, "index", "item");
+        index = bound(values[0], "index", list.size(), 0, at);
+        checkSize((long) list.size() + 1, at);
+      }
+      case "remove" -> {
+        var values = bind(name, args, kwargs, at, 1, "x");
+        index = find(list, values[0], 0, list.size(), at);
+      }
+      case "pop" -> {
+        var values = bind(name, args, kwargs, at, 0, "i");
+        int i = values[0] == null ? -1 : StringMethods.intArg(values[0], "i", at);
+        index = i < 0 ? list.size() + i : i;
+        if (index < 0 || index >= list.size())
+          throw new StarException(
+              "index out of range (index is "
+                  + i
+                  + ", but sequence has "
+                  + list.size()
+                  + " elements)",
+              at);
+      }
+      case "clear" -> {
+        bind(name, args, kwargs, at, 0);
+        StarLanguage.MODULES.get(at).replaceList(list, List.of(), at);
+        return NONE;
+      }
+      default -> throw new StarException("unsupported method list." + name, at);
+    }
+    var state = StarLanguage.MODULES.get(at);
+    state.checkMutable(list, at);
+    var items = new ArrayList<Object>(list);
+    Object result = NONE;
+    if (name.equals("insert")) items.add(index, args.get(1));
+    else {
+      Object removed = items.remove(index);
+      if (name.equals("pop")) result = removed;
+    }
+    state.replaceList(list, items, at);
+    return result;
+  }
+
+  private static Object dictMethod(
+      Map<?, ?> map, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
+    if (name.equals("update")) return update(map, args, kwargs, at);
+    if (name.equals("get") || name.equals("pop") || name.equals("setdefault")) {
+      var values = bind(name, args, kwargs, at, 1, "key", "default");
+      boolean read = name.equals("get");
+      if (!read) StarLanguage.MODULES.get(at).checkMutable(map, at);
+      var k = key(values[0], at, true);
+      var existing = map.get(k);
+      Object fallback = values[1] == null ? NONE : values[1];
+      if (read) return existing == null ? fallback : existing;
+      boolean pop = name.equals("pop");
+      if (!pop && existing != null) return existing;
+      if (pop && existing == null) {
+        if (values[1] != null) return fallback;
+        throw new StarException("KeyError: " + StringMethods.text(k, true, at), at);
+      }
+      var items = Numbers.newDict(map);
+      if (pop) items.remove(k);
+      else items.put(k, fallback);
+      StarLanguage.MODULES.get(at).replaceDict(map, items, at);
+      return pop ? existing : fallback;
+    }
+    bind(name, args, kwargs, at, 0);
+    return switch (name) {
+      case "clear" -> {
+        StarLanguage.MODULES.get(at).replaceDict(map, Map.of(), at);
+        yield NONE;
+      }
+      case "popitem" -> {
+        if (map.isEmpty()) throw new StarException("popitem: empty dictionary", at);
+        var state = StarLanguage.MODULES.get(at);
+        state.checkMutable(map, at);
+        var first = map.entrySet().iterator().next();
+        var items = Numbers.newDict(map);
+        items.remove(first.getKey());
+        state.replaceDict(map, items, at);
+        yield new Tuple(List.of(first.getKey(), first.getValue()));
+      }
+      case "keys" -> new GuestList(List.copyOf(map.keySet()));
+      case "values" -> new GuestList(List.copyOf(map.values()));
+      case "items" ->
+          new GuestList(
+              map.entrySet().stream()
+                  .map(e -> new Tuple(List.of(e.getKey(), e.getValue())))
+                  .toList());
+      default -> throw new StarException("unsupported dict method " + name, at);
+    };
+  }
+
   static Object method(
       Object receiver, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
     if (receiver instanceof Tuple)
       throw new StarException("'tuple' value has no field or method '" + name + "'", at);
-    if (receiver instanceof List<?> list && (name.equals("append") || name.equals("extend")))
-      return addItems(list, name, args, kwargs, at);
-    if (receiver instanceof Map<?, ?> dict && name.equals("update"))
-      return update(dict, args, kwargs, at);
-    Builtins.rejectKeywords(name, kwargs, at);
-    if (receiver instanceof Map<?, ?> map) {
-      if (name.equals("get")) {
-        arity(name, args, 1, 2, at);
-        Object value = map.get(key(args.get(0), at));
-        if (value != null) return value;
-        return args.size() == 2 ? args.get(1) : NONE;
-      }
-      arity(name, args, 0, 0, at);
-      return switch (name) {
-        case "keys" -> new GuestList(List.copyOf(map.keySet()));
-        case "values" -> new GuestList(List.copyOf(map.values()));
-        case "items" ->
-            new GuestList(
-                map.entrySet().stream()
-                    .map(e -> new Tuple(List.of(e.getKey(), e.getValue())))
-                    .toList());
-        default -> throw new StarException("unsupported dict method " + name, at);
-      };
-    }
+    if (receiver instanceof List<?> list) return listMethod(list, name, args, kwargs, at);
+    if (receiver instanceof Map<?, ?> dict) return dictMethod(dict, name, args, kwargs, at);
     throw new StarException("unsupported method " + type(receiver) + "." + name, at);
   }
 }

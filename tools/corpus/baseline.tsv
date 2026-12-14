@@ -21,7 +21,7 @@ eval/starlark/testdata/assign.star:19	5b239ade1cedcb3507bfd90b7f9bedcd2e302b624d
 eval/starlark/testdata/assign.star:20	ef0d106f5c926f14456a43c3fbaae54e4c5fce566ebb0f163f7c0465dbed43b6	true	true	true
 eval/starlark/testdata/assign.star:21	6843185df648b949155e5878bb329877610b25d932bcb1e6f38ba3993e544f58	true	true	false
 eval/starlark/testdata/assign.star:22	328a2f775b90cfa963203597cf75662be89decfca219cabc9b7d5125702bfefe	true	true	true
-eval/starlark/testdata/assign.star:23	7dcb968b81fdb1784247eddb76a1a037f8930bbd4efc40ed80e5b193d5b80f44	true	true	false
+eval/starlark/testdata/assign.star:23	7dcb968b81fdb1784247eddb76a1a037f8930bbd4efc40ed80e5b193d5b80f44	true	true	true
 eval/starlark/testdata/assign.star:24	f6d8c00b239982b2bf872c55a3d9f7d6cc3488171c792f3fb9e018ccfb46c6e8	true	true	false
 eval/starlark/testdata/assign.star:25	a6a192480cba9c51860ff5432ca4bff79240d51232eefe70bb5493cb0ab1c256	true	true	true
 eval/starlark/testdata/assign.star:26	7df47ef7accb98bf24c40fbea5bc7e2a083a4fa503b8636e2f78c3250e4a77f7	true	true	false
@@ -42,7 +42,7 @@ eval/starlark/testdata/assign.star:40	8ec41ff581cd890d30c623434ee247e4f00ab0677c
 eval/starlark/testdata/assign.star:41	ee57966508d65ed9c9aa7ac18048739c4d6924c4605cc7f5eec90f4b27ddfd8d	true	true	false
 eval/starlark/testdata/assign.star:42	f739709e07eff52701b98504d1dad4e7267832488188d9fc241f544f2f95a29e	true	true	false
 eval/starlark/testdata/assign.star:43	1eeccd5aebc038ec6fd2f90b50f80aee23c96386a619372381ad1a5ec4f28d11	true	true	false
-eval/starlark/testdata/bazel.star:1	cc1cd7ce64737a7449396e92d4039cae5c239b36b0fbdd68ec7c8d074642fc21	true	true	false
+eval/starlark/testdata/bazel.star:1	cc1cd7ce64737a7449396e92d4039cae5c239b36b0fbdd68ec7c8d074642fc21	true	true	true
 eval/starlark/testdata/benchmark.star:1	1e07a4225c400cb21901fa6059d6d7a8a7fd5367fff0414cab3157b80b74256b	true	true	false
 eval/starlark/testdata/bool.star:1	3d7855a30529fc46ad115f77914708ff3be2b21ac55f8d88f40784cf4c8002b6	true	true	true
 eval/starlark/testdata/builtins.star:1	7e3b4499a9b374574742ee2c5b2dac85a9735979f8fc6560f1c2b855696b6edf	true	true	false

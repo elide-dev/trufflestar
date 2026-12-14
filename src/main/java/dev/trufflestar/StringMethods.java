@@ -1,6 +1,5 @@
 package dev.trufflestar;
 
-import static dev.trufflestar.Builtins.arity;
 import static dev.trufflestar.Sequences.iterable;
 import static dev.trufflestar.Values.NONE;
 import static dev.trufflestar.Values.checkSize;
@@ -14,6 +13,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -209,30 +209,119 @@ final class StringMethods {
         int end = bound(a[2], "end", s.length(), s.length(), at);
         return search(s.substring(start, Math.max(start, end)), start, name, a[0], at);
       }
-    }
-    Builtins.rejectKeywords(name, kwargs, at);
-    switch (name) {
-      case "lower", "upper" -> {
-        arity(name, args, 0, 0, at);
-        return name.equals("lower") ? s.toLowerCase(Locale.ROOT) : s.toUpperCase(Locale.ROOT);
+      case "lower", "upper", "capitalize", "title" -> {
+        bind(name, args, kwargs, at, 0, List.of());
+        checkSize(s.length(), at);
+        return changeCase(s, name);
+      }
+      case "isalpha", "isalnum", "isdigit", "isspace", "isupper", "islower", "istitle" -> {
+        bind(name, args, kwargs, at, 0, List.of());
+        return classify(s, name);
+      }
+      case "elems" -> {
+        bind(name, args, kwargs, at, 0, List.of());
+        checkSize(s.length(), at);
+        var chars = new ArrayList<String>(s.length());
+        for (int i = 0; i < s.length(); i++) chars.add(String.valueOf(s.charAt(i)));
+        return Collections.unmodifiableList(chars);
+      }
+      case "partition", "rpartition" -> {
+        var a = bind(name, args, kwargs, at, 1, List.of("sep"));
+        String sep = (String) a[0];
+        if (sep.isEmpty()) throw new StarException("empty separator", at);
+        boolean first = name.equals("partition");
+        int pos = first ? s.indexOf(sep) : s.lastIndexOf(sep);
+        if (pos < 0) return new Tuple(first ? List.of(s, "", "") : List.of("", "", s));
+        return new Tuple(List.of(s.substring(0, pos), sep, s.substring(pos + sep.length())));
       }
       case "join" -> {
-        arity(name, args, 1, 1, at);
+        var a = bind(name, args, kwargs, at, 1, List.of("elements"));
         var result = new StringJoiner(s);
-        for (Object item : iterable(args.get(0), at)) {
-          result.add(string(item, at));
+        int index = 0;
+        for (Object item : (List<?>) a[0]) {
+          if (!(item instanceof String str))
+            throw new StarException(
+                "expected string for sequence element "
+                    + index
+                    + ", got '"
+                    + text(item, false, at)
+                    + "' of type "
+                    + type(item),
+                at);
+          result.add(str);
           checkSize(result.length(), at);
+          index++;
         }
         return result.toString();
       }
       case "removeprefix", "removesuffix" -> {
-        arity(name, args, 1, 1, at);
-        String part = string(args.get(0), at);
-        if (name.equals("removeprefix")) return s.startsWith(part) ? s.substring(part.length()) : s;
+        boolean prefix = name.equals("removeprefix");
+        var a = bind(name, args, kwargs, at, 1, List.of(prefix ? "prefix" : "suffix"));
+        String part = (String) a[0];
+        if (prefix) return s.startsWith(part) ? s.substring(part.length()) : s;
         return s.endsWith(part) ? s.substring(0, s.length() - part.length()) : s;
       }
       default -> throw new StarException("unsupported string method " + name, at);
     }
+  }
+
+  private static boolean asciiLower(char c) {
+    return c >= 'a' && c <= 'z';
+  }
+
+  private static boolean asciiUpper(char c) {
+    return c >= 'A' && c <= 'Z';
+  }
+
+  // Bazel uses ASCII case conversion except for title and the first char of capitalize.
+  private static String changeCase(String s, String name) {
+    char[] chars = s.toCharArray();
+    boolean previousLetter = false;
+    for (int i = 0; i < chars.length; i++) {
+      char c = chars[i];
+      if (name.equals("title")) {
+        if (Character.isLetter(c)) {
+          if (!previousLetter && Character.isLowerCase(c)) chars[i] = Character.toUpperCase(c);
+          if (previousLetter && Character.isUpperCase(c)) chars[i] = Character.toLowerCase(c);
+          previousLetter = true;
+        } else previousLetter = false;
+      } else if (name.equals("upper")) {
+        if (asciiLower(c)) chars[i] = Character.toUpperCase(c);
+      } else if (i == 0 && name.equals("capitalize")) {
+        chars[i] = Character.toUpperCase(c);
+      } else if (asciiUpper(c)) chars[i] = Character.toLowerCase(c);
+    }
+    return new String(chars);
+  }
+
+  private static boolean classify(String s, String name) {
+    if (s.isEmpty()) return false;
+    boolean previousCased = false;
+    boolean anyCased = false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean lower = asciiLower(c);
+      boolean upper = asciiUpper(c);
+      boolean cased = upper || lower;
+      boolean match =
+          switch (name) {
+            case "isalpha" -> cased;
+            case "isalnum" -> cased || Character.isDigit(c);
+            case "isdigit" -> Character.isDigit(c);
+            case "isspace" -> (c >= 9 && c <= 13) || c == 0x85 || Character.isSpaceChar(c);
+            case "isupper" -> !lower;
+            case "islower" -> !upper;
+            case "istitle" -> !cased || lower == previousCased;
+            default -> throw new AssertionError(name);
+          };
+      if (!match) return false;
+      previousCased = cased;
+      anyCased |= cased;
+    }
+    return switch (name) {
+      case "islower", "isupper", "istitle" -> anyCased;
+      default -> true;
+    };
   }
 
   // Bind positional arguments before keywords. Only split and rsplit have named parameters.
@@ -249,6 +338,7 @@ final class StringMethods {
       values[i] = checked(name, params.get(i), args.get(i), at);
     }
     if (args.size() > max) {
+      if (max == 0) throw new StarException(name + "() got unexpected positional argument", at);
       throw new StarException(
           name
               + "() accepts no more than "
@@ -320,8 +410,13 @@ final class StringMethods {
   }
 
   private static Object checked(String name, String param, Object value, Node at) {
+    if (param.equals("elements")) {
+      var items = Sequences.iterableOrNull(value);
+      if (items != null) return items;
+    }
     String expected =
         switch (param) {
+          case "elements" -> "iterable";
           case "keepends" -> value instanceof Boolean ? null : "bool";
           case "maxsplit", "count" -> value instanceof BigInteger ? null : "int";
           case "start", "end" ->
@@ -497,24 +592,9 @@ final class StringMethods {
     if (x == NONE) return "None";
     if (x instanceof Boolean b) return b ? "True" : "False";
     if (x instanceof String s) return repr ? quote(s, at) : s;
-    if (x instanceof Tuple || x instanceof List<?>) {
-      var list = iterable(x, at);
-      var out =
-          x instanceof Tuple
-              ? new StringJoiner(", ", "(", list.size() == 1 ? ",)" : ")")
-              : new StringJoiner(", ", "[", "]");
-      for (Object item : list) {
-        out.add(text(item, true, at));
-        checkSize(out.length(), at);
-      }
-      return out.toString();
-    }
-    if (x instanceof Map<?, ?> dict) {
-      var out = new StringJoiner(", ", "{", "}");
-      for (var entry : dict.entrySet()) {
-        out.add(text(entry.getKey(), true, at) + ": " + text(entry.getValue(), true, at));
-        checkSize(out.length(), at);
-      }
+    if (Values.container(x)) {
+      var out = new StringBuilder();
+      render(x, out, new IdentityHashMap<>(), repr, at);
       return out.toString();
     }
     if (x instanceof Double d) return formatFloat(d, 'g');
@@ -526,5 +606,45 @@ final class StringMethods {
       if (rendered != null) return rendered;
     }
     throw new StarException("cannot convert " + type(x) + " to string", at);
+  }
+
+  // Track ancestors, not all visited values: repeated aliases render in full unless
+  // they occur on the current path. One output buffer bounds the entire expansion.
+  private static void render(
+      Object x, StringBuilder out, IdentityHashMap<Object, Boolean> active, boolean repr, Node at) {
+    if (!Values.container(x)) {
+      append(out, text(x, true, at), at);
+      return;
+    }
+    // str enters the printer directly. Only repr (including each nested element)
+    // registers its argument on the recursion stack.
+    if (repr && active.put(x, true) != null) {
+      append(out, "...", at);
+      return;
+    }
+    if (active.size() > 100) throw new StarException("value too deeply nested to render", at);
+    if (x instanceof Map<?, ?> dict) {
+      append(out, "{", at);
+      boolean first = true;
+      for (var entry : dict.entrySet()) {
+        if (!first) append(out, ", ", at);
+        first = false;
+        render(entry.getKey(), out, active, true, at);
+        append(out, ": ", at);
+        render(entry.getValue(), out, active, true, at);
+      }
+      append(out, "}", at);
+    } else {
+      var items = iterable(x, at);
+      boolean tuple = x instanceof Tuple;
+      append(out, tuple ? "(" : "[", at);
+      for (int i = 0; i < items.size(); i++) {
+        if (i != 0) append(out, ", ", at);
+        render(items.get(i), out, active, true, at);
+      }
+      if (tuple && items.size() == 1) append(out, ",", at);
+      append(out, tuple ? ")" : "]", at);
+    }
+    if (repr) active.remove(x);
   }
 }

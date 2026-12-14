@@ -277,6 +277,23 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
   }
 
   @Override
+  public StarlarkEngine.PendingContainer beginContainer(boolean list, boolean frozen) {
+    // A frozen recursive container cannot be initialized with copyOf. Give it a private
+    // mutability and close that token before exposing the completed graph to a callback.
+    var mu = frozen ? Mutability.create("frozen guest container") : thread.mutability();
+    Object target = list ? StarlarkList.newList(mu) : Dict.of(mu);
+    return new StarlarkEngine.PendingContainer(
+        target,
+        contents -> {
+          try {
+            updateContainer(target, contents);
+          } finally {
+            if (frozen) mu.close();
+          }
+        });
+  }
+
+  @Override
   public boolean isFrozen(Object container) {
     return container instanceof Mutability.Freezable value && value.mutability().isFrozen();
   }
