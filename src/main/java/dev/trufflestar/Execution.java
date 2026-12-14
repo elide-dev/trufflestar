@@ -155,8 +155,12 @@ final class Execution {
 
   @TruffleBoundary(transferToInterpreterOnException = false)
   Object invoke(Node node, Callback action) {
+    return hostOperation(node, () -> new Conversion(node, Transfer.RESULT).copy(action.get(), 0));
+  }
+
+  private Object hostOperation(Node node, Callback action) {
     try {
-      return new Conversion(node, Transfer.RESULT).copy(action.get(), 0);
+      return action.get();
     } catch (HostException ex) {
       hostFailure = ex;
       throw new StarException(ex.getMessage(), node);
@@ -166,14 +170,37 @@ final class Execution {
     }
   }
 
+  // A guest-only collection needs no host representation. Once shared, stage the
+  // entire conversion before changing the original, retaining every existing alias.
+  @TruffleBoundary(transferToInterpreterOnException = false)
+  void syncMutation(Object receiver, Node at) {
+    Object target = guestToHost.get(receiver);
+    if (target == null) return;
+    hostOperation(
+        at,
+        () -> {
+          var out = new Conversion(at, Transfer.ARGUMENTS);
+          Object contents =
+              out.copyGraph(
+                  receiver,
+                  0,
+                  () ->
+                      receiver instanceof List<?> list
+                          ? out.copyItems(list, 0)
+                          : out.copyEntries((Map<?, ?>) receiver, 0, false));
+          host.updateContainer(target, contents);
+          return null;
+        });
+  }
+
   private enum Transfer {
     ARGUMENTS,
     UPDATE,
     RESULT
   }
 
-  // The host object is authoritative once a guest container has crossed the boundary. Guest
-  // operators produce fresh collections. Refresh mirrors only after a successful callback.
+  // Share container identities across calls. Guest writes update the host in place.
+  // Refresh guest mirrors only after a successful callback.
   private final class Conversion {
     // Memoize the expanded size and relative depth too. A small DAG can still be too large.
     private record Copy(Object value, int size, int height) {}
@@ -298,6 +325,7 @@ final class Execution {
         Object hostValue = outbound ? result : value;
         guestToHost.put(guestValue, hostValue);
         hostToGuest.put(hostValue, guestValue);
+        if (!outbound && host.isFrozen(hostValue)) frozen.add(guestValue);
         if (iterating.contains(guestValue)) host.setIterating(hostValue, true);
       }
       return result;
@@ -306,14 +334,13 @@ final class Execution {
     private Object copySequence(
         List<?> list, Object target, boolean tuple, boolean share, int depth)
         throws HostException, InterruptedException {
-      reserve(list.size());
       if (target != null && (tuple || transfer == Transfer.ARGUMENTS)) {
+        reserve(list.size());
         // Reuse the original but still visit all children for budgets and write-back.
         for (Object item : list) copy(item, depth + 1);
         return target;
       }
-      var items = new ArrayList<Object>(list.size());
-      for (Object item : list) items.add(copy(item, depth + 1));
+      var items = copyItems(list, depth);
       if (tuple) {
         var result = new Tuple(items);
         return transfer == Transfer.ARGUMENTS ? host.toHost(result, true) : result;
@@ -325,10 +352,17 @@ final class Execution {
       return share ? new Values.GuestList(items) : Collections.unmodifiableList(items);
     }
 
-    private Object copyDict(Map<?, ?> dict, Object target, boolean share, int depth)
+    private List<Object> copyItems(List<?> list, int depth)
+        throws HostException, InterruptedException {
+      reserve(list.size());
+      var items = new ArrayList<Object>(list.size());
+      for (Object item : list) items.add(copy(item, depth + 1));
+      return items;
+    }
+
+    private Map<Object, Object> copyEntries(Map<?, ?> dict, int depth, boolean reuse)
         throws HostException, InterruptedException {
       reserve(dict.size());
-      boolean reuse = transfer == Transfer.ARGUMENTS && target != null;
       var items = new LinkedHashMap<Object, Object>();
       for (var e : dict.entrySet()) {
         Object key = copy(e.getKey(), depth + 1);
@@ -340,6 +374,13 @@ final class Execution {
         Object child = copy(e.getValue(), depth + 1);
         if (!reuse) items.put(key, child);
       }
+      return items;
+    }
+
+    private Object copyDict(Map<?, ?> dict, Object target, boolean share, int depth)
+        throws HostException, InterruptedException {
+      boolean reuse = transfer == Transfer.ARGUMENTS && target != null;
+      var items = copyEntries(dict, depth, reuse);
       if (reuse) return target;
       if (transfer == Transfer.ARGUMENTS)
         return host.toHost(items, !(dict instanceof Values.GuestDict) || frozen.contains(dict));

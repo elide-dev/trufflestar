@@ -79,6 +79,7 @@ public final class BazelCases {
               PAIR = ("one", "two")
               META = struct(name = "hello")
               FROZEN_BOX = struct(xs = ["safe"])
+              FROZEN_DICT = {"safe": True}
               def mutate(xs):
                   xs.append("extra")
               def mutate_box(box):

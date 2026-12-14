@@ -261,6 +261,33 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
   }
 
   @Override
+  public boolean isFrozen(Object container) {
+    return container instanceof Mutability.Freezable value && value.mutability().isFrozen();
+  }
+
+  @Override
+  @SuppressWarnings("unchecked")
+  public void updateContainer(Object container, Object contents) throws HostException {
+    try {
+      if (container instanceof StarlarkList<?> list && contents instanceof List<?> items) {
+        Starlark.checkMutable(list);
+        list.clearElements();
+        ((StarlarkList<Object>) list).addElements(items);
+      } else if (container instanceof Dict<?, ?> dict && contents instanceof Map<?, ?> entries) {
+        Starlark.checkMutable(dict);
+        for (Object key : entries.keySet()) Starlark.checkHashable(key);
+        dict.clearEntries();
+        ((Dict<Object, Object>) dict).putEntries(entries);
+      } else {
+        throw new HostException("unsupported Bazel container update");
+      }
+    } catch (EvalException e) {
+      // This is a guest write. Its source location belongs to the guest mutation site.
+      throw new HostException(e.getMessage());
+    }
+  }
+
+  @Override
   public void setIterating(Object container, boolean active) {
     if (container instanceof Mutability.Freezable value) value.updateIteratorCount(active ? 1 : -1);
   }
