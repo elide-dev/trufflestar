@@ -292,7 +292,7 @@ final class Lowering {
   private String string(ExprTy expr) {
     if (expr instanceof ExprTy.Constant literal
         && literal.value.kind == ConstantValue.Kind.CODEPOINTS) {
-      return literal.value.getCodePoints().toJavaString();
+      return Frontend.stringValue(at(expr), literal.value.getCodePoints().toJavaString());
     }
     throw error(expr, "expected a string literal");
   }
@@ -322,7 +322,7 @@ final class Lowering {
       var v = literal.value;
       Object value =
           switch (v.kind) {
-            case CODEPOINTS -> v.getCodePoints().toJavaString();
+            case CODEPOINTS -> Frontend.stringValue(section, v.getCodePoints().toJavaString());
             case BOOLEAN -> v.getBoolean();
             case LONG -> BigInteger.valueOf(v.getLong());
             case BIGINTEGER -> v.getBigInteger();

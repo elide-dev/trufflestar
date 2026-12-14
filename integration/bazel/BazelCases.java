@@ -26,6 +26,7 @@ import net.starlark.java.eval.Tuple;
 import net.starlark.java.syntax.FileOptions;
 import net.starlark.java.syntax.Location;
 import net.starlark.java.syntax.ParserInput;
+import net.starlark.java.syntax.SyntaxError;
 
 /** Run each BUILD fragment twice against the same frozen .bzl module, with fresh package state. */
 public final class BazelCases {
@@ -199,8 +200,24 @@ public final class BazelCases {
           Starlark.execFile(
               ParserInput.fromString(source, file), FileOptions.DEFAULT, module, thread);
         }
+      } catch (SyntaxError.Exception e) {
+        if (!source.lines().anyMatch("# syntax"::equals)) throw e;
+        // Stock can recover and report several diagnostics. Compare its first failure.
+        var first = e.errors().getFirst();
+        return "error "
+            + first.location().line()
+            + ":"
+            + first.location().column()
+            + " "
+            + first.message();
       } catch (EvalException e) {
         if (!results.isEmpty()) throw new AssertionError("error after capture", e);
+        if (source.lines().anyMatch("# syntax"::equals)) {
+          if (!(e.getCause() instanceof dev.trufflestar.StarlarkEngine.EvaluationException cause)
+              || !cause.isSyntaxError()) throw e;
+          var at = cause.location();
+          return "error " + at.line() + ":" + at.column() + " " + cause.getMessage();
+        }
         return "error " + e.getMessage();
       }
       if (results.size() != 1) throw new AssertionError("missing capture(value)");
