@@ -1,5 +1,6 @@
 package dev.trufflestar;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,8 +46,11 @@ public final class StarlarkEngine {
 
   /**
    * A host may provide strings, BigInteger, booleans, null (None), lists, maps, callables and host
-   * values. Calls run on the invoking thread. The host must discard staged mutations after an
-   * error.
+   * values. Calls run on the invoking thread. Argument lists and keyword maps are read-only.
+   * Guest-created lists and dictionaries inside them can be mutated during the call. Successful
+   * calls publish those changes to all aliases, including containers inserted into arguments. Only
+   * mutate containers reachable from the current call's arguments. The host must discard staged
+   * mutations after an error.
    */
   public interface Host {
     /**
@@ -70,6 +74,29 @@ public final class StarlarkEngine {
     default Object importSymbol(String file, String label, String symbol)
         throws HostException, InterruptedException {
       throw new HostException("no module supplied for " + label);
+    }
+
+    /**
+     * Encode one argument value after its children. Containers are fresh lists and ordered maps.
+     * Preserve the frozen flag when constructing a host-specific representation.
+     */
+    default Object toHost(Object value, boolean frozen) throws HostException {
+      if (frozen && value instanceof List<?> list) return Collections.unmodifiableList(list);
+      if (frozen && value instanceof Map<?, ?> map) return Collections.unmodifiableMap(map);
+      return value;
+    }
+
+    /** Decode a scalar or return a list or map as-is. The engine visits its children. */
+    default Object fromHost(Object value) throws HostException {
+      return value;
+    }
+
+    /**
+     * For a newly returned or imported container, opt into passing the original back on subsequent
+     * calls. The host must enforce its mutability rules. The default takes a read-only snapshot.
+     */
+    default boolean shareContainer(Object value) {
+      return false;
     }
 
     /** Reports work even if the file failed. Counts statements and iteration steps. */

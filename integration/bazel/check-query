@@ -108,9 +108,20 @@ def check(base, options):
     # Exercise real Bazel analysis and an action without adding a package to the checkout.
     generated = "//generated"
     if options.build:
-        (workspace / "generated").mkdir()
-        (workspace / "generated/BUILD.bazel").write_text(
-            'genrule(name = "emit", outs = ["result.txt"], cmd = "echo " + select({"//conditions:default": "trufflestar"}) + " > $@")\n'
+        package_dir = workspace / "generated"
+        package_dir.mkdir()
+        # A loaded macro mutates a nested alias. Dropping the write silently
+        # removes a dependency from both the query graph and the genrule.
+        (package_dir / "input.txt").write_text("input\n")
+        (package_dir / "defs.bzl").write_text(
+            'def add_input(groups):\n    groups["srcs"].append("input.txt")\n'
+        )
+        (package_dir / "BUILD.bazel").write_text(
+            'load(":defs.bzl", "add_input")\n'
+            'sources = []\n'
+            'add_input({"srcs": sources})\n'
+            'genrule(name = "emit", srcs = sources, outs = ["result.txt"], '
+            'cmd = "echo " + select({"//conditions:default": "trufflestar"}) + " $(SRCS) > $@")\n'
         )
         packages.append(generated)
     query = ["query", "--output=build", " + ".join(p + ":all" for p in packages)]
@@ -213,7 +224,7 @@ def check(base, options):
             run(["build", package + ":all"], package)
             if package == generated:
                 artifact = workspace / "bazel-bin/generated/result.txt"
-                if artifact.read_text() != "trufflestar\n":
+                if artifact.read_text() != "trufflestar generated/input.txt\n":
                     sys.exit("Unexpected generated file")
             print(f"{package}:all built")
 

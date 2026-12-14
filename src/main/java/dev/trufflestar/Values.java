@@ -7,6 +7,7 @@ import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.nodes.Node;
 import java.math.BigInteger;
 import java.util.AbstractList;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -17,11 +18,62 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
 
-/** Starlark scalar and immutable collection operations shared by the AST nodes. */
+/** Starlark scalar and collection operations shared by the AST nodes. */
 final class Values {
   private Values() {}
 
   static final Object NONE = new Object();
+
+  // Guest operations keep a read-only view. A successful host call can replace the contents
+  // without invalidating aliases in frames, defaults, or other containers.
+  static final class GuestList extends AbstractList<Object> {
+    private List<?> items;
+
+    GuestList(List<?> items) {
+      this.items = items;
+    }
+
+    void replace(List<?> items) {
+      this.items = items;
+    }
+
+    @Override
+    public Object get(int index) {
+      return items.get(index);
+    }
+
+    @Override
+    public int size() {
+      return items.size();
+    }
+  }
+
+  static final class GuestDict extends AbstractMap<Object, Object> {
+    private Map<Object, Object> items;
+
+    GuestDict(Map<Object, Object> items) {
+      replace(items);
+    }
+
+    void replace(Map<Object, Object> items) {
+      this.items = Collections.unmodifiableMap(items);
+    }
+
+    @Override
+    public Set<Entry<Object, Object>> entrySet() {
+      return items.entrySet();
+    }
+
+    @Override
+    public Object get(Object key) {
+      return items.get(key);
+    }
+
+    @Override
+    public boolean containsKey(Object key) {
+      return items.containsKey(key);
+    }
+  }
 
   // Bound single large allocations, particularly nested repetition and range materialization.
   private static final int LIMIT = 1 << 20;
@@ -117,7 +169,7 @@ final class Values {
         checkSize((long) a.size() + b.size(), at);
         var result = new ArrayList<Object>(a);
         result.addAll(b);
-        return List.copyOf(result);
+        return new GuestList(result);
       }
     }
     if (op == OperatorTy.Mult) {
@@ -127,7 +179,7 @@ final class Values {
     if (op == OperatorTy.BitOr && x instanceof Map<?, ?> a && y instanceof Map<?, ?> b) {
       var result = new LinkedHashMap<Object, Object>(a);
       result.putAll(b);
-      return Collections.unmodifiableMap(result);
+      return new GuestDict(result);
     }
     throw new StarException("unsupported operation: " + type(x) + " " + op + " " + type(y), at);
   }
@@ -167,11 +219,11 @@ final class Values {
       return s.repeat(n);
     }
     if (x instanceof List<?> list) {
-      if (list.isEmpty()) return list;
+      if (list.isEmpty()) return new GuestList(List.of());
       checkSize((long) n * list.size(), at);
       var result = new ArrayList<>(n * list.size());
       for (int i = 0; i < n; i++) result.addAll(list);
-      return List.copyOf(result);
+      return new GuestList(result);
     }
     throw new StarException("cannot repeat " + type(x), at);
   }
@@ -222,7 +274,7 @@ final class Values {
 
   @TruffleBoundary
   static List<Object> list(List<Object> items) {
-    return List.copyOf(items);
+    return new GuestList(items);
   }
 
   @TruffleBoundary(transferToInterpreterOnException = false)
@@ -233,7 +285,7 @@ final class Values {
         throw new StarException("duplicate dictionary key", at);
       }
     }
-    return Collections.unmodifiableMap(result);
+    return new GuestDict(result);
   }
 
   // Avoid compiling arbitrary Java collection iterators into the guest loop.
@@ -355,7 +407,7 @@ final class Values {
         result.putAll(map);
       }
       result.putAll(kwargs);
-      return Collections.unmodifiableMap(result);
+      return new GuestDict(result);
     }
     if (name.equals("fail")) {
       if (!Set.of("sep").containsAll(kwargs.keySet()))
@@ -375,14 +427,14 @@ final class Values {
       }
       var sorted = new ArrayList<>(iterable(args.get(0), at));
       sorted.sort((a, b) -> reverse ? order(b, a, at) : order(a, b, at));
-      return List.copyOf(sorted);
+      return new GuestList(sorted);
     }
     if (!kwargs.isEmpty()) throw new StarException(name + " does not accept named arguments", at);
     if (name.equals("range")) {
       arity(name, args, 1, 3, at);
       return Range.create(args, at);
     }
-    if (name.equals("list") && args.isEmpty()) return List.of();
+    if (name.equals("list") && args.isEmpty()) return new GuestList(List.of());
     if (name.equals("bool") && args.isEmpty()) return false;
     arity(name, args, 1, 1, at);
     Object x = args.get(0);
@@ -391,7 +443,7 @@ final class Values {
       case "bool" -> truth(x);
       case "type" -> type(x);
       case "str", "repr" -> text(x, name.equals("repr"), at);
-      case "list" -> List.copyOf(iterable(x, at));
+      case "list" -> new GuestList(List.copyOf(iterable(x, at)));
       case "all" -> iterable(x, at).stream().allMatch(Values::truth);
       case "any" -> iterable(x, at).stream().anyMatch(Values::truth);
       default -> throw new StarException("unknown builtin " + name, at);
@@ -418,10 +470,11 @@ final class Values {
       }
       arity(name, args, 0, 0, at);
       return switch (name) {
-        case "keys" -> List.copyOf(map.keySet());
-        case "values" -> List.copyOf(map.values());
+        case "keys" -> new GuestList(List.copyOf(map.keySet()));
+        case "values" -> new GuestList(List.copyOf(map.values()));
         case "items" ->
-            map.entrySet().stream().map(e -> List.of(e.getKey(), e.getValue())).toList();
+            new GuestList(
+                map.entrySet().stream().map(e -> List.of(e.getKey(), e.getValue())).toList());
         default -> throw new StarException("unsupported dict method " + name, at);
       };
     }
@@ -439,11 +492,12 @@ final class Values {
       case "split" -> {
         arity(name, args, 0, 1, at);
         if (args.isEmpty() || args.get(0) == NONE) {
-          return s.isBlank() ? List.of() : List.of(s.strip().split("\\p{javaWhitespace}+"));
+          return new GuestList(
+              s.isBlank() ? List.of() : List.of(s.strip().split("\\p{javaWhitespace}+")));
         }
         String sep = string(args.get(0), at);
         if (sep.isEmpty()) throw new StarException("split requires nonempty separator", at);
-        return List.of(s.split(Pattern.quote(sep), -1));
+        return new GuestList(List.of(s.split(Pattern.quote(sep), -1)));
       }
       case "join" -> {
         arity(name, args, 1, 1, at);

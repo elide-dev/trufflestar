@@ -8,10 +8,12 @@ import com.oracle.truffle.api.source.Source;
 import dev.trufflestar.StarlarkEngine.HostException;
 import dev.trufflestar.StarlarkEngine.Location;
 import java.math.BigInteger;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +26,10 @@ final class Execution {
   private final Map<String, StarLanguage.Module> modules = new HashMap<>();
   private final Set<String> loading = new LinkedHashSet<>();
   private final Set<Object> active = new HashSet<>();
+  // Identity belongs to one execution, never the cached call target or another package.
+  private final Map<Object, Object> guestToHost = new IdentityHashMap<>();
+  private final Map<Object, Object> hostToGuest = new IdentityHashMap<>();
+  private final Set<Object> frozen = Collections.newSetFromMap(new IdentityHashMap<>());
   private final Filegroups defaults = new Filegroups();
   StarlarkEngine.Host host = defaults;
   HostException hostFailure;
@@ -62,12 +68,34 @@ final class Execution {
   @TruffleBoundary
   void finish(String file) {
     loading.remove(file);
+    if (loading.isEmpty()) {
+      guestToHost.clear();
+      hostToGuest.clear();
+    }
   }
 
   @TruffleBoundary(transferToInterpreterOnException = false)
   void publish(String name, StarLanguage.Module module, Node where) {
     if (modules.putIfAbsent(name, module) != null)
       throw new StarException("duplicate module " + name, where);
+
+    // Values captured by a loaded function (including private globals and defaults) freeze too.
+    var pending = new ArrayDeque<Object>();
+    var frame = module.globals();
+    for (int i = 0; i < frame.getFrameDescriptor().getNumberOfSlots(); i++) {
+      if (frame.getValue(i) != null) pending.add(frame.getValue(i));
+    }
+    while (!pending.isEmpty()) {
+      Object value = pending.removeLast();
+      if (value instanceof Statement.Function fn) {
+        for (Object arg : fn.defaults()) if (arg != null) pending.add(arg);
+      } else if ((value instanceof List<?> || value instanceof Map<?, ?>) && frozen.add(value)) {
+        Object previous = guestToHost.remove(value);
+        if (previous != null) hostToGuest.remove(previous);
+        if (value instanceof List<?> list) pending.addAll(list);
+        else pending.addAll(((Map<?, ?>) value).values());
+      }
+    }
   }
 
   @TruffleBoundary
@@ -92,7 +120,7 @@ final class Execution {
   @TruffleBoundary(transferToInterpreterOnException = false)
   Object invoke(Node node, Callback action) {
     try {
-      return convert(action.get(), true, node);
+      return new Conversion(node, Transfer.RESULT).copy(action.get(), 0);
     } catch (HostException ex) {
       hostFailure = ex;
       throw new StarException(ex.getMessage(), node);
@@ -102,56 +130,147 @@ final class Execution {
     }
   }
 
-  // Snapshot containers at the boundary. None is non-null in frames so null can mean unassigned.
-  private static Object convert(Object value, boolean inbound, Node node) {
-    return new Snapshot().copy(value, inbound, node, 0);
+  private enum Transfer {
+    ARGUMENTS,
+    UPDATE,
+    RESULT
   }
 
-  private static final class Snapshot {
-    private int remaining = 100_000;
+  // The host object is authoritative once a guest container has crossed the boundary. Guest
+  // operators produce fresh collections. Refresh mirrors only after a successful callback.
+  private final class Conversion {
+    // Memoize the expanded size and relative depth too. A small DAG can still be too large.
+    private record Copy(Object value, int size, int height) {}
 
-    // Repeated references can expand exponentially even for shallow immutable input.
-    private void reserve(int count, Node node) {
+    private final Node node;
+    private final Transfer transfer;
+    private final Map<Object, Copy> converted = new IdentityHashMap<>(4);
+    private final List<Object> arguments = new ArrayList<>();
+    private int remaining = 100_000;
+    private int deepest;
+
+    Conversion(Node node, Transfer transfer) {
+      this.node = node;
+      this.transfer = transfer;
+    }
+
+    private void reserve(int count) {
       if (count > remaining) throw new StarException("host value too large", node);
       remaining -= count;
     }
 
-    Object copy(Object value, boolean inbound, Node node, int depth) {
+    private void visit(int depth) {
       if (depth > 100) throw new StarException("host value too deeply nested", node);
-      if (inbound && value == null) return Values.NONE;
-      if (!inbound && value == Values.NONE) return null;
+      deepest = Math.max(deepest, depth);
+    }
+
+    Object copy(Object raw, int depth) throws HostException {
+      visit(depth);
+      boolean outbound = transfer == Transfer.ARGUMENTS;
+      Object value = outbound ? raw : host.fromHost(raw);
+      if (value == null) return Values.NONE;
+      if (value == Values.NONE) return host.toHost(null, true);
       if (value instanceof String
           || value instanceof Boolean
           || value instanceof BigInteger
           || value instanceof StarlarkEngine.Callable
-          || value instanceof StarlarkEngine.HostValue) return value;
-      if (value instanceof List<?> list) {
-        reserve(list.size(), node);
-        var copy = new ArrayList<>(list.size());
-        for (var item : list) copy.add(copy(item, inbound, node, depth + 1));
-        return Collections.unmodifiableList(copy);
+          || value instanceof StarlarkEngine.HostValue)
+        return outbound ? host.toHost(value, true) : value;
+
+      if (!(value instanceof List<?> || value instanceof Map<?, ?>))
+        throw new StarException("unsupported value crossing host boundary", node);
+      if (converted.containsKey(value)) {
+        Copy previous = converted.get(value);
+        if (previous == null) throw new StarException("cyclic host value", node);
+        reserve(previous.size());
+        visit(depth + previous.height());
+        return previous.value();
       }
-      if (value instanceof Map<?, ?> map) {
-        reserve(map.size(), node);
-        var copy = new LinkedHashMap<>();
-        for (var e : map.entrySet()) {
-          var key = copy(e.getKey(), inbound, node, depth + 1);
-          if (key instanceof List<?> || key instanceof Map<?, ?>)
-            throw new StarException("unhashable key", node);
-          copy.put(key, copy(e.getValue(), inbound, node, depth + 1));
-        }
-        return Collections.unmodifiableMap(copy);
+      converted.put(value, null);
+      int start = remaining;
+      int parentDepth = deepest;
+      deepest = depth;
+
+      Object target = outbound ? guestToHost.get(value) : hostToGuest.get(value);
+      // A new child attached to an argument participates in its identity graph, even if
+      // the callback also returns that child separately.
+      boolean share = transfer != Transfer.RESULT || target != null || host.shareContainer(value);
+      Object result =
+          value instanceof List<?> list
+              ? copyList(list, target, share, depth)
+              : copyDict((Map<?, ?>) value, target, share, depth);
+      converted.put(value, new Copy(result, start - remaining, deepest - depth));
+      deepest = Math.max(parentDepth, deepest);
+      if (outbound) arguments.add(result);
+      if (target == null && share) {
+        Object guestValue = outbound ? value : result;
+        Object hostValue = outbound ? result : value;
+        guestToHost.put(guestValue, hostValue);
+        hostToGuest.put(hostValue, guestValue);
       }
-      throw new StarException("unsupported value crossing host boundary", node);
+      return result;
+    }
+
+    private Object copyList(List<?> list, Object target, boolean share, int depth)
+        throws HostException {
+      reserve(list.size());
+      if (transfer == Transfer.ARGUMENTS && target != null) {
+        // Reuse the original but still visit all children for budgets and write-back.
+        for (Object item : list) copy(item, depth + 1);
+        return target;
+      }
+      var items = new ArrayList<Object>(list.size());
+      for (Object item : list) items.add(copy(item, depth + 1));
+      if (transfer == Transfer.ARGUMENTS)
+        return host.toHost(items, !(list instanceof Values.GuestList) || frozen.contains(list));
+      if (target instanceof Values.GuestList guest) guest.replace(items);
+      if (target != null) return target;
+      return share ? new Values.GuestList(items) : Collections.unmodifiableList(items);
+    }
+
+    private Object copyDict(Map<?, ?> dict, Object target, boolean share, int depth)
+        throws HostException {
+      reserve(dict.size());
+      boolean reuse = transfer == Transfer.ARGUMENTS && target != null;
+      var items = new LinkedHashMap<Object, Object>();
+      for (var e : dict.entrySet()) {
+        Object key = copy(e.getKey(), depth + 1);
+        if (key instanceof List<?> || key instanceof Map<?, ?>)
+          throw new StarException("unhashable key", node);
+        Object child = copy(e.getValue(), depth + 1);
+        if (!reuse) items.put(key, child);
+      }
+      if (reuse) return target;
+      if (transfer == Transfer.ARGUMENTS)
+        return host.toHost(items, !(dict instanceof Values.GuestDict) || frozen.contains(dict));
+      if (target instanceof Values.GuestDict guest) guest.replace(items);
+      if (target != null) return target;
+      return share ? new Values.GuestDict(items) : Collections.unmodifiableMap(items);
+    }
+
+    void refresh() throws HostException {
+      if (arguments.isEmpty()) return;
+      var updates = new Conversion(node, Transfer.UPDATE);
+      // Include nested arguments removed or replaced by the callback. Other guest slots may
+      // still reference them. Visit parents first to avoid recharging their children.
+      for (Object arg : arguments.reversed()) {
+        if (!updates.converted.containsKey(arg)) updates.copy(arg, 0);
+      }
     }
   }
 
   Object combine(
       Node node, String operator, StarlarkEngine.HostValue receiver, Object other, boolean left) {
-    return invoke(node, () -> receiver.combine(operator, convert(other, false, node), left));
+    return invoke(
+        node,
+        () -> {
+          var out = new Conversion(node, Transfer.ARGUMENTS);
+          Object result = receiver.combine(operator, out.copy(other, 0), left);
+          out.refresh();
+          return result;
+        });
   }
 
-  @SuppressWarnings("unchecked")
   @TruffleBoundary
   Object call(
       Node node, StarlarkEngine.Callable fn, List<Object> args, Map<String, Object> kwargs) {
@@ -161,11 +280,22 @@ final class Execution {
             section.getSource().getName(), section.getStartLine(), section.getStartColumn());
     return invoke(
         node,
-        () ->
-            fn.call(
-                (List<Object>) convert(args, false, node),
-                (Map<String, Object>) convert(kwargs, false, node),
-                loc));
+        () -> {
+          var out = new Conversion(node, Transfer.ARGUMENTS);
+          out.reserve(args.size());
+          out.reserve(kwargs.size());
+          var positional = new ArrayList<Object>(args.size());
+          for (Object arg : args) positional.add(out.copy(arg, 1));
+          var named = new LinkedHashMap<String, Object>();
+          for (var arg : kwargs.entrySet()) named.put(arg.getKey(), out.copy(arg.getValue(), 1));
+          Object result =
+              fn.call(
+                  Collections.unmodifiableList(positional),
+                  Collections.unmodifiableMap(named),
+                  loc);
+          out.refresh();
+          return result;
+        });
   }
 
   @TruffleBoundary(transferToInterpreterOnException = false)

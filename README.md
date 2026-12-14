@@ -2,7 +2,7 @@
 
 TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.3.3](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. TruffleStar reuses the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
 
-See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. In particular, a loaded macro can mutate a copy of a BUILD list and silently change the graph. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
+See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. The package hook remains opt-in. The [macro regression](integration/bazel/cases/HOST-01.aliases.star) checks that writes to nested BUILD arguments reach all aliases. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
 
 ## BuildBuddy
 
@@ -74,7 +74,7 @@ bazel_dep(name = "trufflestar")
 local_path_override(module_name = "trufflestar", path = "/absolute/path/to/trufflestar")
 ```
 
-The [example consumer](integration/consumer/Consumer.java) calls `StarlarkEngine.execute(file, source, host)`. Each call enters a fresh Truffle context. The [host](src/main/java/dev/trufflestar/StarlarkEngine.java) declares names, receives positional and keyword arguments with source locations and can supply either module source or previously loaded symbols. Host functions run synchronously on the caller's thread. The host owns all side effects and should discard incomplete results on failure. Evaluation errors carry locations and preserve host causes. Interruption propagates to the caller.
+The [example consumer](integration/consumer/Consumer.java) calls `StarlarkEngine.execute(file, source, host)`. Each call enters a fresh Truffle context. The [host](src/main/java/dev/trufflestar/StarlarkEngine.java) declares names, receives positional and keyword arguments with source locations and can supply either module source or previously loaded symbols. Host functions run synchronously on the caller's thread. Calls receive read-only argument lists and keyword maps. Successful callbacks can mutate guest-created lists and dictionaries inside them. Ordinary Java results are read-only snapshots by default. A host that shares its containers must enforce their mutability. The host owns all side effects and should discard incomplete results on failure. Evaluation errors carry locations and preserve host causes. Interruption propagates to the caller.
 
 ## Compatibility checks
 
@@ -108,8 +108,8 @@ bazel test //:starlark_test \
 
 ## Limits
 
-The evaluator supports arbitrary-precision integers, booleans, None, strings, immutable lists and dictionaries, indexing, string and list slicing, arithmetic, comparisons, short-circuit logic, conditionals, loops, single-clause filtered list comprehensions and functions with defaults, keyword-only parameters and argument expansion. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) and Bazel have dialect differences. Coverage remains partial.
+The evaluator supports arbitrary-precision integers, booleans, None, strings, lists and dictionaries, indexing, string and list slicing, arithmetic, comparisons, short-circuit logic, conditionals, loops, single-clause filtered list comprehensions and functions with defaults, keyword-only parameters and argument expansion. The [Go language specification](https://github.com/google/starlark-go/blob/master/doc/spec.md) and Bazel have dialect differences. Coverage remains partial.
 
-* Mutable containers, tuple semantics, floats, multiple comprehension clauses, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use lists.
+* Guest-side container mutation, tuple semantics, floats, multiple comprehension clauses, many builtins and full string syntax remain open. Identifiers are ASCII. Variadic arguments and dictionary item pairs use lists.
 * The standalone host handles local packages and a small rule surface. Bazel-specific values, configured attributes and module lifetimes belong to the [fork adapter](integration/bazel/BazelBuildEvaluator.java). The adapter preserves `select()` for Bazel analysis and still has conversion limitations.
 * Use trusted inputs. The engine provides cooperative step limits and bounds several allocations and host conversions. It has no general memory quota. The published timings cover small fixtures. Concurrent package loads and whole-workspace compatibility remain open.

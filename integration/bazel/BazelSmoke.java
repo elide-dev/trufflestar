@@ -41,6 +41,11 @@ public final class BazelSmoke {
           ParserInput.fromString(
               """
               SUFFIX = ".txt"
+              FROZEN = {"xs": ["safe"]}
+              def mutate(xs):
+                  xs.append("extra")
+              def set_key(box):
+                  box["new"] = True
               def emit(prefix, names):
                   return {"name": prefix + "docs", "srcs": ["src/" + x for x in names]}
               """,
@@ -94,11 +99,59 @@ public final class BazelSmoke {
     }
   }
 
+  private static String frozenFailure(boolean guest, Map<String, Module> loaded, String statement)
+      throws Exception {
+    String source =
+        "load('//lib:defs.bzl', 'FROZEN', 'mutate', 'set_key')\n"
+            + "probe(FROZEN, FROZEN['xs'])\n"
+            + statement;
+    try (var mu = Mutability.create("frozen inputs")) {
+      var thread = StarlarkThread.createTransient(mu, SEMANTICS);
+      thread.setLoader(loaded::get);
+      var calls = new ArrayList<Location>();
+      var original = (Dict<?, ?>) loaded.get("//lib:defs.bzl").getGlobal("FROZEN");
+      var probe =
+          new StarlarkCallable() {
+            @Override
+            public String getName() {
+              return "probe";
+            }
+
+            @Override
+            public Object call(StarlarkThread t, Tuple args, Dict<String, Object> kwargs) {
+              check(args.get(0) == original, "replaced frozen dictionary");
+              check(args.get(1) == original.get("xs"), "replaced nested frozen list");
+              calls.add(t.getCallerLocation());
+              return Starlark.NONE;
+            }
+          };
+      var module = Module.withPredeclared(SEMANTICS, Map.of("probe", probe));
+      try {
+        if (guest) {
+          BazelBuildEvaluator.execute(FILE, source, module, thread, loaded);
+        } else {
+          Starlark.execFile(
+              ParserInput.fromString(source, FILE), FileOptions.DEFAULT, module, thread);
+        }
+        throw new AssertionError("mutated a frozen input");
+      } catch (EvalException e) {
+        check(e.getMessage().contains("frozen"), "unexpected failure: " + e);
+        check(
+            e.getMessageWithStack().contains("line 3, column " + (statement.indexOf('(') + 1)),
+            "missing failed call site " + e.getMessageWithStack());
+        check(calls.equals(List.of(Location.fromFileLineColumn(FILE, 2, 6))), "replayed probe");
+        check(original.size() == 1 && List.of("safe").equals(original.get("xs")), "mutated export");
+        return e.getMessageWithStack();
+      }
+    }
+  }
+
   private static void failures() throws Exception {
     try (var mu = Mutability.create("failure")) {
       var thread = StarlarkThread.createTransient(mu, SEMANTICS);
       var reject = new EvalException("invalid rule");
       var cancel = new InterruptedException("cancelled");
+      var calls = new ArrayList<Object>();
       var callback =
           new StarlarkCallable() {
             @Override
@@ -109,6 +162,7 @@ public final class BazelSmoke {
             @Override
             public Object call(StarlarkThread t, Tuple args, Dict<String, Object> kwargs)
                 throws EvalException, InterruptedException {
+              calls.add(args.get(0));
               return switch ((String) args.get(0)) {
                 case "reject" -> throw reject;
                 case "cancel" -> throw cancel;
@@ -138,6 +192,7 @@ public final class BazelSmoke {
           check(e.getMessageWithStack().contains(FILE), "missing guest error location");
         }
       }
+      check(calls.equals(List.of("reject", "cancel", "tuple")), "missing or repeated callback");
       check(thread.getExecutedSteps() > 0, "guest work did not reach Bazel step counter");
       check(thread.getCallStack().isEmpty(), "leaked frame after error");
     }
@@ -148,6 +203,11 @@ public final class BazelSmoke {
     var expected = trace(false, loaded);
     var actual = trace(true, loaded);
     check(actual.equals(expected), "callback traces differ: " + expected + " vs " + actual);
+    for (String statement : List.of("mutate(FROZEN['xs'])", "set_key(FROZEN)")) {
+      check(
+          frozenFailure(false, loaded, statement).equals(frozenFailure(true, loaded, statement)),
+          "frozen input error differs");
+    }
     failures();
     System.out.println("TruffleStar and Bazel matched " + actual.get(0));
   }

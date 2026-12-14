@@ -169,6 +169,130 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void callbacksPreserveAliasesAndDetachedChildren() throws Exception {
+    var inserted = new ArrayList<Object>();
+    var host =
+        new Host() {
+          @Override
+          @SuppressWarnings("unchecked")
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            calls.add(args);
+            assertThrows(UnsupportedOperationException.class, args::clear);
+            assertThrows(UnsupportedOperationException.class, kwargs::clear);
+            if (calls.size() == 1) {
+              var box = (Map<Object, Object>) args.getFirst();
+              var old = (List<Object>) box.put("items", inserted);
+              assertSame(old, kwargs.get("alias"));
+              old.add(null);
+              return inserted;
+            }
+            if (calls.size() == 2) {
+              assertSame(inserted, args.getFirst());
+              assertSame(inserted, kwargs.get("alias"));
+              inserted.add("new");
+              return null;
+            }
+            assertSame(calls.getFirst().getFirst(), args.getFirst());
+            assertEquals(List.of(Map.of("items", List.of("new")), true, "new"), args);
+            return null;
+          }
+        };
+    host.run(
+        """
+        old = []
+        box = {"items": old}
+        fresh = record(box, alias = old)
+        record(fresh, alias = box["items"])
+        record(box, old[0] == None, box["items"][0])
+        """);
+    assertEquals(3, host.calls.size());
+  }
+
+  @Test
+  public void hostCanShareItsOwnContainerAcrossReturns() throws Exception {
+    var shared = new ArrayList<Object>();
+    var host =
+        new Host() {
+          @Override
+          public boolean shareContainer(Object value) {
+            return value == shared;
+          }
+
+          @Override
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            calls.add(args);
+            if (args.isEmpty()) return shared;
+            if (args.size() == 1) {
+              assertSame(shared, args.getFirst());
+              shared.add("item");
+            } else {
+              assertEquals(List.of("item", "item"), args);
+            }
+            return null;
+          }
+        };
+    host.run(
+        """
+        xs = record()
+        ys = record()
+        record(xs)
+        record(xs[0], ys[0])
+        """);
+    assertEquals(4, host.calls.size());
+  }
+
+  @Test
+  public void publishedGlobalsAndDefaultsRemainFrozen() throws Exception {
+    var host =
+        new Host() {
+          @Override
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            calls.add(args);
+            if (calls.size() == 1) return null;
+            var box = (Map<?, ?>) args.getFirst();
+            assertThrows(UnsupportedOperationException.class, box::clear);
+            assertThrows(UnsupportedOperationException.class, ((List<?>) box.get("xs"))::clear);
+            assertThrows(UnsupportedOperationException.class, ((List<?>) args.getLast())::clear);
+            return null;
+          }
+        };
+    host.sources.put(
+        ":defs.bzl",
+        """
+        _BOX = {"xs": [1]}
+        record(_BOX)
+        def check(xs = [2]):
+            record(_BOX, xs)
+        """);
+    host.run("load(':defs.bzl', 'check')\ncheck()");
+    assertEquals(2, host.calls.size());
+  }
+
+  @Test
+  public void invalidWriteFailsAtCallbackWithoutReplay() {
+    var host =
+        new Host() {
+          @Override
+          @SuppressWarnings("unchecked")
+          public Object call(
+              String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            calls.add(args);
+            var list = (List<Object>) args.getFirst();
+            list.add(list);
+            return null;
+          }
+        };
+    var ex =
+        assertThrows(EvaluationException.class, () -> host.run("xs = []\nrecord(xs)\nrecord(xs)"));
+    assertTrue(ex.getMessage(), ex.getMessage().contains("cyclic"));
+    assertEquals(new Location("test.star", 2, 7), ex.location());
+    assertEquals(1, host.calls.size());
+  }
+
+  @Test
   public void noCallbacksBeforeStaticValidation() {
     var host = new Host();
     for (var bad :

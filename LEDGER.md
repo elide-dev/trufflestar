@@ -2,7 +2,7 @@
 
 Run `tools/ledger plan` from the integration checkout. It prints up to six independent tasks and the exact worktree commands. Table order is priority. `tools/ledger plan --limit 12` expands the batch. Each open row describes work that can be handed to one contributor. Green rows record the tested scope only.
 
-**Keep package selection opt-in until HOST-01 is green.** A macro mutating an argument can silently change the generated target graph. [The reproducer](integration/bazel/cases/HOST-01.mutation.star) observes length 1 on stock Bazel and 0 through the adapter. Never retry on a builder after a guest callback has run.
+**Keep package selection opt-in.** The [mutation regression](integration/bazel/cases/HOST-01.mutation.star) now returns 1 on both evaluators. A [genrule check](integration/bazel/check-query) verifies that the macro-added input reaches the action. Never retry on a builder after a guest callback has run.
 
 ## First parallel batch
 
@@ -30,7 +30,7 @@ For the next batch, merge the small refactors independently and rerun the planne
 | CORE-03 | done | - | tools/fuzz | Seeded, bounded programs agree with starlark-go or report an individual replay. | tools/fuzz/Differential.java |
 | CORE-04 | done | - | integration/native/check | Native daemon, JIT, Shenandoah and static musl smoke checks pass for the documented builds. | integration/native/results/README.md |
 | CORE-05 | done | CORE-04 | examples/buildbuddy | A macOS arm64 native client executes a TruffleStar genrule on BuildBuddy default compute, retrieves its result in a new output base and runs the four Java tests remotely. | integration/native/README.md |
-| HOST-01 | open | CORE-01 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java Values.java | Preserve aliases and nested mutations across calls. The mutation case returns 1, two references see the same write, frozen inputs stay frozen and each callback runs once. | - |
+| HOST-01 | done | CORE-01 | Execution.java StarlarkEngine.java BazelBuildEvaluator.java Values.java | Preserve aliases and nested mutations across calls. The mutation case returns 1, two references see the same write, frozen inputs stay frozen and each callback runs once. | integration/bazel/cases/HOST-01.aliases.star |
 | VAL-00 | open | - | Values.java | Extract per-type helpers for sequences, numbers, string methods and builtins. Keep operator results, allocation checks and errors unchanged. | - |
 | AST-00 | done | - | Lowering.java Expression.java Statement.java | Split target binding, subscript and comprehension lowering into independent helpers. Preserve source spans, slot layout and current rejections. | src/test/java/dev/trufflestar/StarLanguageTest.java |
 | LEX-01 | open | CORE-02 | Frontend.java pegparser.patch | Cover raw strings, escapes, Unicode identifiers and byte offsets. Retain the rejected syntax set and separate dialect differences. | - |
