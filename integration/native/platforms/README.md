@@ -24,6 +24,12 @@ gh run download "$RUN_ID" -n verified-bazel-linux-arm64 -D "$OUT"
 (cd "$OUT" && sha256sum -c SHA256SUMS)
 ```
 
+### Verified on Linux arm64
+
+[Run 49228597972](https://github.com/elide-dev/trufflestar/actions/runs/49228597972) at [06ad8f9](https://github.com/elide-dev/trufflestar/commit/06ad8f9b7a2b473cd45cb005e0944c0745d52208) passed on the self-hosted Linux arm64 runner. The package check verified Shenandoah, no embedded JVM, TLS and Tier 2 compilation. The daemon reused its PID across a module reload and BUILD edit and shut down. Both worker builds used a process-wrapper sandbox and the same persistent worker. The downloaded stock and native checksums matched. The native binary also extracted and ran `version` offline in an Ubuntu 24.04 arm64 container.
+
+The SHA-256 of the native executable is `dec6064f09bd2a82e7e220f5e632bae6a17dfaf7058b07b0f91723f9380f5c86`.
+
 ## Windows port scope
 
 Windows is unqualified. Start with native x86-64 Windows on NTFS. A Linux run under WSL covers the Linux executable only.
