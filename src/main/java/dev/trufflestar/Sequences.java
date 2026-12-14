@@ -188,7 +188,7 @@ final class Sequences {
     @Override
     public String toString() {
       if (step != 1) return "range(" + start + ", " + stop + ", " + step + ")";
-      return "range(" + (start == 0 ? "" : start + ", ") + stop + ")";
+      return "range(" + start + ", " + stop + ")";
     }
   }
 

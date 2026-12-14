@@ -1,6 +1,23 @@
 # Bazel package loading
 
-This adapter targets [bazelbuild/bazel 9.3.3](https://github.com/bazelbuild/bazel/tree/b592da4fc035ac04d163aa8700b594793edadba5). TruffleStar evaluates the body of one explicitly selected BUILD file. Bazel supplies its existing package builder, globber, loaded modules, native rules and Starlark thread. The public TruffleStar library has no dependency on Bazel's Java implementation.
+This adapter targets [bazelbuild/bazel 9.3.3](https://github.com/bazelbuild/bazel/tree/b592da4fc035ac04d163aa8700b594793edadba5). TruffleStar can evaluate resolved functions across a workspace, just its loaded extensions, or one BUILD file through the PEG frontend. Bazel supplies its existing package builder, globber, loaded modules, native rules and Starlark thread. The public TruffleStar library has no dependency on Bazel's Java implementation.
+
+## Workspace and extension modes
+
+Use the startup flags before the command. Changing a startup flag starts a new server. The optional trace prints the defining file and function on every resolved invocation, which can be very verbose.
+
+```sh
+dist/bazel-native --host_jvm_args=-Dtrufflestar.workspace=true test //...
+dist/bazel-native --host_jvm_args=-Dtrufflestar.bzl=true --host_jvm_args=-Dtrufflestar.trace=true query //examples/...
+integration/bazel/check-workspace --binary dist/bazel-native
+integration/bazel/check-workspace --source /tmp/bazel-9.3.3 --project /path/to/rules_mx --project . --bazel-corpus /tmp/bazel-9.3.3
+```
+
+[The evaluator patch](resolved.patch) selects the backend at function entry, after Bazel has created the real frame and bound arguments. Workspace mode covers files named BUILD, BUILD.bazel and MODULE.bazel plus paths ending in .bzl. The .bzl mode includes extension initializers, macros and callbacks retained by rule definitions, transitions, aspects and repositories. Use separate servers for comparisons. Do not combine the package selector with the workspace selector, as the exact package enters through PackageFactory first.
+
+[ResolvedProgram](../../src/main/java/dev/trufflestar/ResolvedProgram.java) retains up to 512 targets by resolver function identity. Nodes retain syntax, never an invocation's thread or mutable module. A changed Skyframe program gets a new identity. The backend executes control flow, comprehensions, calls, collection construction, operators and reads with Bazel values. It shares Bazel's atomic evaluator operations for literals, names, function definitions, loads and augmented writes. The original binder and post-assignment hook preserve exports, closure cells, stack locations and rule identities. There is no retry after guest execution starts.
+
+[check-workspace](check-workspace) runs stock, patched-disabled, extension-only and workspace servers. The [fixture](module-fixtures) uses a local registry plus the central registry for Bazel's own dependencies. It checks a diamond load, remapped labels, generated repositories, lockfile equality, transition and aspect results, configured dependencies, action contents, module edits, frozen values, private symbols, late failure frames and the computation budget. The optional project probes compare combined query output in disposable output bases. Use trusted checkouts because Bazel can fetch dependencies and run repository code.
 
 ## Build and test the JVM distribution
 
@@ -51,6 +68,8 @@ mkdir -p "$package"
 cp "$bridge/BazelBuildEvaluator.java" "$bridge/BazelSmoke.java" "$package/"
 cp "$bridge/fork.BUILD.bazel" "$package/BUILD.bazel"
 git apply "$bridge/package-loading.patch"
+git apply "$bridge/resolved.patch"
+cp "$bridge/TruffleEvaluator.java" src/main/java/net/starlark/java/eval/
 git apply "$bridge/elide-jdk.patch"
 bazel run --jvmopt=--enable-native-access=ALL-UNNAMED //src/main/java/dev/trufflestar/bazel:smoke
 bazel build --stamp --embed_label=9.3.3-trufflestar //src:bazel
@@ -66,7 +85,7 @@ After building the fork, pass a canonical package name as a **startup** JVM prop
   query --output=build //examples/catalog:all
 ```
 
-The property takes one exact package name. Omitting it keeps Bazel's evaluator. Look for `TruffleStar evaluating` followed by the selected BUILD path. A failed evaluation must never trigger a retry on the same package builder because host calls can already have changed it.
+The package property takes one exact package name. Omit all three selectors to keep stock execution. Look for `TruffleStar evaluating` followed by the selected BUILD path. A failed evaluation must never trigger a retry on the same package builder because host calls can already have changed it.
 
 ## Boundary and remaining work
 
@@ -74,6 +93,6 @@ The property takes one exact package name. Omitting it keeps Bazel's evaluator. 
 2. [PackageFactory](https://github.com/bazelbuild/bazel/blob/b592da4fc035ac04d163aa8700b594793edadba5/src/main/java/com/google/devtools/build/lib/packages/PackageFactory.java#L518-L562) switches evaluators inside its existing thread and error-handling scope. A synthetic top-level callable supplies the opening-parenthesis location to `StarlarkThread.getCallerLocation()`. The bridge invokes Bazel functions through `Starlark.call`. Its synthetic frame lacks the enclosing `StarlarkFunction` that some Bazel APIs inspect.
 3. [BzlLoadFunction](https://github.com/bazelbuild/bazel/blob/b592da4fc035ac04d163aa8700b594793edadba5/src/main/java/com/google/devtools/build/lib/skyframe/BzlLoadFunction.java#L1380-L1441) continues to evaluate and export every extension. TruffleStar imports values and calls macros from those exact modules. Running extensions through TruffleStar would also require implementing Bazel's export hooks, module identities, repository mappings and dependency tracking.
 
-Use the hook with trusted example packages. The bridge converts strings, booleans, integers and None. It preserves list and dictionary identity during an evaluation. Changes to arguments from successful macro calls reach guest aliases, including nested values. Bazel still enforces the original mutability of frozen module exports. A macro cannot mutate a container while a guest loop is iterating over it. The bridge retains identity mappings until the evaluation finishes, so a long evaluation can retain many temporary containers.
+Use the hook with trusted example packages. The bridge converts strings, booleans, integers, ranges and None. The pinned Bazel range type is private, so inbound conversion reads its canonical repr to retain exact bounds without enumerating its elements. It preserves list and dictionary identity during an evaluation. Changes to arguments from successful macro calls reach guest aliases, including nested values. Bazel still enforces the original mutability of frozen module exports. A macro cannot mutate a container while a guest loop is iterating over it. The bridge retains identity mappings until the evaluation finishes, so a long evaluation can retain many temporary containers.
 
 The adapter wraps unresolved selectors in `StarlarkEngine.HostValue` and delegates `+` and `|` to Bazel through `HasBinary`. This keeps selection in Bazel analysis and avoids a dependency cycle on the package containing `SelectorList`. The bridge keeps resolved `Label` objects intact, so a label passed back to Bazel retains its defining repository mapping and can serve as a dictionary key. The bridge uses Bazel attribute lookup on structs, provider instances, labels and depsets. Provider constructors and bound methods remain callable. Tuple values cross the bridge in both directions, preserving their distinction from lists and retaining aliases to nested mutable elements. TruffleStar assignments stay local to the guest, and its step count is added on exit. The two interpreters have different accounting units. The startup switch, source locations, value conversions and syntax coverage need broader testing before enabling this by default.

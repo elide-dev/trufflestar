@@ -1,8 +1,10 @@
 package dev.trufflestar;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +17,13 @@ import org.graalvm.polyglot.Source;
 /** Synchronous embedding API. The caller owns dependency discovery and all build side effects. */
 public final class StarlarkEngine {
   private StarlarkEngine() {}
+
+  /** Immutable range descriptor. The host never needs to materialize its elements. */
+  public record Range(int start, int stop, int step) {
+    public Range {
+      if (step == 0) throw new IllegalArgumentException("zero range stride");
+    }
+  }
 
   /** One-based coordinates. Calls point to the opening parenthesis. */
   public record Location(String file, int line, int column) {}
@@ -82,6 +91,10 @@ public final class StarlarkEngine {
    * discard staged mutations after an error.
    */
   public interface Host {
+    default Object range(Range value) throws HostException, InterruptedException {
+      return value;
+    }
+
     /**
      * Consulted during resolution, including in unused function bodies. Must be side-effect free.
      */
@@ -214,29 +227,44 @@ public final class StarlarkEngine {
   }
 
   /**
-   * Retain code for one BUILD file across package invalidations. The host supplies the complete set
-   * of predeclared names used for resolution. Values and modules are local to each evaluation.
+   * Retain bounded code for multiple BUILD files across package invalidations. The host supplies
+   * the complete set of predeclared names used for resolution. Values and modules are local to each
+   * evaluation.
    */
   @SuppressWarnings("TruffleHostInterop") // Host-owned engine and source, outside the guest AST.
   public static final class BuildCache implements AutoCloseable {
     private final Engine engine =
         Engine.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build();
-    private Set<String> names;
-    private Source last;
+
+    private record Key(String file, Set<String> names) {}
+
+    private final LinkedHashMap<Key, Source> programs = new LinkedHashMap<>(16, 0.75f, true);
+    private final int capacity;
+    private long version;
+
+    public BuildCache() {
+      this(128);
+    }
+
+    public BuildCache(int capacity) {
+      if (capacity < 1) throw new IllegalArgumentException("capacity must be positive");
+      this.capacity = capacity;
+    }
 
     private synchronized Source program(String file, String text, Set<String> predeclared) {
-      if (names == null) names = Set.copyOf(predeclared);
-      // Lowering consults Host.isPredeclared, so a different namespace must bypass the cache.
-      if (!names.equals(predeclared)) {
-        return Source.newBuilder("starlark", text, file).cached(false).buildLiteral();
-      }
-      // The engine keys its code cache by source and holds weak references to the sources.
-      if (last == null
-          || !last.getName().equals(file)
-          || !text.contentEquals(last.getCharacters())) {
-        last = Source.newBuilder("starlark", text, file).cached(true).buildLiteral();
-      }
-      return last;
+      Key key = new Key(file, Set.copyOf(predeclared));
+      Source cached = programs.get(key);
+      if (cached != null && text.contentEquals(cached.getCharacters())) return cached;
+      // The engine also interns sources. A generation URI keeps the same text compiled
+      // with different namespaces distinct, including while an older call is in flight.
+      Source source =
+          Source.newBuilder("starlark", text, file)
+              .uri(URI.create("trufflestar:/build/" + ++version))
+              .cached(true)
+              .buildLiteral();
+      programs.put(key, source);
+      if (programs.size() > capacity) programs.pollFirstEntry();
+      return source;
     }
 
     public void execute(String file, String text, Set<String> predeclared, Host host)
@@ -246,8 +274,9 @@ public final class StarlarkEngine {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
       engine.close();
+      programs.clear();
     }
   }
 

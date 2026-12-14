@@ -51,6 +51,12 @@ def check_fork(archive, work, destination):
     subprocess.run(
         ["patch", "-p1", "-i", BRIDGE / "package-loading.patch"], cwd=fork, check=True
     )
+    shutil.copy2(
+        BRIDGE / "TruffleEvaluator.java", fork / "src/main/java/net/starlark/java/eval"
+    )
+    subprocess.run(
+        ["patch", "-p1", "-i", BRIDGE / "resolved.patch"], cwd=fork, check=True
+    )
     if destination:
         subprocess.run(
             ["patch", "-p1", "-i", BRIDGE / "elide-jdk.patch"], cwd=fork, check=True

@@ -304,6 +304,17 @@ final class Execution {
       Object value = outbound ? raw : host.fromHost(raw);
       if (value == null) return Values.NONE;
       if (value == Values.NONE) return host.toHost(null, true);
+      if (outbound && value instanceof Sequences.Range r) {
+        return host.range(new StarlarkEngine.Range(r.start(), r.stop(), r.step()));
+      }
+      if (!outbound && value instanceof StarlarkEngine.Range r) {
+        return Sequences.Range.create(
+            List.of(
+                BigInteger.valueOf(r.start()),
+                BigInteger.valueOf(r.stop()),
+                BigInteger.valueOf(r.step())),
+            node);
+      }
       if (outbound && value instanceof Expression.BoundMethod method)
         return copyGraph(method, depth, () -> bindMethod(method, depth));
       if (!outbound

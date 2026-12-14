@@ -248,6 +248,20 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
   }
 
   @Override
+  public Object range(StarlarkEngine.Range r) throws HostException, InterruptedException {
+    try {
+      return Starlark.positionalOnlyCall(
+          thread,
+          (StarlarkCallable) Starlark.UNIVERSE.get("range"),
+          new Object[] {
+            StarlarkInt.of(r.start()), StarlarkInt.of(r.stop()), StarlarkInt.of(r.step())
+          });
+    } catch (EvalException ex) {
+      throw new HostException(ex.getMessage(), ex);
+    }
+  }
+
+  @Override
   public Object toHost(Object value, boolean frozen) throws HostException {
     if (value instanceof BazelValue nativeValue) return nativeValue.value;
     if (value == null) return Starlark.NONE;
@@ -307,6 +321,17 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
   public Object fromHost(Object value) throws HostException {
     if (value == Starlark.NONE) return null;
     if (value instanceof String || value instanceof Boolean) return value;
+    if (value instanceof net.starlark.java.eval.Sequence<?>
+        && Starlark.type(value).equals("range")) {
+      // RangeList is package-private in Bazel 9.3.3. Its repr preserves the exact stop
+      // even for empty and non-divisible ranges. Iteration loses that information.
+      String repr = Starlark.repr(value);
+      String[] parts = repr.substring("range(".length(), repr.length() - 1).split(", ");
+      return new StarlarkEngine.Range(
+          Integer.parseInt(parts[0]),
+          Integer.parseInt(parts[1]),
+          parts.length == 2 ? 1 : Integer.parseInt(parts[2]));
+    }
     if (value instanceof StarlarkInt number) return number.toBigInteger();
     if (value instanceof Tuple || value instanceof StarlarkList<?> || value instanceof Dict<?, ?>)
       return value;

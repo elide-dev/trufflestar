@@ -163,6 +163,9 @@ def main():
         check=True,
         env=dict(os.environ, USE_BAZEL_VERSION=VERSION),
     )
+    subprocess.run(
+        [ROOT / "integration/bazel/check-workspace", "--binary", binary], check=True
+    )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Compare Skyframe modules, rule analysis and actions in persistent servers."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+FIXTURE = HERE / "module-fixtures"
+
+
+def prepare(base):
+    workspace = base / "workspace"
+    registry = base / "registry"
+    version = registry / "modules/catalog/1.0"
+    version.mkdir(parents=True)
+    (registry / "bazel_registry.json").write_text("{}")
+    (version.parent / "metadata.json").write_text(
+        '{"versions":["1.0"],"yanked_versions":{}}'
+    )
+    dep = base / "dep"
+    shutil.copytree(FIXTURE / "dep", dep)
+    (dep / "BUILD.in").rename(dep / "BUILD.bazel")
+    (dep / "payload").write_text("registry")
+    (dep / "MODULE.bazel").write_text('module(name="catalog",version="1.0")\n')
+    shutil.copy2(dep / "MODULE.bazel", version)
+    archive = base / "catalog.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(dep, arcname="catalog")
+    digest = base64.b64encode(hashlib.sha256(archive.read_bytes()).digest()).decode()
+    (version / "source.json").write_text(
+        json.dumps(
+            dict(
+                url=archive.as_uri(),
+                integrity="sha256-" + digest,
+                strip_prefix="catalog",
+            )
+        )
+    )
+    for name in ("lib", "app"):
+        folder = workspace / name
+        shutil.copytree(FIXTURE / name, folder)
+        (folder / "BUILD.in").rename(folder / "BUILD.bazel")
+    shutil.copy2(FIXTURE / "MODULE.bazel.in", workspace / "MODULE.bazel")
+    return workspace, registry
+
+
+def exercise(base, workspace, registry, mode, launcher):
+    output = base / ("output-" + mode)
+    traces = []
+    flags = [*launcher, "--ignore_all_rc_files", f"--output_base={output}"]
+    if mode in ("workspace", "bzl"):
+        flags.extend(
+            [
+                f"--host_jvm_args=-Dtrufflestar.{mode}=true",
+                "--host_jvm_args=-Dtrufflestar.trace=true",
+            ]
+        )
+
+    def run(command, *args, error=False):
+        cmd = [*flags, command]
+        if command not in ("shutdown", "info"):
+            cmd.extend(
+                [
+                    "--registry=" + registry.as_uri(),
+                    "--registry=https://bcr.bazel.build",
+                    "--repo_env=ANDROID_HOME=",
+                ]
+            )
+        result = subprocess.run(
+            [*cmd, *args], cwd=workspace, text=True, capture_output=True, timeout=150
+        )
+        if bool(result.returncode) != error:
+            raise RuntimeError(
+                f"{mode} {command}: {result.returncode}\n" + result.stderr[-3200:]
+            )
+        traces.append(result.stderr)
+        return result.stdout, result.stderr
+
+    target = "//app:report"
+    lock = workspace / "MODULE.bazel.lock"
+    lock.unlink(missing_ok=True)
+    shared = workspace / "lib/shared.bzl"
+    repos = workspace / "lib/repos.bzl"
+    app = workspace / "app/BUILD.bazel"
+    originals = {path: path.read_text() for path in (shared, repos, app)}
+    results = {}
+    try:
+        results["query"], trace = run(
+            "query", "--output=build", "//app:all + //lib:all"
+        )
+        initial_trace = trace
+        server_log = output / "server/jvm.out"
+        if server_log.exists():
+            initial_trace += "\n" + server_log.read_text(errors="replace")
+        if mode in ("workspace", "bzl"):
+            for path in ("shared", "left", "right", "defs"):
+                marker = f"/lib/{path}.bzl%<toplevel>"
+                if initial_trace.count(marker) != 1:
+                    raise RuntimeError(
+                        f"{mode}: expected one evaluation of {marker}, got {initial_trace.count(marker)}"
+                    )
+        results["lock"] = json.loads(lock.read_text())
+        results["cquery"], _ = run("cquery", "--output=label", f"deps({target},1)")
+        results["aquery"], _ = run(
+            "aquery", "--output=text", "--include_file_write_contents", target
+        )
+        run("build", target)
+        artifact = workspace / "bazel-bin/app/report.txt"
+        results["artifact"] = artifact.read_text()
+        if (
+            "catalog" not in results["artifact"]
+            or "|first|extension-consumer|aspect-opt-node" not in results["artifact"]
+        ):
+            raise RuntimeError(results["artifact"])
+        shared.write_text(originals[shared].replace('"first"', '"second"'))
+        run("build", target)
+        results["edited"] = artifact.read_text()
+        if results["edited"] != results["artifact"].replace("|first|", "|second|"):
+            raise RuntimeError("stale module after edit")
+        repos.write_text(originals[repos].replace("extension-", "updated-"))
+        run("build", target)
+        results["regenerated"] = artifact.read_text()
+        if results["regenerated"] != results["edited"].replace(
+            "|extension-", "|updated-"
+        ):
+            raise RuntimeError("stale extension after edit")
+        for case, source, expected in [
+            (
+                "late",
+                'load("//lib:defs.bzl", "late_failure")\nlate_failure()\n',
+                "late error",
+            ),
+            ("private", 'load("//lib:shared.bzl", "_private")\n', "private"),
+            (
+                "freeze",
+                'load("//lib:shared.bzl", "FROZEN")\nFROZEN.append(1)\n',
+                "frozen",
+            ),
+        ]:
+            app.write_text(source)
+            _, stderr = run("query", "//app:all", error=True)
+            if expected not in stderr or "already exists" in stderr:
+                raise RuntimeError(stderr[-1500:])
+            results[case] = [
+                s.strip()
+                for s in stderr.splitlines()
+                if expected in s or s.lstrip().startswith("File ")
+            ]
+        app.write_text(originals[app])
+        _, stderr = run("query", "--max_computation_steps=1", "//app:all", error=True)
+        steps = re.search("BUILD file computation took ([0-9]+) steps", stderr)
+        if not steps:
+            raise RuntimeError(stderr[-1100:])
+        results["steps"] = int(steps.group(1))
+        trace = "\n".join(traces)
+        log = output / "server/jvm.out"
+        if log.exists():
+            trace += "\n" + log.read_text(errors="replace")
+        if mode in ("workspace", "bzl"):
+            for required in (
+                "shared.bzl%<toplevel>",
+                "defs.bzl%emit",
+                "defs.bzl%_emit",
+                "defs.bzl%_inspect",
+                "defs.bzl%_configure",
+                "repos.bzl%_extension",
+                "repos.bzl%_repository",
+            ):
+                if required not in trace:
+                    raise RuntimeError(f"{mode} missing {required}\n" + trace[-1200:])
+            if mode == "workspace":
+                for required in (
+                    "app/BUILD.bazel%",
+                    "lib/BUILD.bazel%",
+                    "MODULE.bazel%",
+                ):
+                    if required not in trace:
+                        raise RuntimeError("missing " + required)
+        print(mode, results["artifact"], results["steps"], "steps", flush=True)
+        return results
+    finally:
+        for path, text in originals.items():
+            path.write_text(text)
+        run("shutdown")
+
+
+def compare_project(base, launcher, root, packages=None):
+    """Run one combined query so multiple selected packages share a server."""
+    target = " + ".join(p + ":all" for p in packages) if packages else "//..."
+    expected = None
+    with tempfile.TemporaryDirectory(dir=base) as temp:
+        for selected in (False, True):
+            cmd = [
+                *(launcher if selected else ["bazel"]),
+                "--batch",
+                "--ignore_all_rc_files",
+                f"--output_base={temp}/out",
+            ]
+            if selected:
+                cmd.extend(
+                    [
+                        "--host_jvm_args=-Dtrufflestar.workspace=true",
+                        "--host_jvm_args=-Dtrufflestar.trace=true",
+                    ]
+                )
+            result = subprocess.run(
+                [
+                    *cmd,
+                    "query",
+                    "--repo_env=ANDROID_HOME=",
+                    "--lockfile_mode=off",
+                    "--output=build",
+                    target,
+                ],
+                cwd=root,
+                capture_output=True,
+                timeout=240,
+            )
+            if result.returncode or not result.stdout:
+                raise RuntimeError(f"{root} query failed: {result.stderr[-1600:]!r}")
+            if not selected:
+                expected = result.stdout
+                continue
+            if result.stdout != expected:
+                raise RuntimeError(f"{root} query output changed")
+            trace = result.stderr.decode(errors="replace")
+            builds = set(
+                re.findall(
+                    r"^TruffleStar (.+/BUILD(?:\.bazel)?)%<toplevel>$",
+                    trace,
+                    re.MULTILINE,
+                )
+            )
+            modules = set(
+                re.findall(r"^TruffleStar (.+\.bzl)%<toplevel>$", trace, re.MULTILINE)
+            )
+            if not builds or not modules:
+                raise RuntimeError(f"{root} did not execute BUILD files and modules")
+            if packages:
+                for package in packages:
+                    if not any(
+                        path.endswith(
+                            (
+                                "/" + package[2:] + "/BUILD",
+                                "/" + package[2:] + "/BUILD.bazel",
+                            )
+                        )
+                        for path in builds
+                    ):
+                        raise RuntimeError(f"missing activation for {package}")
+            print(
+                f"{root} matched {len(expected)} bytes, {len(builds)} BUILD files, {len(modules)} modules",
+                flush=True,
+            )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--source", type=Path)
+    group.add_argument("--binary", type=Path)
+    parser.add_argument(
+        "--project",
+        type=Path,
+        action="append",
+        default=[],
+        help="trusted project to compare with //... (repeatable)",
+    )
+    parser.add_argument(
+        "--bazel-corpus",
+        type=Path,
+        help="trusted Bazel checkout for the combined 24-package query",
+    )
+    options = parser.parse_args()
+    os.environ["USE_BAZEL_VERSION"] = (
+        (HERE.parents[1] / ".bazelversion").read_text().strip()
+    )
+    with tempfile.TemporaryDirectory(prefix="ts-workspace-") as temp:
+        base = Path(temp)
+        if options.source:
+            overlay = base / "overlay"
+            overlay.mkdir()
+            jdk = runpy.run_path(HERE / "check-query")["compile_overlay"](
+                overlay, options.source.resolve()
+            )
+            launcher = ["bazel", "--server_javabase=" + str(jdk)]
+        else:
+            launcher = [str(options.binary.resolve())]
+        workspace, registry = prepare(base)
+        expected = exercise(base, workspace, registry, "stock", ["bazel"])
+        for mode in ("disabled", "bzl", "workspace"):
+            actual = exercise(base, workspace, registry, mode, launcher)
+            for name, value in expected.items():
+                if actual[name] != value:
+                    raise RuntimeError(
+                        f"{mode} {name} differs: {str(value)[:400]} vs {str(actual[name])[:400]}"
+                    )
+        print("Matched stock modules, graphs, actions, artifacts, edits and failures")
+        for project in options.project:
+            compare_project(base, launcher, project.resolve())
+        if options.bazel_corpus:
+            packages = runpy.run_path(HERE / "check-query")["BAZEL_PACKAGES"]
+            compare_project(base, launcher, options.bazel_corpus.resolve(), packages)
+
+
+if __name__ == "__main__":
+    main()

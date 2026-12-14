@@ -1,0 +1,3 @@
+load("//lib:defs.bzl", "emit")
+
+emit(name = "report")

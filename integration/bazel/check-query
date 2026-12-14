@@ -27,6 +27,13 @@ def compile_overlay(base, bazel_source):
     ):
         (base / lib / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(bazel_source / lib / name, base / lib / name)
+    evaluator = Path("src/main/java/net/starlark/java/eval")
+    (base / evaluator).mkdir(parents=True)
+    for name in ("BUILD", "Eval.java"):
+        shutil.copy2(bazel_source / evaluator / name, base / evaluator / name)
+    subprocess.run(
+        ["patch", "-p1", "-i", HERE / "resolved.patch"], cwd=base, check=True
+    )
     subprocess.run(
         ["patch", "-p1", "-i", HERE / "package-loading.patch"], cwd=base, check=True
     )
@@ -59,6 +66,8 @@ def compile_overlay(base, bazel_source):
             "-d",
             classes,
             HERE / "BazelBuildEvaluator.java",
+            HERE / "TruffleEvaluator.java",
+            base / evaluator / "Eval.java",
             base / lib / "packages/PackageFactory.java",
             base / lib / "skyframe/PackageFunction.java",
         ],
@@ -97,38 +106,41 @@ os.execv(java, [java] + args)
     return jdk
 
 
+BAZEL_PACKAGES = [
+    "//src/conditions",
+    "//src/main/cpp",
+    "//src/main/java/com/google/devtools/build/lib/analysis",
+    "//src/main/java/com/google/devtools/build/lib/bazel",
+    "//src/main/java/com/google/devtools/build/lib/cmdline",
+    "//src/main/java/com/google/devtools/build/lib/packages",
+    "//src/main/java/com/google/devtools/build/lib/rules/cpp",
+    "//src/main/java/com/google/devtools/build/lib/rules/java",
+    "//src/main/java/com/google/devtools/build/lib/skyframe",
+    "//src/main/java/com/google/devtools/build/lib/vfs",
+    "//src/main/java/net/starlark/java/eval",
+    "//src/main/java/net/starlark/java/lib/json",
+    "//src/main/java/net/starlark/java/syntax",
+    "//src/test/java/com/google/devtools/build/lib/skyframe",
+    "//third_party/grpc/bazel",
+    "//third_party/java/proguard",
+    "//tools/android",
+    "//tools/build_defs/cc",
+    "//tools/build_defs/pkg",
+    "//tools/build_defs/repo",
+    "//tools/cpp",
+    "//tools/jdk",
+    "//tools/osx",
+    "//tools/python",
+]
+
+
 def check(base, options):
     jdk = None if options.binary else compile_overlay(base, options.source)
     workspace = base / "workspace"
     if options.bazel_packages:
         # Bazelisk would otherwise use the source checkout's bootstrap version.
         workspace = options.source.resolve()
-        packages = options.packages or [
-            "//src/conditions",
-            "//src/main/cpp",
-            "//src/main/java/com/google/devtools/build/lib/analysis",
-            "//src/main/java/com/google/devtools/build/lib/bazel",
-            "//src/main/java/com/google/devtools/build/lib/cmdline",
-            "//src/main/java/com/google/devtools/build/lib/packages",
-            "//src/main/java/com/google/devtools/build/lib/rules/cpp",
-            "//src/main/java/com/google/devtools/build/lib/rules/java",
-            "//src/main/java/com/google/devtools/build/lib/skyframe",
-            "//src/main/java/com/google/devtools/build/lib/vfs",
-            "//src/main/java/net/starlark/java/eval",
-            "//src/main/java/net/starlark/java/lib/json",
-            "//src/main/java/net/starlark/java/syntax",
-            "//src/test/java/com/google/devtools/build/lib/skyframe",
-            "//third_party/grpc/bazel",
-            "//third_party/java/proguard",
-            "//tools/android",
-            "//tools/build_defs/cc",
-            "//tools/build_defs/pkg",
-            "//tools/build_defs/repo",
-            "//tools/cpp",
-            "//tools/jdk",
-            "//tools/osx",
-            "//tools/python",
-        ]
+        packages = options.packages or BAZEL_PACKAGES
     else:
         shutil.copytree(ROOT / "examples", workspace / "examples")
         (workspace / "MODULE.bazel").write_text('module(name = "bridge_test")\n')

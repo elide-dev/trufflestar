@@ -1,0 +1,4 @@
+module(name = "consumer")
+bazel_dep(name = "catalog", version = "1.0", repo_name = "renamed")
+generated = use_extension("//lib:repos.bzl", "generated")
+use_repo(generated, local = "generated_repo")

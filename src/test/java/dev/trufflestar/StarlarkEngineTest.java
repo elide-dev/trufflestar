@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
 import org.junit.Test;
 
 public final class StarlarkEngineTest {
@@ -82,6 +83,36 @@ public final class StarlarkEngineTest {
       cache.execute("BUILD", "record('edit')", names, next);
       assertTrue(next.resolutions > 0);
       assertEquals(List.of(List.of("new"), List.of("edit")), next.calls);
+    }
+  }
+
+  @Test
+  public void cacheBoundsFilesAndIsolatesConcurrentInvocations() throws Exception {
+    try (var cache = new StarlarkEngine.BuildCache(2);
+        var executor = Executors.newFixedThreadPool(4)) {
+      String code = "load(':v.bzl', 'V')\nrecord(V)";
+      var names = Set.of("record");
+      var pending = new ArrayList<java.util.concurrent.Future<?>>();
+      for (int i = 0; i < 32; i++) {
+        int id = i;
+        pending.add(
+            executor.submit(() -> {
+              var host = new Host();
+              host.sources.put(":v.bzl", "V='" + id + "'");
+              cache.execute("p" + (id % 2) + "/BUILD", code, names, host);
+              assertEquals(List.of(List.of(Integer.toString(id))), host.calls);
+              return null;
+            }));
+      }
+      for (var work : pending) work.get();
+      var host = new Host();
+      host.sources.put(":v.bzl", "V='fresh'");
+      for (String file : List.of("p0/BUILD", "p1/BUILD")) cache.execute(file, code, names, host);
+      assertEquals(0, host.resolutions);
+      cache.execute("p2/BUILD", code, names, host);
+      int before = host.resolutions;
+      cache.execute("p0/BUILD", code, names, host);
+      assertTrue("expected p0 to be evicted", host.resolutions > before);
     }
   }
 

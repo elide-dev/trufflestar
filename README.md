@@ -12,7 +12,15 @@ Use `bazel test //...` for remote tests. Use `--config=download` when you need t
 
 ## Try it inside Bazel
 
-The fork can opt a single package into TruffleStar. Bazel still parses and validates the BUILD file, resolves loads through Skyframe, runs the loaded `.bzl` files and supplies its own rule functions, globber and package builder. TruffleStar evaluates the BUILD body on the loading thread. Bazel analyzes the resulting rules and executes their actions. Omitting the package property keeps Bazel's original evaluator.
+The fork has three opt-in startup properties. With none set, Bazel uses its original evaluator. Use one mode at a time.
+
+| Startup property | Scope |
+| --- | --- |
+| `--host_jvm_args=-Dtrufflestar.workspace=true` | BUILD, BUILD.bazel, .bzl and MODULE.bazel, including external repositories |
+| `--host_jvm_args=-Dtrufflestar.bzl=true` | Loaded .bzl modules and their functions, including analysis and repository callbacks |
+| `--host_jvm_args=-Dtrufflestar.package=//examples/catalog` | One exact BUILD package using the GraalPython-derived parser |
+
+The [workspace backend](integration/bazel/TruffleEvaluator.java) lowers Bazel's resolved syntax into Truffle nodes. Skyframe owns dependency discovery and invalidation. Bazel supplies function frames, primitive operations, builtins, module identity and freezing. The standalone interpreter and exact-package mode use the separate PEG frontend. Results for one frontend do not establish coverage of the other.
 
 Use Bazelisk or Bazel 9.3.3, Python 3.9+ and the host C/C++ build tools. These commands build a self-extracting executable in a temporary tree. The script checks Shenandoah, verifies tier 2 compilation, compares queries with stock Bazel and runs a configurable `genrule` before saving the executable.
 

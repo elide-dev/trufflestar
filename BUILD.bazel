@@ -264,3 +264,12 @@ native_cli(
     jdk = ":elide_jdk",
     tags = ["manual"],
 )
+
+# The resolved Bazel backend is compiled in net.starlark.java.eval for access to
+# the interpreter's package-private frame, export hooks and argument binder.
+java_library(
+    name = "resolved_runtime",
+    visibility = ["//visibility:public"],
+    exports = [":starlark", "@maven//:org_graalvm_truffle_truffle_api"],
+    runtime_deps = ["@maven//:org_graalvm_truffle_truffle_runtime"],
+)

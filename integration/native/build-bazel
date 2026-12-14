@@ -39,6 +39,7 @@ def extract(archive, fork):
     run("tar", "-xzf", archive, "--strip-components=1", "-C", fork)
     for patch in (
         BRIDGE / "package-loading.patch",
+        BRIDGE / "resolved.patch",
         HERE / "server.patch",
         HERE / "client.patch",
     ):
@@ -160,6 +161,8 @@ def compile_server(work, fork, install, jdk, jars, config, flags):
         HERE / "NativeBazel.java",
         *sources,
         BRIDGE / "BazelBuildEvaluator.java",
+        BRIDGE / "TruffleEvaluator.java",
+        fork / "src/main/java/net/starlark/java/eval/Eval.java",
         lib / "packages/PackageFactory.java",
         lib / "skyframe/PackageFunction.java",
         lib / "runtime/commands/info/JavaHomeInfoItem.java",
