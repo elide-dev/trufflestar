@@ -1,0 +1,76 @@
+name: Publish Banda to private R2
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Internal TruffleStar release tag to publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: banda-r2-${{ inputs.release_tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'elide-dev/trufflestar' && (github.event_name == 'release' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    environment: licensed-bundles
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify internal release against the reviewed checksum pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-trufflestar\.[0-9]+$ ]]
+          test -f "tools/banda/pins/$TAG"
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
+          python3 -m unittest discover -s tools/banda
+          gh release download "$TAG" -D "$RUNNER_TEMP/source" -p SHA256SUMS \
+            -p '*-native-darwin-arm64' -p '*-native-linux-arm64' -p '*-native-linux-x86_64' -p '*-native-linux-x86_64-musl'
+          python3 tools/banda/stage.py "$TAG" "$RUNNER_TEMP/source" "$RUNNER_TEMP/stage" > "$RUNNER_TEMP/approvals.json"
+      - name: Upload raw binaries before their manifests
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BANDA_BUNDLES_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BANDA_BUNDLES_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          : "${AWS_ACCESS_KEY_ID:?}" "${AWS_SECRET_ACCESS_KEY:?}"
+          cd "$RUNNER_TEMP/stage"
+          for key in banda/v1/{objects,manifests}/*/*; do
+            args=(--bucket elide-licensed-bundles --key "$key")
+            aws s3api put-object "${args[@]}" --if-none-match '*' --body "$key" || echo "Checking existing object"
+            aws s3api get-object "${args[@]}" "$RUNNER_TEMP/check"
+            cmp "$key" "$RUNNER_TEMP/check"
+          done
+      - name: Activate immutable platform approvals
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BANDA_APPROVAL_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BANDA_APPROVAL_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          : "${AWS_ACCESS_KEY_ID:?}" "${AWS_SECRET_ACCESS_KEY:?}"
+          jq -er 'to_entries[] | [.key,.value] | @tsv' "$RUNNER_TEMP/approvals.json" |
+          while IFS=$'\t' read -r id manifest; do
+            args=(--bucket elide-banda-release-approvals --key "approved/v1/$id")
+            if ! aws s3api put-object "${args[@]}" --if-none-match '*' --metadata "manifest=$manifest"; then
+              existing=$(aws s3api head-object "${args[@]}" --query Metadata.manifest --output text)
+              [[ "$existing" == "$manifest" ]] || { echo "Conflicting approval for $id" >&2; exit 1; }
+            fi
+          done
