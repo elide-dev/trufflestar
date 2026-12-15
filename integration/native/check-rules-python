@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Reproduce elide-dev/banda#1 before anything else can trigger the first JIT.
+set -euo pipefail
+bazel=$(realpath "${1:?pass a Bazel executable}")
+work=$(mktemp -d)
+mkdir "$work/workspace"
+cd "$work/workspace"
+function finish() {
+  "$bazel" --output_user_root="$work/root" --nohome_rc shutdown || true
+  cd /
+  rm -r "$work"
+}
+trap finish EXIT
+echo 9.3.3 > .bazelversion
+touch BUILD.bazel
+cat > MODULE.bazel <<'MODULE'
+module(name="test")
+bazel_dep(name = "rules_python", version = "1.9.2")
+python = use_extension("@rules_python//python/extensions:python.bzl", "python", dev_dependency = True)
+python.toolchain(python_version = "3.13")
+use_repo(python, "python_3_13")
+MODULE
+"$bazel" --output_user_root="$work/root" --nohome_rc query @python_3_13//:all > targets
+grep -q '^@python_3_13//:' targets
+LC_ALL=C sort targets

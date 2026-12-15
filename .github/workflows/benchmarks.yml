@@ -158,6 +158,13 @@ jobs:
           integration/native/build-bazel --bazel-archive "$RUNNER_TEMP/bazel.tar.gz" \
             --output dist/bazel-native --ee --pgo --optimize-client --release-files "${options[@]}"
 
+      - name: Compare cold rules_python extension queries with stock Bazel
+        shell: bash
+        run: |
+          integration/native/check-rules-python "$RUNNER_TEMP/bin/bazel" > "$RUNNER_TEMP/stock-targets"
+          integration/native/check-rules-python dist/bazel-native > "$RUNNER_TEMP/native-targets"
+          diff -u "$RUNNER_TEMP/stock-targets" "$RUNNER_TEMP/native-targets"
+
       - name: Package verified executables
         run: |
           cp dist/bazel-native dist/bazel-native.files/symbols.tar.gz \

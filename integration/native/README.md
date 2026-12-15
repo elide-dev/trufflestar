@@ -4,6 +4,12 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 [Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs BUILD, MODULE.bazel and .bzl code with Bazel resolution. Native Bazel selects this mode by default from `9.3.3-trufflestar.2` onward. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command for the built-in evaluator. Explicit package and extension selectors retain their narrower scope. [The release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
+## Linux virtual threads
+
+Starting with Preview 4, Linux builds keep compressed runtime compilation data in the mapped image with `-H:-OutlineHeapBlobs`. This avoids [a GraalVM virtual-thread failure](https://github.com/elide-dev/graal/issues/363) when a module extension triggers the first compilation. The mapped image can be larger. Virtual threads and the Truffle JIT stay enabled.
+
+[The regression check](check-rules-python) runs the [reported query](https://github.com/elide-dev/banda/issues/1) with a fresh output root for each executable. The Linux release workflow compares the targets with stock Bazel before packaging. This check needs network access for rules_python 1.9.2 and Python 3.13.
+
 ## Build and run
 
 Use the [Bazel 9.3.3 source archive and checksum](../../README.md#try-it-inside-bazel). Build on a machine with Bazelisk or Bazel 9.3.3, Python 3.9+, `curl`, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`.

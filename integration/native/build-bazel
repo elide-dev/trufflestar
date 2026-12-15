@@ -121,6 +121,11 @@ def image_options(*, instrument=False, profile=None, obfuscate=False):
         "-H:+VMContinuationsWithRuntimeCompilation",
         "-H:+LazyDeoptimization",
     ]
+    if sys.platform == "linux":
+        # elide-dev/graal#363: first compilation can run on a virtual thread.
+        # Keep compressed graphs and deopt data in the mapped image until the
+        # Linux outlined-data loader can use StackValue safely on that path.
+        flags.append("-H:-OutlineHeapBlobs")
     cpu = platform.machine().lower()
     if sys.platform == "darwin" and cpu in ("aarch64", "arm64"):
         flags.append("-march=apple-m1")

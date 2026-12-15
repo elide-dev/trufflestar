@@ -3,5 +3,5 @@
 from pathlib import Path
 
 VERSION = (Path(__file__).resolve().parents[2] / ".bazelversion").read_text().strip()
-REVISION = 3
+REVISION = 4
 LABEL = f"{VERSION}-trufflestar.{REVISION}"
