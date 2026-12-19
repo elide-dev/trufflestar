@@ -132,12 +132,12 @@ jobs:
           cd "$RUNNER_TEMP"
           if [[ -z "$LLVM_PREFIX" || "$ARCH" == arm64 ]]; then
             if [[ "$ARCH" == arm64 ]]; then
-              sha=42ec90f16c09f1a7448a4d668fe7e3cf7e2ba46ca85b9b60d6aec27c6443a476
+              sha=0764a8cbead7155b59b46a54f9f1d9012ad538c4d12df0d6638e5c11ed97d3f0
             else
-              sha=0bd933db8c151df18629508f4a3281284ff5db5134c47dc2954292a3cea76289
+              sha=3dd2e9193d28a5dd826adf10ee2c13d502599d781cdb465d0dfef5a425f3f30a
             fi
             curl --fail --location --retry 3 --output llvm.tar.xz \
-              "https://github.com/elide-dev/toolchain/releases/download/v2026.12.2/elide-toolchain-2026.12.2-linux-$ARCH.tar.xz"
+              "https://github.com/elide-dev/toolchain/releases/download/v2026.12.3/elide-toolchain-2026.12.3-linux-$ARCH.tar.xz"
             echo "$sha  llvm.tar.xz" | sha256sum --check
             tar -xJf llvm.tar.xz
             LLVM_PREFIX="$RUNNER_TEMP/elide-toolchain"
@@ -164,6 +164,13 @@ jobs:
           integration/native/check-rules-python "$RUNNER_TEMP/bin/bazel" > "$RUNNER_TEMP/stock-targets"
           integration/native/check-rules-python dist/bazel-native > "$RUNNER_TEMP/native-targets"
           diff -u "$RUNNER_TEMP/stock-targets" "$RUNNER_TEMP/native-targets"
+
+      - name: Compare starlark_doc_extract output with stock Bazel
+        shell: bash
+        run: |
+          integration/native/check-doc-extract "$RUNNER_TEMP/bin/bazel" > "$RUNNER_TEMP/stock.pb"
+          integration/native/check-doc-extract dist/bazel-native > "$RUNNER_TEMP/native.pb"
+          cmp "$RUNNER_TEMP/stock.pb" "$RUNNER_TEMP/native.pb"
 
       - name: Package verified executables
         run: |

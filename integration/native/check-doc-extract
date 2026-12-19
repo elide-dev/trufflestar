@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Reproduce elide-dev/banda#2 and compare the generated ModuleInfo bytes.
+set -euo pipefail
+bazel=$(realpath "${1:?pass a Bazel executable}")
+work=$(mktemp -d)
+trap 'cd / && rm -rf "$work"' EXIT
+mkdir "$work/workspace"
+cd "$work/workspace"
+echo 9.3.3 > .bazelversion
+echo 'module(name = "doc_repro")' > MODULE.bazel
+cat > defs.bzl <<'BZL'
+"""An example module."""
+
+def hello():
+    """Return a greeting."""
+    return "hello"
+BZL
+echo 'starlark_doc_extract(name = "api", src = "defs.bzl")' > BUILD.bazel
+"$bazel" --ignore_all_rc_files --output_user_root="$work/root" --batch build //:api >&2
+test -s bazel-bin/api.binaryproto
+cat bazel-bin/api.binaryproto

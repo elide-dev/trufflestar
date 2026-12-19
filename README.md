@@ -14,13 +14,13 @@ Use `bazel test //...` for remote tests. Use `--config=download` when you need t
 
 Native Bazel runs `bazel build //...` with TruffleStar without any startup flags. To use the original evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command or add `startup --host_jvm_args=-Dtrufflestar.workspace=false` to your rc file. Use one mode at a time.
 
-Native Bazel `9.3.3-trufflestar.4` fixes a [Linux module extension crash](integration/native/README.md#linux-virtual-threads) and retains [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
+Native Bazel `9.3.3-trufflestar.5` fixes a [Protobuf reflection crash during documentation extraction](https://github.com/elide-dev/banda/issues/2) and retains [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
 
 To install with mise, add the following to `mise.toml` and run `mise install`. The release includes macOS arm64 and Linux glibc binaries for arm64 and x86-64. For static Linux x86-64, set `asset_pattern` to `bazel-9.3.3-trufflestar-native-linux-x86_64-musl`.
 
 ```toml
 [tools."github:elide-dev/trufflestar"]
-version = "v9.3.3-trufflestar.4"
+version = "v9.3.3-trufflestar.5"
 asset_pattern = 'bazel-9.3.3-trufflestar-native-{{ os(macos="darwin") }}-{{ arch(x64="x86_64") }}'
 bin = "bazel"
 ```
@@ -80,7 +80,7 @@ bazel-bin/trufflestar_native --package . examples/catalog
 tools/check-jit bazel-bin/trufflestar_native
 ```
 
-[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.3 release](https://github.com/elide-dev/graal/actions/runs/49184675340), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/3f5740cbcf84c04af1b523a6acc5e5242d1aff46). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
+[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.9 release](https://github.com/elide-dev/graal/actions/runs/50392679994), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/93a9ce631739020de37bc9bf58e52d53ca2b5c98). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
 
 Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. The native Bazel server asks Truffle to compile a selected BUILD file on its first call because Bazel generally evaluates it once. See the [native guide](integration/native/README.md) for tracing, [EE, PGO and ThinLTO builds](integration/native/README.md#optimized-build) and the [static Linux x86-64 distribution with Elide musl](integration/native/README.md#static-linux-x86-64-distribution). The [Linux and macOS measurements](integration/native/results/README.md) compare cold and warm builds with stock Bazel.
 
