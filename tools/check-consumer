@@ -68,7 +68,7 @@ def check_fork(archive, work, destination):
         "--jobs=8",
         "--symlink_prefix=bazel-",
         "--stamp",
-        "--embed_label=9.3.3-trufflestar",
+        "--embed_label=9.4.0-trufflestar",
     ]
     subprocess.run(
         [
@@ -98,7 +98,7 @@ def check_fork(archive, work, destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--bazel-archive", type=Path, help="trusted Bazel 9.3.3 source tar.gz"
+        "--bazel-archive", type=Path, help="trusted Bazel 9.4.0 source tar.gz"
     )
     parser.add_argument(
         "--output-bazel", type=Path, help="build, test and save a new Bazel executable"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the actual batch transport loop from a patched Bazel 9.3.3 checkout."""
+"""Exercise the actual batch transport loop from a patched Bazel 9.4.0 checkout."""
 
 import argparse
 import os

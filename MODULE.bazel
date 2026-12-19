@@ -38,7 +38,7 @@ ELIDE_VERSION = "25.7.0-elide.9"
 
 ELIDE_REPO = "https://maven.elide.dev/gvm-elide/" + ELIDE_VERSION
 
-# Bazel 9.3.3 pins rules_jvm_external 6.6 and owns @maven. Keep a separate
+# Bazel 9.4.0 pins rules_jvm_external 6.6 and owns @maven. Keep a separate
 # install and a format-v2 lockfile that both 6.6 and 6.7 can read.
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(

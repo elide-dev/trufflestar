@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trufflestar-linux-amd64-hwbench-${{ inputs.held_out && 'project' || inputs.diagnose && 'diagnostic' || inputs.qualify_arm64 && 'arm64' || inputs.static_musl && 'musl' || 'glibc' }}
+  group: trufflestar-9.4.0-linux-amd64-hwbench-${{ inputs.held_out && 'project' || inputs.diagnose && 'diagnostic' || inputs.qualify_arm64 && 'arm64' || inputs.static_musl && 'musl' || 'glibc' }}
   cancel-in-progress: false
 
 jobs:
@@ -81,25 +81,25 @@ jobs:
           if [[ "$ARCH" == arm64 ]]; then
             test "$(uname -sm)" = "Linux aarch64"
             bazel_cpu=arm64
-            bazel_sha=41349440c343005f0531ad128df3d3da58e39d5b50bda3eb495e186c2e0bd23b
+            bazel_sha=5d9b8944bccfe51e6de6926299f3f66a7032d02fd8c946a91caf9f3969ed18f1
           else
             test "$(uname -sm)" = "Linux x86_64"
             bazel_cpu=x86_64
-            bazel_sha=24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334
+            bazel_sha=f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685
           fi
-          test "$(cat .bazelversion)" = 9.3.3
+          test "$(cat .bazelversion)" = 9.4.0
           lscpu
           free -h
           df -h "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/bin"
           cd "$RUNNER_TEMP"
           curl --fail --location --retry 3 --output bin/bazel \
-            "https://releases.bazel.build/9.3.3/release/bazel-9.3.3-linux-$bazel_cpu"
+            "https://releases.bazel.build/9.4.0/release/bazel-9.4.0-linux-$bazel_cpu"
           curl --fail --location --retry 3 --output bazel.tar.gz \
-            https://codeload.github.com/elide-dev/bazel/tar.gz/b592da4fc035ac04d163aa8700b594793edadba5
+            https://codeload.github.com/bazelbuild/bazel/tar.gz/ae695b6c4615882b8eb53c87ee9f324028f11776
           sha256sum --check <<EOF
           $bazel_sha  bin/bazel
-          bf6bb33fe428ca1e146f6a3fb531a27c27d8a30306eaa3d9fc0fd3b628a0b5c3  bazel.tar.gz
+          0bd83cdc816029fc2fb999be1c1ffff4bc1efc819ea27e28839412231fb237b6  bazel.tar.gz
           EOF
           chmod +x bin/bazel
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

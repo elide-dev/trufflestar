@@ -370,7 +370,7 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     if (value instanceof String || value instanceof Boolean) return value;
     if (value instanceof net.starlark.java.eval.Sequence<?>
         && Starlark.type(value).equals("range")) {
-      // RangeList is package-private in Bazel 9.3.3. Its repr preserves the exact stop
+      // RangeList is package-private in Bazel 9.4.0. Its repr preserves the exact stop
       // even for empty and non-divisible ranges. Iteration loses that information.
       String repr = Starlark.repr(value);
       String[] parts = repr.substring("range(".length(), repr.length() - 1).split(", ");

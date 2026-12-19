@@ -1,6 +1,6 @@
 # Native Bazel toolchain checks
 
-Run these independent fixtures with a native Bazel binary and stock Bazel 9.3.3 or Bazelisk. The runner creates a separate Bzlmod workspace for each language, registers its host toolchain and builds with fresh output bases. All three modes ignore Bazel rc files and request sandboxed local execution.
+Run these independent fixtures with a native Bazel binary and stock Bazel 9.4.0 or Bazelisk. The runner creates a separate Bzlmod workspace for each language, registers its host toolchain and builds with fresh output bases. All three modes ignore Bazel rc files and request sandboxed local execution.
 
 ```sh
 integration/native/toolchains/check /path/to/bazel-native

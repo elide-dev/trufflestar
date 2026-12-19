@@ -1,6 +1,6 @@
 # Bazel package loading
 
-This adapter targets [bazelbuild/bazel 9.3.3](https://github.com/bazelbuild/bazel/tree/b592da4fc035ac04d163aa8700b594793edadba5). TruffleStar can evaluate resolved functions across a workspace, just its loaded extensions, or one BUILD file through the PEG frontend. Bazel supplies its existing package builder, globber, loaded modules, native rules and Starlark thread. The public TruffleStar library has no dependency on Bazel's Java implementation.
+This adapter targets [bazelbuild/bazel 9.4.0](https://github.com/bazelbuild/bazel/tree/ae695b6c4615882b8eb53c87ee9f324028f11776). TruffleStar can evaluate resolved functions across a workspace, just its loaded extensions, or one BUILD file through the PEG frontend. Bazel supplies its existing package builder, globber, loaded modules, native rules and Starlark thread. The public TruffleStar library has no dependency on Bazel's Java implementation.
 
 ## Workspace and extension modes
 
@@ -10,7 +10,7 @@ Use the startup flags before the command. Changing a startup flag starts a new s
 dist/bazel-native test //...
 dist/bazel-native --host_jvm_args=-Dtrufflestar.bzl=true --host_jvm_args=-Dtrufflestar.trace=true query //examples/...
 integration/bazel/check-workspace --binary dist/bazel-native
-integration/bazel/check-workspace --source /tmp/bazel-9.3.3 --project /path/to/rules_mx --project . --bazel-corpus /tmp/bazel-9.3.3
+integration/bazel/check-workspace --source /tmp/bazel-9.4.0 --project /path/to/rules_mx --project . --bazel-corpus /tmp/bazel-9.4.0
 ```
 
 [The evaluator patch](resolved.patch) selects the backend at function entry, after Bazel has created the real frame and bound arguments. Workspace mode covers files named BUILD, BUILD.bazel and MODULE.bazel plus paths ending in .bzl. The .bzl mode includes extension initializers, macros and callbacks retained by rule definitions, transitions, aspects and repositories. Use separate servers for comparisons. Do not combine the package selector with the workspace selector, as the exact package enters through PackageFactory first.
@@ -26,7 +26,7 @@ For a self-extracting Bazel with a Native Image server, follow the [native guide
 Use the [pinned archive and checksum](../../README.md#try-it-inside-bazel). The build script expects the trusted source tarball with a single root directory. It stages the adapter, applies the integration patches, runs the adapter smoke test, builds `//src:bazel` and verifies the resulting executable in an isolated workspace. The destination must be a new file.
 
 ```sh
-tools/check-consumer --bazel-archive /tmp/bazel-9.3.3.tar.gz --output-bazel dist/bazel-trufflestar
+tools/check-consumer --bazel-archive /tmp/bazel-9.4.0.tar.gz --output-bazel dist/bazel-trufflestar
 integration/bazel/check-query --binary dist/bazel-trufflestar --build --shenandoah
 tools/check-jit --bazel dist/bazel-trufflestar
 ```
@@ -35,11 +35,11 @@ The second command repeats the binary checks independently. With `--shenandoah`,
 
 ## Faster checks
 
-Run from the TruffleStar root with Bazel 9.3.3, Python 3 and a POSIX shell.
+Run from the TruffleStar root with Bazel 9.4.0, Python 3 and a POSIX shell.
 
 ```sh
 integration/bazel/check
-integration/bazel/check-query /path/to/unmodified/bazel-9.3.3 --build
+integration/bazel/check-query /path/to/unmodified/bazel-9.4.0 --build
 ```
 
 * [check](check) compiles the [adapter](BazelBuildEvaluator.java) and [smoke test](BazelSmoke.java) against the installed server's `A-server.jar`. It compares callback arguments and locations from both interpreters using a real, frozen Bazel module. It also checks interruption and exception identity, package mutability, thread identity and step accounting.
@@ -49,13 +49,13 @@ integration/bazel/check-query /path/to/unmodified/bazel-9.3.3 --build
 To compare actual Bazel packages, pass a trusted, unpacked copy of the pinned source tree. The first command uses the JVM overlay. The second checks a rebuilt binary.
 
 ```sh
-integration/bazel/check-query /tmp/bazel-9.3.3 --bazel-packages
-integration/bazel/check-query /tmp/bazel-9.3.3 --bazel-packages --binary dist/bazel-native
+integration/bazel/check-query /tmp/bazel-9.4.0 --bazel-packages
+integration/bazel/check-query /tmp/bazel-9.4.0 --bazel-packages --binary dist/bazel-native
 ```
 
 This check compares full `query --output=build` text, including source locations. It selects each of 24 BUILD packages separately. These cover platform conditions, repository definitions, Xcode flags, late loads in gRPC and Proguard, Java and C++ rules, Skyframe tests, Starlark evaluation and label handling. To choose other packages, list them immediately after the source directory. The check does not compile these packages or run their actions. Use a separate checkout because querying a workspace can fetch dependencies and run repository rules.
 
-To verify the Bazel source build of the adapter as well, use `tools/check-consumer --bazel-archive /path/to/bazel-9.3.3.tar.gz` with a trusted checkout archive. It runs in a disposable tree.
+To verify the Bazel source build of the adapter as well, use `tools/check-consumer --bazel-archive /path/to/bazel-9.4.0.tar.gz` with a trusted checkout archive. It runs in a disposable tree.
 
 ## Try it in a fork
 
@@ -72,7 +72,7 @@ git apply "$bridge/resolved.patch"
 cp "$bridge/TruffleEvaluator.java" src/main/java/net/starlark/java/eval/
 git apply "$bridge/elide-jdk.patch"
 bazel run --jvmopt=--enable-native-access=ALL-UNNAMED //src/main/java/dev/trufflestar/bazel:smoke
-bazel build --stamp --embed_label=9.3.3-trufflestar //src:bazel
+bazel build --stamp --embed_label=9.4.0-trufflestar //src:bazel
 ```
 
 The [JDK patch](elide-jdk.patch) selects `@trufflestar//:elide_jdk` on macOS arm64 and Linux x86-64 or arm64, runs Bazel's existing JDK reduction step and enables the JVMCI and Graal compiler modules. It preserves Bazel's certificate filtering. Omit this patch to keep Bazel's original JDK and verify collector availability separately.
@@ -89,9 +89,9 @@ The package property takes one exact package name. The JVM overlay uses stock ex
 
 ## Boundary and remaining work
 
-1. [PackageFunction](https://github.com/bazelbuild/bazel/blob/b592da4fc035ac04d163aa8700b594793edadba5/src/main/java/com/google/devtools/build/lib/skyframe/PackageFunction.java#L1274-L1420) still parses, validates and compiles the BUILD file, resolves labels and requests dependencies through Skyframe. The patch retains the selected file's original bytes in Bazel's Latin-1 string representation after its UTF-8 checks. TruffleStar parses that text again.
-2. [PackageFactory](https://github.com/bazelbuild/bazel/blob/b592da4fc035ac04d163aa8700b594793edadba5/src/main/java/com/google/devtools/build/lib/packages/PackageFactory.java#L518-L562) switches evaluators inside its existing thread and error-handling scope. A synthetic top-level callable supplies the opening-parenthesis location to `StarlarkThread.getCallerLocation()`. The bridge invokes Bazel functions through `Starlark.call`. Its synthetic frame lacks the enclosing `StarlarkFunction` that some Bazel APIs inspect.
-3. [BzlLoadFunction](https://github.com/bazelbuild/bazel/blob/b592da4fc035ac04d163aa8700b594793edadba5/src/main/java/com/google/devtools/build/lib/skyframe/BzlLoadFunction.java#L1380-L1441) continues to evaluate and export every extension. TruffleStar imports values and calls macros from those exact modules. Running extensions through TruffleStar would also require implementing Bazel's export hooks, module identities, repository mappings and dependency tracking.
+1. [PackageFunction](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/skyframe/PackageFunction.java#L1274-L1420) still parses, validates and compiles the BUILD file, resolves labels and requests dependencies through Skyframe. The patch retains the selected file's original bytes in Bazel's Latin-1 string representation after its UTF-8 checks. TruffleStar parses that text again.
+2. [PackageFactory](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/packages/PackageFactory.java#L518-L562) switches evaluators inside its existing thread and error-handling scope. A synthetic top-level callable supplies the opening-parenthesis location to `StarlarkThread.getCallerLocation()`. The bridge invokes Bazel functions through `Starlark.call`. Its synthetic frame lacks the enclosing `StarlarkFunction` that some Bazel APIs inspect.
+3. [BzlLoadFunction](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/skyframe/BzlLoadFunction.java#L1380-L1441) continues to evaluate and export every extension. TruffleStar imports values and calls macros from those exact modules. Running extensions through TruffleStar would also require implementing Bazel's export hooks, module identities, repository mappings and dependency tracking.
 
 Use the hook with trusted example packages. The bridge converts strings, booleans, integers, floats, ranges and None. The pinned Bazel range type is private, so inbound conversion reads its canonical repr to retain exact bounds without enumerating its elements. It preserves list and dictionary identity during an evaluation. Changes to arguments from successful macro calls reach guest aliases, including nested values. Bazel still enforces the original mutability of frozen module exports. A macro cannot mutate a container while a guest loop is iterating over it. The bridge retains identity mappings until the evaluation finishes, so a long evaluation can retain many temporary containers.
 

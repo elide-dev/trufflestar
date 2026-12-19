@@ -1,6 +1,6 @@
 # Verifying a TruffleStar worktree
 
-Use Git, Python 3.9+, Go 1.25+, Bash, patch and Bazelisk as `bazel` or Bazel 9.3.3. Bazel supplies the JDK. Start with a checkout that has fetched `origin/main`. Run the commands at the worktree root.
+Use Git, Python 3.9+, Go 1.25+, Bash, patch and Bazelisk as `bazel` or Bazel 9.4.0. Bazel supplies the JDK. Start with a checkout that has fetched `origin/main`. Run the commands at the worktree root.
 
 ```sh
 tools/ledger plan

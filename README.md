@@ -1,6 +1,6 @@
 # TruffleStar
 
-TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.3.3](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. The standalone and exact-package modes reuse the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
+TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.4.0](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. The standalone and exact-package modes reuse the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
 
 See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. The [workspace backend](integration/bazel/README.md#workspace-and-extension-modes) runs Bazel-resolved functions on Truffle. Starting with `9.3.3-trufflestar.2`, native Bazel uses TruffleStar by default. The JVM overlay still requires explicit selection. The [macro regression](integration/bazel/cases/HOST-01.aliases.star) checks that writes to nested BUILD arguments reach all aliases. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
 
@@ -14,14 +14,14 @@ Use `bazel test //...` for remote tests. Use `--config=download` when you need t
 
 Native Bazel runs `bazel build //...` with TruffleStar without any startup flags. To use the original evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command or add `startup --host_jvm_args=-Dtrufflestar.workspace=false` to your rc file. Use one mode at a time.
 
-Native Bazel `9.3.3-trufflestar.5` fixes a [Protobuf reflection crash during documentation extraction](https://github.com/elide-dev/banda/issues/2) and retains [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
+Native Bazel `9.4.0-trufflestar.5` fixes a [Protobuf reflection crash during documentation extraction](https://github.com/elide-dev/banda/issues/2) and retains [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
 
-To install with mise, add the following to `mise.toml` and run `mise install`. The release includes macOS arm64 and Linux glibc binaries for arm64 and x86-64. For static Linux x86-64, set `asset_pattern` to `bazel-9.3.3-trufflestar-native-linux-x86_64-musl`.
+To install with mise, add the following to `mise.toml` and run `mise install`. The release includes macOS arm64 and Linux glibc binaries for arm64 and x86-64. For static Linux x86-64, set `asset_pattern` to `bazel-9.4.0-trufflestar-native-linux-x86_64-musl`.
 
 ```toml
 [tools."github:elide-dev/trufflestar"]
-version = "v9.3.3-trufflestar.5"
-asset_pattern = 'bazel-9.3.3-trufflestar-native-{{ os(macos="darwin") }}-{{ arch(x64="x86_64") }}'
+version = "v9.4.0-trufflestar.5"
+asset_pattern = 'bazel-9.4.0-trufflestar-native-{{ os(macos="darwin") }}-{{ arch(x64="x86_64") }}'
 bin = "bazel"
 ```
 
@@ -33,13 +33,13 @@ bin = "bazel"
 
 The [workspace backend](integration/bazel/TruffleEvaluator.java) lowers Bazel's resolved syntax into Truffle nodes. Skyframe owns dependency discovery and invalidation. Bazel supplies function frames, primitive operations, builtins, module identity and freezing. The standalone interpreter and exact-package mode use the separate PEG frontend. Results for one frontend do not establish coverage of the other.
 
-Use Bazelisk or Bazel 9.3.3, Python 3.9+ and the host C/C++ build tools. These commands build a self-extracting executable in a temporary tree. The script checks Shenandoah, verifies tier 2 compilation, compares queries with stock Bazel and runs a configurable `genrule` before saving the executable.
+Use Bazelisk or Bazel 9.4.0, Python 3.9+ and the host C/C++ build tools. These commands build a self-extracting executable in a temporary tree. The script checks Shenandoah, verifies tier 2 compilation, compares queries with stock Bazel and runs a configurable `genrule` before saving the executable.
 
 ```sh
-curl -fLsS https://codeload.github.com/bazelbuild/bazel/tar.gz/b592da4fc035ac04d163aa8700b594793edadba5 \
-  -o /tmp/bazel-9.3.3.tar.gz
-echo 'bf6bb33fe428ca1e146f6a3fb531a27c27d8a30306eaa3d9fc0fd3b628a0b5c3  /tmp/bazel-9.3.3.tar.gz' | shasum -a 256 -c -
-integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz
+curl -fLsS https://codeload.github.com/bazelbuild/bazel/tar.gz/ae695b6c4615882b8eb53c87ee9f324028f11776 \
+  -o /tmp/bazel-9.4.0.tar.gz
+echo '0bd83cdc816029fc2fb999be1c1ffff4bc1efc819ea27e28839412231fb237b6  /tmp/bazel-9.4.0.tar.gz' | shasum -a 256 -c -
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz
 ```
 
 From the TruffleStar root, load the [catalog](examples/catalog/BUILD.bazel) and check the Truffle JIT.

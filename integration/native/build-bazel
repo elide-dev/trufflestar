@@ -374,7 +374,7 @@ def main():
         "--bazel-archive",
         type=Path,
         required=True,
-        help="trusted single-root Bazel 9.3.3 source tarball",
+        help="trusted single-root Bazel 9.4.0 source tarball",
     )
     parser.add_argument("--output", type=Path, default=ROOT / "dist/bazel-native")
     parser.add_argument(

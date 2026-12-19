@@ -308,7 +308,7 @@ def check(base, options):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "source", nargs="?", type=Path, help="Bazel 9.3.3 source tree before patching"
+        "source", nargs="?", type=Path, help="Bazel 9.4.0 source tree before patching"
     )
     parser.add_argument(
         "packages", nargs="*", help="optional example packages, e.g. //examples/package"

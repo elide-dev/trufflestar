@@ -11,7 +11,7 @@ function finish() {
   rm -r "$work"
 }
 trap finish EXIT
-echo 9.3.3 > .bazelversion
+echo 9.4.0 > .bazelversion
 touch BUILD.bazel
 cat > MODULE.bazel <<'MODULE'
 module(name="test")

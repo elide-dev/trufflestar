@@ -14,10 +14,10 @@ The [documentation check](check-doc-extract) reproduces [Banda #2](https://githu
 
 ## Build and run
 
-Use the [Bazel 9.3.3 source archive and checksum](../../README.md#try-it-inside-bazel). Build on a machine with Bazelisk or Bazel 9.3.3, Python 3.9+, `curl`, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`.
+Use the [Bazel 9.4.0 source archive and checksum](../../README.md#try-it-inside-bazel). Build on a machine with Bazelisk or Bazel 9.4.0, Python 3.9+, `curl`, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`.
 
 ```sh
-integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz --output dist/bazel-native
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz --output dist/bazel-native
 ./dist/bazel-native --batch --host_jvm_args=-XX:+PrintGC version
 pkg=--host_jvm_args=-Dtrufflestar.package=//examples/catalog
 ./dist/bazel-native "$pkg" info server_pid
@@ -118,7 +118,7 @@ Look for `opt done`, `Statement.FileRoot`, `Tier 2`, a positive `CodeSize` and t
 
 ```sh
 export ELIDE_TOOLCHAIN=/path/to/elide-toolchain
-integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz \
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \
   --ee --pgo --optimize-client --output dist/bazel-native-opt
 ```
 
@@ -135,7 +135,7 @@ On a Linux x86-64 builder, use the [Elide LLVM Linux amd64 bundle](https://githu
 
 ```sh
 export ELIDE_TOOLCHAIN=/path/to/elide-toolchain
-integration/native/build-bazel --bazel-archive /tmp/bazel-9.3.3.tar.gz \
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \
   --static-musl --ee --pgo --output dist/bazel-native-linux-amd64-musl
 integration/native/check-scratch dist/bazel-native-linux-amd64-musl
 ```
@@ -192,7 +192,7 @@ integration/native/check-projects dist/bazel-native \
   --trufflecel ../trufflecel --truffledata ../truffledata \
   --output-user-root "$BAZEL_CASE_SENSITIVE_ROOT"
 integration/native/commands/check dist/bazel-native
-integration/native/sanitizers/check /path/to/bazel-9.3.3
+integration/native/sanitizers/check /path/to/bazel-9.4.0
 ```
 
 | Project | Revision | Tests after the whole-tree query |

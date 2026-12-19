@@ -6,7 +6,7 @@ local_path_override(
     path = "../..",
 )
 
-# Match Bazel 9.3.3, including its older Maven resolver and separate @maven.
+# Match Bazel 9.4.0, including its older Maven resolver and separate @maven.
 bazel_dep(name = "rules_java", version = "9.1.0")
 bazel_dep(name = "rules_jvm_external", version = "6.6")
 single_version_override(

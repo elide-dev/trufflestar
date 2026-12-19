@@ -1,6 +1,6 @@
 # Loopback remote execution check
 
-Run from the checkout root with stock Bazel 9.3.3 available as `bazel`, a native build, Python 3.10+, JDK 21+, OpenSSL with `req -addext`, `/bin/sh` and `/usr/bin/tr`. The Bazel installation and repository dependencies must already be available locally.
+Run from the checkout root with stock Bazel 9.4.0 available as `bazel`, a native build, Python 3.10+, JDK 21+, OpenSSL with `req -addext`, `/bin/sh` and `/usr/bin/tr`. The Bazel installation and repository dependencies must already be available locally.
 
 ```sh
 integration/native/remote/check dist/bazel-native
