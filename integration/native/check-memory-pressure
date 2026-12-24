@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Exercise Bazel's Darwin test notification without warning other Bazel servers.
+set -euo pipefail
+[[ $(uname -s) == Darwin ]] || { echo 'Requires macOS' >&2; exit 1; }
+binary=$(realpath "${1:?pass a native Bazel executable}")
+work=$(mktemp -d)
+startup=("$binary" --ignore_all_rc_files --output_user_root="$work/root" --output_base="$work/base" --max_idle_secs=60)
+trap 'cd /; rm -rf "$work"' EXIT
+cd "$work"
+echo 'module(name = "pressure_check")' > MODULE.bazel
+echo 'filegroup(name = "before")' > BUILD.bazel
+cat > isolate.c <<'C'
+// Scope Bazel's global test notification to this test workspace.
+#include <notify.h>
+#include <stdlib.h>
+#include <string.h>
+static uint32_t isolated(const char *name, int *token, dispatch_queue_t queue, notify_handler_t handler) {
+    const char *key = getenv("BAZEL_TEST_KEY");
+    if (key && !strcmp(name, "com.google.bazel.test.memorypressurelevel")) name = key;
+    return notify_register_dispatch(name, token, queue, handler);
+}
+__attribute__((used, section("__DATA,__interpose")))
+static const struct { const void *replacement, *original; } entry = {isolated, notify_register_dispatch};
+C
+/usr/bin/clang -dynamiclib -fblocks isolate.c -o isolate.dylib
+key="dev.trufflestar.pressure.$(uuidgen)"
+run() {
+  DYLD_INSERT_LIBRARIES="$work/isolate.dylib" BAZEL_TEST_KEY="$key" "${startup[@]}" "$@"
+}
+trap 'run shutdown || true; cd /; rm -rf "$work"' EXIT
+run build //:before
+pid=$(run info server_pid)
+log="$work/base/server/jvm.out"
+pressure() {
+  notifyutil -s "$key" "$1" -p "$key"
+  for _ in {1..100}; do
+    if grep -q FATAL "$log"; then break; fi
+    if grep -q "memory pressure $2 anomaly" "$log"; then return; fi
+    sleep 0.1
+  done
+  cat "$log" >&2
+  exit 1
+}
+pressure 1 warning
+pressure 0 normal
+echo 'filegroup(name = "after")' > BUILD.bazel
+run build //:after
+test "$(run info server_pid)" = "$pid"
+echo "Server $pid handled the warning and built a new target."

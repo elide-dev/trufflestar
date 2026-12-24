@@ -33,6 +33,8 @@ Skyframe can reuse an unchanged package without executing its BUILD file. When a
 
 Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown.
 
+On macOS, run `integration/native/check-memory-pressure dist/bazel-native` to reproduce [Banda #3](https://github.com/elide-dev/banda/issues/3). The check uses Clang to give the test server a private notification name. It sends warning and normal events through Bazel's Darwin JNI callback and checks that the same server builds a new target. Preview 6 registers `SystemMemoryPressureMonitor.memoryPressureCallback(int)` explicitly because the Native Image training run can finish without a pressure event.
+
 ## Sharing startup options with JVM Bazel
 
 Keep common settings such as `startup --host_jvm_args=-Xmx4g` in the workspace `.bazelrc`. Move JVM-only startup lines into a separate `.bazelrc.jvm` file, for example
