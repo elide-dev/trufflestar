@@ -14,13 +14,13 @@ Use `bazel test //...` for remote tests. Use `--config=download` when you need t
 
 Native Bazel runs `bazel build //...` with TruffleStar without any startup flags. To use the original evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command or add `startup --host_jvm_args=-Dtrufflestar.workspace=false` to your rc file. Use one mode at a time.
 
-Native Bazel `9.4.0-trufflestar.5` fixes a [Protobuf reflection crash during documentation extraction](https://github.com/elide-dev/banda/issues/2) and retains [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
+Native Bazel `9.4.0-trufflestar.6` fixes a [macOS server crash on memory pressure warnings](https://github.com/elide-dev/banda/issues/3) and retains [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
 
 To install with mise, add the following to `mise.toml` and run `mise install`. The release includes macOS arm64 and Linux glibc binaries for arm64 and x86-64. For static Linux x86-64, set `asset_pattern` to `bazel-9.4.0-trufflestar-native-linux-x86_64-musl`.
 
 ```toml
 [tools."github:elide-dev/trufflestar"]
-version = "v9.4.0-trufflestar.5"
+version = "v9.4.0-trufflestar.6"
 asset_pattern = 'bazel-9.4.0-trufflestar-native-{{ os(macos="darwin") }}-{{ arch(x64="x86_64") }}'
 bin = "bazel"
 ```

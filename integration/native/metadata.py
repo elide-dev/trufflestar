@@ -141,6 +141,12 @@ def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=F
     for name, method, params in [
         ("java.util.concurrent.CountDownLatch", "countDown", []),
         ("java.util.function.IntConsumer", "accept", ["int"]),
+        # Darwin delivers pressure events asynchronously, often after training.
+        (
+            "com.google.devtools.build.lib.platform.SystemMemoryPressureMonitor",
+            "memoryPressureCallback",
+            ["int"],
+        ),
     ]:
         reflection.append(
             {
