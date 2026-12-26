@@ -186,3 +186,31 @@ measured 33.5 and 31.9 ms. CodSpeed classified the repeat as unchanged.
 Both pairs predate the single-pass JSON adapter. This candidate retained
 client frame pointers and reused a server PGO profile collected before
 switching the native library archives to ThinLTO.
+
+### Packaged Preview 7 with single-pass JSON
+
+The [repeated-manifest query](workspace/json/lockfile.bzl) constructs one
+2,000-record document and calls `json.decode` 64 times. Each iteration reads
+a different record and contributes to a checked target name. Run
+`tools/codspeed/banda --binary PATH --package json_many -- --skip-upload`
+for both decoders on the same executable.
+
+| Local macOS ARM64 build | TruffleData (ms) | Bazel decoder (ms) |
+| --- | ---: | ---: |
+| [Original adapter](https://app.codspeed.io/elide-dev/trufflestar/runs/6b305255930494c4554f219c) | 317.9 | 280.1 |
+| [Single-pass adapter with fresh PGO](https://app.codspeed.io/elide-dev/trufflestar/runs/6b30526e930494c4554f21a1) | **231.2** | 284.3 |
+
+The [comparison](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b305255930494c4554f219c..6b30526e930494c4554f21a1)
+shows 27% less elapsed time with the default decoder. CodSpeed classified
+the Bazel control as unchanged. Both builds used the same ThinLTO client
+with frame pointers and stripped symbols. The second build trained a fresh
+Shenandoah profile including JSON decoding and encoding. Within that binary,
+the TruffleData query took 19% less time than the same query with Bazel's
+decoder. A normal build may spend much less time processing JSON.
+
+In the [unchanged C++ comparison](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b305283930494c4554f21a5..6b3052965ef89180edb7f5af),
+Preview 6 took 31.3 ms and the freshly trained Preview 7 candidate took
+31.4 ms. CodSpeed classified the result as unchanged.
+
+The local candidate used the server sources at `52325f2`. Its SHA-256 is
+`c6a77af3c66259a13dccfe628ca3245924c461e394fd184b017c10e38aa9f72c`.
