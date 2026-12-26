@@ -87,6 +87,10 @@ def dependencies(work, target, *, cells=True, toolchain=None):
     # Linux publishes fat objects. Darwin publishes LLVM bitcode separately.
     variant = "-bitcode" if toolchain and arch.startswith("macos-") else ""
     archive = fetch(work, "json", f"-{arch}{variant}.a")
+    if toolchain:
+        elide_llvm.verify_bitcode(
+            toolchain / "bin", archive, fat=arch.startswith("linux-")
+        )
     library = archive.with_name("libtruffledata_json.a")
     flags = [
         # The Truffle feature places generated tape interop exports in the image heap.

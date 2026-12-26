@@ -93,12 +93,16 @@ class NativeLinkTest(unittest.TestCase):
             patch.object(platform, "system", return_value="Darwin"),
             patch.object(subprocess, "check_output", return_value="/SDK"),
             patch.object(json_backend, "fetch", side_effect=fixture),
+            patch.object(elide_llvm, "verify_bitcode") as verify,
         ):
             lib = self.root / "libtruffledata_json.a"
             jars, flags = json_backend.dependencies(
                 self.root, "osx-aarch64", toolchain=self.root
             )
             self.assertTrue(lib.read_bytes().endswith(b"-bitcode.a"))
+            verify.assert_called_once_with(
+                self.root / "bin", self.root / "json-macos-aarch64-bitcode.a", fat=False
+            )
             self.assertIn(self.root / "json-cells.jar", jars)
             self.assertIn("-Dtruffledata.json.cells=true", flags)
             self.assertIn(
@@ -113,6 +117,7 @@ class NativeLinkTest(unittest.TestCase):
                 self.root, "osx-aarch64", cells=False
             )
             self.assertFalse(lib.read_bytes().endswith(b"-bitcode.a"))
+            verify.assert_called_once()
             self.assertNotIn(self.root / "json-cells.jar", jars)
             self.assertFalse(any("cells" in flag.lower() for flag in flags))
 
