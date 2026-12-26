@@ -7,6 +7,7 @@ import static dev.trufflestar.Values.key;
 import static dev.trufflestar.Values.type;
 
 import com.oracle.graal.python.pegparser.sst.OperatorTy;
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.StarlarkEngine.Tuple;
 import dev.trufflestar.Values.GuestDict;
@@ -158,6 +159,11 @@ final class Sequences {
       return new Range(start, stop, step, (int) size);
     }
 
+    @TruffleBoundary
+    BigInteger element(int i) {
+      return BigInteger.valueOf(start + (long) i * step);
+    }
+
     List<BigInteger> elements() {
       return new AbstractList<>() {
         @Override
@@ -168,7 +174,7 @@ final class Sequences {
         @Override
         public BigInteger get(int i) {
           java.util.Objects.checkIndex(i, size);
-          return BigInteger.valueOf(start + (long) i * step);
+          return element(i);
         }
       };
     }

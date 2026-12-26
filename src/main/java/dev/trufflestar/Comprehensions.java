@@ -138,17 +138,30 @@ final class Comprehensions {
     @Override
     void run(VirtualFrame frame, Execution state, Object result) {
       Object value = iterable.execute(frame);
+      // Ranges are immutable. Avoid materializing the whole input before the first
+      // step check, especially for large, filtered or interrupted comprehensions.
+      if (value instanceof Sequences.Range range) {
+        for (int i = 0; i < range.size(); i++) {
+          state.step(this);
+          emit(frame, state, result, range.element(i));
+        }
+        return;
+      }
       Object[] items = items(value);
       boolean outermost = state.enterIteration(value);
       try {
         for (Object item : items) {
           state.step(this);
-          target.write(frame, item);
-          if (matches(frame)) next.run(frame, state, result);
+          emit(frame, state, result, item);
         }
       } finally {
         if (outermost) state.leaveIteration(value);
       }
+    }
+
+    private void emit(VirtualFrame frame, Execution state, Object result, Object item) {
+      target.write(frame, item);
+      if (matches(frame)) next.run(frame, state, result);
     }
 
     @TruffleBoundary(transferToInterpreterOnException = false)

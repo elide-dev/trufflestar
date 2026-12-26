@@ -773,10 +773,28 @@ public final class StarlarkEngineTest {
           }
         };
     var ex =
-        assertThrows(EvaluationException.class, () -> host.run("record([i for i in range(50)])"));
+        assertThrows(
+            EvaluationException.class, () -> host.run("record([i for i in range(2147483647)])"));
     assertTrue(ex.getMessage().contains("step limit"));
     assertTrue(host.calls.isEmpty());
     assertEquals(11, host.steps);
+  }
+
+  @Test
+  public void rangeComprehensionsKeepOrderAndFilterBeforeEmission() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        record([str(i) for i in range(5, -3, -2) if i != 1])
+        record({str(i): str(j) for i in range(2) for j in range(i, 3)})
+        record([i for i in range(2, 1)])
+        """);
+    assertEquals(
+        List.of(
+            List.of(List.of("5", "3", "-1")),
+            List.of(Map.of("0", "2", "1", "2")),
+            List.of(List.of())),
+        host.calls);
   }
 
   @Test
