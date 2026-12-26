@@ -245,10 +245,8 @@ final class Targets {
     @TruffleBoundary(transferToInterpreterOnException = false)
     private void set(Object container, Object key, Object value) {
       Execution state = StarLanguage.MODULES.get(this);
-      if (container instanceof Map<?, ?> map) {
-        var copy = Numbers.newDict(map);
-        copy.put(Values.key(key, this, true), value);
-        state.replaceDict(container, copy, this);
+      if (container instanceof Map<?, ?>) {
+        state.putDictItem(container, Values.key(key, this, true), value, this);
       } else if (container instanceof List<?> list) {
         if (!(key instanceof java.math.BigInteger))
           throw new StarException("got " + Values.type(key) + " for list index, want int", this);

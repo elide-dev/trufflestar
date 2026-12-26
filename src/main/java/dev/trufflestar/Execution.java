@@ -103,6 +103,14 @@ final class Execution {
   }
 
   @TruffleBoundary(transferToInterpreterOnException = false)
+  void putDictItem(Object receiver, Object key, Object value, Node at) {
+    checkMutable(receiver, at);
+    if (!(receiver instanceof Values.GuestDict guest)) throw new StarException("expected dict", at);
+    guest.putItem(key, value, at);
+    syncMutation(receiver, at);
+  }
+
+  @TruffleBoundary(transferToInterpreterOnException = false)
   void replaceDict(Object receiver, Map<Object, Object> items, Node at) {
     checkMutable(receiver, at);
     if (!(receiver instanceof Values.GuestDict guest)) throw new StarException("expected dict", at);

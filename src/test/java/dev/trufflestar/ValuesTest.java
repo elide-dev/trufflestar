@@ -84,6 +84,34 @@ public final class ValuesTest {
   }
 
   @Test
+  public void indexedWritesPreserveDictionarySnapshotsAndNumericKeys() {
+    var original = Numbers.newDict();
+    original.put(ONE, "initial");
+    var dict = new Values.GuestDict(original);
+    var state = new Execution(null);
+    state.putDictItem(dict, 1.0, "first", AT);
+    state.putDictItem(dict, TWO, "second", AT);
+    assertEquals("initial", original.get(ONE));
+    assertEquals(List.of(ONE, TWO), List.copyOf(dict.keySet()));
+    var snapshot = dict.entrySet();
+    var first = snapshot.iterator().next();
+    state.putDictItem(dict, ONE, "updated", AT);
+    state.putDictItem(dict, ZERO, "third", AT);
+    assertEquals("first", first.getValue());
+    assertEquals(2, snapshot.size());
+    assertEquals("updated", dict.get(1.0));
+    assertThrows(UnsupportedOperationException.class, () -> first.setValue("outside"));
+    assertThrows(UnsupportedOperationException.class, () -> dict.remove(ONE));
+    assertTrue(state.enterIteration(dict));
+    assertThrows(StarException.class, () -> state.putDictItem(dict, ONE, "blocked", AT));
+    state.leaveIteration(dict);
+    assertEquals("updated", dict.get(ONE));
+    state.replaceDict(dict, Map.of(), AT);
+    state.putDictItem(dict, "after clear", ONE, AT);
+    assertEquals(Map.of("after clear", ONE), dict);
+  }
+
+  @Test
   public void stringsAndLists() {
     assertEquals(List.of("a", "a"), Values.binary(OperatorTy.Mult, TWO, List.of("a"), AT));
     assertEquals("aa", Values.binary(OperatorTy.Mult, "a", TWO, AT));

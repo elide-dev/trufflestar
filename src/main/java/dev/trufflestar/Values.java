@@ -48,18 +48,36 @@ final class Values {
 
   static final class GuestDict extends AbstractMap<Object, Object> {
     private Map<Object, Object> items;
+    private boolean shared;
 
     GuestDict(Map<Object, Object> items) {
       replace(items);
     }
 
     void replace(Map<Object, Object> items) {
-      this.items = Collections.unmodifiableMap(items);
+      this.items = items;
+      shared = true;
+    }
+
+    void putItem(Object key, Object value, Node at) {
+      // Detach from supplied contents or an exposed entry view once per run of writes.
+      if (shared) {
+        items = Numbers.newDict(items);
+        shared = false;
+      }
+      if (items.size() >= LIMIT && !items.containsKey(key)) checkSize((long) items.size() + 1, at);
+      items.put(key, value);
+    }
+
+    @Override
+    public int size() {
+      return items.size();
     }
 
     @Override
     public Set<Entry<Object, Object>> entrySet() {
-      return items.entrySet();
+      shared = true;
+      return Collections.unmodifiableMap(items).entrySet();
     }
 
     @Override
