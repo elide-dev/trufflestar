@@ -14,6 +14,10 @@ Cosmo release.
 | Linux with glibc | Verified in an ARM64 container | Verified under emulation |
 | Windows | Missing native payload | Missing native payload |
 
+Preview 6 declares a minimum of macOS 11.0 for the ARM64 client and macOS
+26.0 for the embedded server in their Mach-O `LC_BUILD_VERSION` records.
+Use macOS 26 or later to run both.
+
 The prototype has a PE entry for Windows x64, with native CPU detection for
 Windows on ARM under x64 emulation. Neither Windows path has been exercised.
 An unbundled target fails without downloading anything or running stock Bazel.
@@ -100,10 +104,11 @@ python3 -m unittest discover -s tools/banda/cosmo
 python3 tools/banda/cosmo/check.py --tag v9.4.0-trufflestar.6 dist/banda-cosmo/banda.com
 ```
 
-The offline tests cover a mismatched client or server, mixed versions, bad
-checksums and incomplete manifests. Run the second command on each supported
-host. It queries a real Bazel target with an isolated output root and missing
-JDK, requires Shenandoah, compares the installed bytes and version, checks
-that installation preserves existing files, and rejects a corrupted copy.
+The offline tests cover mismatched client and server targets, server filenames,
+relative loader paths, mixed versions, bad checksums and incomplete manifests.
+Run the second command on each supported host. It queries a real Bazel target
+with an isolated output root and missing JDK, requires Shenandoah, compares the
+installed bytes and version, checks that installation preserves existing files,
+and rejects a corrupted copy.
 `--loader PATH` lets an emulator invoke an explicit APE loader. That mode
 bypasses the Unix shell bootstrap.

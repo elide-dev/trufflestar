@@ -106,8 +106,9 @@ def main():
         "--loader", type=Path, help="Explicit APE loader for emulated hosts"
     )
     args = parser.parse_args()
+    loader = args.loader.resolve() if args.loader else None
     with tempfile.TemporaryDirectory(prefix="banda-check-") as tmp:
-        check(args.binary.resolve(), args.tag, args.loader, Path(tmp))
+        check(args.binary.resolve(), args.tag, loader, Path(tmp))
 
 
 if __name__ == "__main__":

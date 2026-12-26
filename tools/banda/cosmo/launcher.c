@@ -144,7 +144,9 @@ int main(int argc, char **argv) {
   if (!unpack(payload, path))
     result = install ? link(path, install) : launch(path, argv);
   if (result < 0) perror(install ? "Banda: install" : "Banda: unpack or launch");
-  unlink(path);
-  rmdir(dir);
+  if (unlink(path) && errno != ENOENT)
+    fprintf(stderr, "Banda: cannot remove %s: %s\n", path, strerror(errno));
+  if (rmdir(dir))
+    fprintf(stderr, "Banda: cannot remove %s: %s\n", dir, strerror(errno));
   return result < 0 ? 126 : result;
 }

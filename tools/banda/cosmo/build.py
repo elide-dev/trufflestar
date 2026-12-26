@@ -47,12 +47,11 @@ def matches_target(data, target):
 def verify(data, target, label):
     with ZipFile(io.BytesIO(data)) as archive:
         names = archive.namelist()
-        if (
-            not names
-            or names[0] not in ("bazel-server", "bazel-server.exe")
-            or names[-1] != "install_base_key"
-        ):
-            raise ValueError(f"Missing native server or install key for {target}")
+        server_name = (
+            "bazel-server.exe" if target.startswith("windows-") else "bazel-server"
+        )
+        if not names or names[0] != server_name or names[-1] != "install_base_key":
+            raise ValueError(f"Missing {server_name} or install key for {target}")
         if archive.read("build-label.txt") != label.encode():
             raise ValueError(f"Wrong build label for {target}")
         with archive.open(names[0]) as server:
