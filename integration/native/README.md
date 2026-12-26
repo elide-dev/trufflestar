@@ -70,7 +70,11 @@ The [Bemo 0.7.0](https://github.com/elide-dev/bemo/tree/v0.7.0) listener and [Tr
 
 **Protobuf.** The [build-time generator](protobuf/GenerateRunResponsePlan.java) compiles the pinned Bazel descriptors into a TruffleData RPC plan. It checks the method path, stream direction, types and field presence before emitting constant tags. [RunResponseCodec](RunResponseCodec.java) writes stdout and stderr into a sized buffer and lets gRPC drain it directly. Bazel's generated marshaller handles status, extensions, unknown fields and all other messages. The [wire tests](RunResponseCodecTest.java) compare exact bytes and exercise partial reads before each image build.
 
-**JSON.** The image binds Myna decode and release calls at build time. Starlark accepts arbitrary record shapes. [JsonBackend](JsonBackend.java) reads the native tape into values owned by the caller and closes the document. Unsupported inputs, duplicate keys and syntax errors go through Bazel's decoder to preserve defaults and diagnostics. Build with `--no-json-cells` to compare direct TruffleData calls. The CLI's standalone package host has no matching native data boundary.
+**JSON decoding.** The image binds Myna decode and release calls at build time. Starlark accepts arbitrary record shapes, so the [adapter](JsonBackend.java) uses TruffleData's single-pass `TapeSink` export. It preallocates lists and dictionaries from container counts, accepts typed integers directly and checks the decoded bytes before reusing a field name from a previous record. Each container belongs to the caller's Starlark thread. No view into native storage survives document close.
+
+The tape represents both integer `-0` and floating-point `-0.0` as negative zero. Banda sends these documents back through Bazel's decoder to preserve their types. Duplicate keys, malformed inputs and unsupported encodings or sizes also use Bazel's decoder to preserve defaults and diagnostics. Build with `--no-json-cells` to compare direct TruffleData calls.
+
+**JSON encoding.** The [Bazel overlay](json/starlark.patch) copies strings without escapes or surrogates in one append. Bazel handles escaping, deterministic key ordering and custom values. TruffleData 0.29's `writeCompact` operates on an existing JSON document. It cannot serialize an arbitrary mutable Starlark value. See the [isolated profiles](../../tools/codspeed#isolated-json-benchmark) for separate parsing, decoding and encoding measurements. These paths run inside Banda. The standalone library has no matching native data boundary.
 
 Use any of these runtime controls separately. They select the stock channel on the packaged Netty version, the generated protobuf marshaller and the Bazel JSON decoder, respectively.
 
@@ -82,7 +86,7 @@ integration/native/check-rpc dist/bazel-native
 integration/native/remote/check dist/bazel-native
 ```
 
-[check-rpc](check-rpc) checks multi-chunk output, errors, malformed JSON with a default and trace markers across separate daemons. Use `--static-musl` for musl. Set `--host_jvm_args=-Dtrufflestar.rpc.trace=true` to inspect the selected routes in `java.log`.
+[check-rpc](check-rpc) checks multi-chunk output, errors, malformed JSON with a default, mutable nested records, signed zero, key order and trace markers across separate daemons. Use `--static-musl` for musl. Set `--host_jvm_args=-Dtrufflestar.rpc.trace=true` to inspect the selected routes in `java.log`.
 
 To isolate JSON without compiling Banda, build `//:trufflestar` first. Set `JDK` to the extracted Elide GraalVM home and `FORK` to the extracted Bazel source root.
 

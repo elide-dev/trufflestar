@@ -19,6 +19,15 @@ def check(binary, work, bemo, native_json):
     rows = json.decode('[{"name":"chunk","id":0,"checks":[true,null]}]')
     if rows[0]["checks"] != [True, None] or json.decode("[1,", "default") != "default":
         fail("json.decode failed")
+    if json.encode(rows[0]) != '{"checks":[true,null],"id":0,"name":"chunk"}':
+        fail("json.encode failed")
+    values = json.decode('[{"x":[]},{"y":[]},{"y":[18446744073709551616]}]')
+    values[1]["y"].append(1)
+    if values != [{"x":[]}, {"y":[1]}, {"y":[18446744073709551616]}]:
+        fail("JSON records shared state or changed values")
+    zeros = json.decode("[-0, -0.0]")
+    if type(zeros[0]) != "int" or type(zeros[1]) != "float":
+        fail("incorrect JSON negative zero type")
     return rows[0]["name"] + "_0000" + str(rows[0]["id"])
 """
     )

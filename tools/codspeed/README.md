@@ -68,7 +68,8 @@ tools/codspeed/banda --warm -- --skip-upload
 
 Use `--binary PATH` to select another local Banda. Put CodSpeed flags after
 `--`. For example, `tools/codspeed/banda --package json -- --skip-upload`
-isolates the JSON pair. The wrapper checks results before sampling and runs
+runs the single-manifest JSON pair. Use `--package json_many` for 64 decodes
+in one query. The wrapper checks results before sampling and runs
 the executable directly from a fixed working directory.
 
 * **Batch** copies the fixture into a temporary workspace and primes the
@@ -77,10 +78,11 @@ the executable directly from a fixed working directory.
   downloader policy. Disabling repository downloads alone still allowed
   module registry requests in the initial profile. The manifest,
   loop and hot-function queries each compare workspace mode with Bazel's
-  built-in evaluator. The JSON pair decodes 2,000 dependency records with
-  the default decoder and with `-Dtrufflestar.json=false`. Only compare the
-  decoders on an image that passes `integration/native/check-rpc` with native
-  JSON enabled. This measures a whole query, including input construction,
+  built-in evaluator. The JSON pairs decode 2,000 dependency records with
+  the default decoder and with `-Dtrufflestar.json=false`. Before sampling,
+  the runner checks the native decoder trace in the default process and
+  verifies its absence in the control. A binary without TruffleData JSON
+  cannot run this pair. This measures a whole query, including input construction,
   Starlark value conversion and startup. Batch bypasses gRPC.
 * **Warm** builds the C++ sample once, checks its output, repeats the
   unchanged build and verifies the same server PID and executable output.
@@ -91,8 +93,9 @@ the executable directly from a fixed working directory.
 
 For Linux AMD64 CI, dispatch [Native Bazel benchmarks](../../.github/workflows/benchmarks.yml)
 on trusted main with `profile_banda` selected alone. The build job creates
-a dedicated PGO executable with symbols. A separate hosted job verifies its
-checksum, validates the eight batch cases and uploads profiles via OIDC.
+a dedicated PGO executable with symbols and an isolated JSON benchmark.
+A separate hosted job verifies both checksums, validates ten batch cases
+and five isolated JSON cases, and uploads profiles via OIDC.
 The profiling artifact expires after one day. This path skips both the
 release bundle and the hardware benchmark report. Warm profiling remains
 a local command.
@@ -106,21 +109,70 @@ host. Compare the matching benchmark names in CodSpeed, inspect the named
 frames in the flamegraphs and repeat noisy runs. Keep release measurements
 separate because profiling retains symbols and disables EE obfuscation.
 
-### macOS ARM64 measurements
+### Isolated JSON benchmark
+
+This [native benchmark](../../integration/native/json/JsonBenchmark.java)
+links Bazel 9.4.0's original JSON implementation and the patched version into
+one process. Each sample constructs an ASCII manifest with 2,000 dependencies
+once, then performs 64 operations. The benchmark uses Bazel's byte-string
+semantics. Both encoders start from the same stock-decoded Starlark value.
+The parse-only case opens and closes the native tape and checks the record
+count. Both decode cases construct mutable Starlark values and check the last
+record. A [preflight](json_cases.py) checks the selected decoder with tracing
+enabled. Tracing is off during measurement.
+
+Use the [verified source archive](../../README.md#build-banda-from-source)
+and the Elide LLVM prefix from the [optimized build](../../integration/native/README.md#optimized-build).
+Set `FORK` to the extracted Bazel source root and `JDK` to the Elide .16 EE
+home. Use a new output directory for each build.
+
+```sh
+bazel --nohome_rc build --config=local //:trufflestar
+server="$(bazel --nohome_rc info --config=local install_base)/A-server.jar"
+integration/native/json/check --jdk "$JDK" --fork "$FORK" --server "$server"
+integration/native/json/benchmark --jdk "$JDK" --fork "$FORK" --server "$server" \
+  --toolchain "$ELIDE_TOOLCHAIN" --output dist/json-profile
+codspeed run -m walltime --enable-profiler --skip-upload --config dist/json-profile/codspeed.yml
+```
+
+On an M5 Max with 48 GiB running macOS 26.6.2, the isolated image used
+Shenandoah, `-O3`, Myna cells, Elide LLVM ThinLTO and local symbols without
+PGO. Times include one process launch per 64 operations.
+
+| Operation | [Original adapter](https://app.codspeed.io/elide-dev/trufflestar/runs/6b304f025ef89180edb7f559) | [Single pass](https://app.codspeed.io/elide-dev/trufflestar/runs/6b304f605ef89180edb7f565) | [Single pass with key reuse by position](https://app.codspeed.io/elide-dev/trufflestar/runs/6b304fc75ef89180edb7f579) |
+| --- | ---: | ---: | ---: |
+| TruffleData parse only | 15.6 ms | 15.3 ms | 14.9 ms |
+| TruffleData to Starlark | 101.1 ms | 66.6 ms | **45.1 ms** |
+| Bazel to Starlark | 90.7 ms | 94.7 ms | 92.2 ms |
+| Bazel encode | 67.6 ms | 67.8 ms | 67.1 ms |
+| Banda encode | — | — | **56.8 ms** |
+
+The [paired comparison](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b304f025ef89180edb7f559..6b304fc75ef89180edb7f579)
+shows a 2.2× speedup in TruffleData-to-Starlark conversion including parsing.
+The first profile showed recursive materialization, number reparsing and
+repeated string conversions. The [adapter](../../integration/native/JsonBackend.java)
+now fills pre-sized containers in one pass. The second profile exposed
+per-key hashing and method handle calls for ASCII strings. The final version
+checks repeated keys by position and uses the tape's ASCII string path.
+The [encoder](../../integration/native/json/starlark.patch) copies plain strings
+in bulk. These measurements cover this document shape. They do not predict
+total build time or performance on escape-heavy data.
+
+### macOS ARM64 query and build measurements
 
 On an M5 Max with 48 GiB running macOS 26.6.2, the
 [offline batch profile](https://app.codspeed.io/elide-dev/trufflestar/runs/6b304daf5ef89180edb7f528)
 used the Elide .16 EE Shenandoah PGO image with symbols and ThinLTO.
-The first three rows compare evaluators. The last changes only the JSON
-decoder. Each value includes a fresh process and one query.
+Each value includes a fresh process and one query.
 
 | Query | Workspace (ms) | Built-in (ms) |
 | --- | ---: | ---: |
 | Manifest | 178.9 | 181.0 |
 | Hot function | 190.9 | 188.4 |
 | Comprehensions | 197.7 | 196.3 |
-| JSON with the original TruffleData adapter vs Bazel | 181.8 | 182.5 |
 
+With the same workspace evaluator, the JSON query took 181.8 ms with the
+original TruffleData adapter and 182.5 ms with the Bazel decoder.
 The JSON flamegraph showed both the native parser and our conversion code.
 The query measured too much unrelated work to distinguish their costs.
 The [warm client profile](https://app.codspeed.io/elide-dev/trufflestar/runs/6b304dc7930494c4554f2149)

@@ -326,7 +326,10 @@ def collect_profile(work, binary, *, heap=False):
     module = workspace / "app/defs.bzl"
     module.write_text(
         "def greeting_sources():\n"
-        """    return json.decode('{"sources":["greeting.cc"]}')["sources"]\n"""
+        """    files = json.decode('[{"path":"greeting.h","kind":0},{"path":"greeting.cc","kind":1}]')\n"""
+        """    if json.encode(files[1]) != '{"kind":1,"path":"greeting.cc"}':\n"""
+        """        fail("incorrect source metadata")\n"""
+        """    return [f["path"] for f in files if f["kind"]]\n"""
     )
     source.write_text(
         'load(":defs.bzl", "greeting_sources")\n'

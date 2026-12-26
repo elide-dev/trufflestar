@@ -62,7 +62,7 @@ def check(work, args):
     if not target:
         sys.exit("No TruffleData JSON library for this platform")
     jars, _ = rpc.dependencies(work, None)
-    jars.extend(args.runfiles.glob("*/org/graalvm/**/*.jar"))
+    jars.extend(json_backend.runtime_jars(args.runfiles))
     if args.native:
         if args.toolchain:
             elide_llvm.validate(args.toolchain)

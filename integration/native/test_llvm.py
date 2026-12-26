@@ -23,6 +23,16 @@ class NativeLinkTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Missing .*manifest.json"):
             elide_llvm.validate(self.root)
 
+    def test_json_runfiles(self):
+        with self.assertRaisesRegex(SystemExit, "Missing Truffle runtime"):
+            json_backend.runtime_jars(self.root)
+        runtime = (
+            self.root / "maven/org/graalvm/truffle/processed_truffle-runtime-25.jar"
+        )
+        runtime.parent.mkdir(parents=True)
+        runtime.touch()
+        self.assertEqual(json_backend.runtime_jars(self.root), [runtime])
+
     def test_bitcode_required(self):
         with patch.object(subprocess, "check_output", return_value="only .text"):
             with self.assertRaisesRegex(SystemExit, "Missing LLVM IR"):

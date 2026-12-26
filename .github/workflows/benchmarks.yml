@@ -201,17 +201,35 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      - name: Build and check isolated native JSON workloads
+        if: inputs.profile_banda
+        shell: bash
+        run: |
+          trap 'bazel shutdown' EXIT
+          mkdir -p "$RUNNER_TEMP"/{sdk,source}
+          archive=$(bazel cquery --config=local //:elide_ee_jdk --output=files)
+          tar -xzf "$(bazel info --config=local execution_root)/$archive" --strip-components=1 -C "$RUNNER_TEMP/sdk"
+          tar -xzf "$RUNNER_TEMP/bazel.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/source" \
+            --wildcards '*/src/main/java/net/starlark/java/lib/json/Json.java'
+          server="$(bazel info --config=local install_base)/A-server.jar"
+          runfiles="$(bazel info --config=local bazel-bin)/trufflestar.runfiles"
+          args=(--jdk "$RUNNER_TEMP/sdk" --fork "$RUNNER_TEMP/source" --server "$server" --runfiles "$runfiles")
+          integration/native/json/check "${args[@]}"
+          integration/native/json/benchmark "${args[@]}" --toolchain "$ELIDE_TOOLCHAIN" --output dist/json
+          cp dist/json/json-bench dist/
+
       - name: Stage profiling build separately from release artifacts
         if: inputs.profile_banda
         run: |
           cd dist
-          sha256sum bazel-native > SHA256SUMS
+          sha256sum bazel-native json-bench > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.profile_banda
         with:
           name: banda-codspeed-linux-amd64
           path: |
             dist/bazel-native
+            dist/json-bench
             dist/SHA256SUMS
           compression-level: 0
           retention-days: 1
@@ -235,11 +253,12 @@ jobs:
         with:
           name: banda-codspeed-linux-amd64
           path: dist
-      - name: Verify checksum and all eight query results
+      - name: Verify checksums, ten queries and five JSON workloads
         run: |
           (cd dist && sha256sum --check SHA256SUMS)
-          chmod +x dist/bazel-native
-          tools/codspeed/banda --binary dist/bazel-native --batch-config-dir dist/codspeed-ci
+          chmod +x dist/bazel-native dist/json-bench
+          tools/codspeed/banda --binary dist/bazel-native --batch-config-dir dist/codspeed-ci \
+            --json-benchmark dist/json-bench
       - name: Profile batch queries
         uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         env:

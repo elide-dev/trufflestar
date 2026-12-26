@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 
+from json_cases import json_cases
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent))
@@ -88,20 +90,19 @@ def batch(args, work, startup):
         ("hot", "hot_1250025000"),
         ("loop", "loop_8394000"),
         ("json", "json_4000"),
+        ("json_many", "checked_2144"),
     ]:
         if args.package and args.package != package:
             continue
         modes = [("workspace", []), ("built-in", [BUILTIN])]
-        if package == "json":
+        decoding = package in ("json", "json_many")
+        if decoding:
             modes = [
                 ("default decoder", []),
                 ("Bazel decoder", ["--host_jvm_args=-Dtrufflestar.json=false"]),
             ]
         for mode, flags in modes:
-            command = [
-                *startup,
-                "--batch",
-                *flags,
+            query = [
                 "query",
                 "--noshow_progress",
                 "--repository_disable_download",
@@ -109,10 +110,21 @@ def batch(args, work, startup):
                 "--lockfile_mode=error",
                 f"//{package}:all",
             ]
-            output = subprocess.check_output(command, cwd=workspace, text=True)
+            command = [*startup, "--batch", *flags]
+            trace = ["--host_jvm_args=-Dtrufflestar.rpc.trace=true"] if decoding else []
+            output = subprocess.check_output(
+                [*command, *trace, *query], cwd=workspace, text=True
+            )
             if output.strip() != f"//{package}:{expected}":
                 sys.exit(f"Incorrect {mode} {package} targets: {output!r}")
-            cases.append((f"batch {package} / {mode}", command))
+            if decoding:
+                log = (work / "output/java.log").read_text(errors="replace")
+                native = "TruffleData decoded JSON" in log
+                if native != (mode == "default decoder"):
+                    sys.exit(f"Unexpected JSON backend for {package} / {mode}")
+            cases.append((f"batch {package} / {mode}", [*command, *query]))
+    if args.json_benchmark:
+        cases.extend(json_cases(args.json_benchmark))
     profile(args, work, workspace, cases)
 
 
@@ -164,7 +176,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "dist/banda-profiling")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--package", choices=("manifest", "hot", "loop", "json"))
+    selection.add_argument(
+        "--json-benchmark",
+        type=Path,
+        help="include isolated JSON profiles from the given native benchmark",
+    )
+    selection.add_argument(
+        "--package", choices=("manifest", "hot", "loop", "json", "json_many")
+    )
     selection.add_argument(
         "--warm", action="store_true", help="repeat C++ builds in one daemon"
     )

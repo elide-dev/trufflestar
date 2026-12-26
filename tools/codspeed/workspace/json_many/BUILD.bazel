@@ -1,0 +1,3 @@
+load("//json:lockfile.bzl", "repeated")
+
+repeated()

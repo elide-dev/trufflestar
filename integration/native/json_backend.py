@@ -70,6 +70,15 @@ def java_jars(work, *, cells=True):
     return [fetch(work, module) for module in modules]
 
 
+def runtime_jars(runfiles):
+    jars = sorted(runfiles.resolve().glob("*/org/graalvm/**/*.jar"))
+    if not any("truffle-runtime-" in jar.name for jar in jars):
+        raise SystemExit(
+            f"Missing Truffle runtime in {runfiles}. Build //:trufflestar first."
+        )
+    return jars
+
+
 def dependencies(work, target, *, cells=True, toolchain=None):
     if not target:
         return [], []
@@ -82,7 +91,7 @@ def dependencies(work, target, *, cells=True, toolchain=None):
     flags = [
         # The Truffle feature places generated tape interop exports in the image heap.
         "--initialize-at-build-time=dev.elide.truffledata",
-        "--initialize-at-run-time=net.starlark.java.lib.json.JsonBackend",
+        "--initialize-at-run-time=net.starlark.java.eval.JsonBackend",
         f"-H:CLibraryPath={library.parent.resolve()}",
     ]
     if arch.startswith("linux-"):
@@ -119,6 +128,6 @@ def sources(work, fork):
     source = fork / "src/main/java/net/starlark/java/lib/json/Json.java"
     patched = work / "Json.java"
     subprocess.run(
-        ["patch", "-o", patched, source, HERE / "json/decode.patch"], check=True
+        ["patch", "-o", patched, source, HERE / "json/starlark.patch"], check=True
     )
     return [patched, HERE / "JsonBackend.java"]
