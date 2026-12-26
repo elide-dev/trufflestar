@@ -6,7 +6,9 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 
 ## Next parallel batch
 
-All 48 items have evidence for their stated scope. Add a row with a reproducer and acceptance criteria for each new gap. Windows remains a scoped port.
+Start with PERF-03. Use the [CodSpeed fixtures](tools/codspeed) to locate a native data operation worth accelerating. Add a decode-heavy fixture before trying [TruffleData Buffa](https://github.com/elide-dev/truffledata/tree/v0.29.0/protobuf-buffa). Buffa decodes protobuf, while the current command output path encodes it. Keep the existing Java writer as a control.
+
+Gate each new crate by explicit build selection and the payload's OS, CPU and libc. Pin the crate graph and native archive digests. Check for overlapping Rust runtimes, allocators, panic handlers and simdutf symbols with Bemo and TruffleData. The [Cosmo launcher](tools/banda/cosmo) should still build without Cargo or any new Rust libraries. It can carry independently verified native payloads unchanged.
 
 ## Worker contract
 
@@ -21,6 +23,7 @@ All 48 items have evidence for their stated scope. Add a row with a reproducer a
 <!-- tasks -->
 | ID | State | Needs | Exclusive writes | Exit test | Proof |
 | --- | --- | --- | --- | --- | --- |
+| PERF-03 | open | CORE-04 | integration/native/rust integration/native/build-bazel tools/codspeed/workspace | Profile optional Rust acceleration for TruffleData and other measured bottlenecks. Verify parity and error handling with each crate on and off, build Cosmo without Cargo, and compare CodSpeed profiles, memory and binary size before enabling any default. | - |
 | CORE-01 | done | - | BazelSmoke.java | Frozen module calls, fields, interruption and locations match the installed Bazel server on the smoke inputs. | integration/bazel/BazelSmoke.java |
 | CORE-02 | done | - | tools/corpus | Every pinned Go and rules_mx input has a protected static decision. | tools/corpus/baseline.tsv |
 | CORE-03 | done | - | tools/fuzz | Seeded, bounded programs agree with starlark-go or report an individual replay. | tools/fuzz/Differential.java |

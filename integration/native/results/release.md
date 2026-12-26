@@ -1,5 +1,7 @@
 # Banda Preview 7 candidate and TruffleStar CLI benchmarks
 
+These samples predate the CodSpeed optimizations, TruffleData 0.29.0 and Bemo 0.7.0. The original report is in [the earlier candidate tree](https://github.com/elide-dev/trufflestar/tree/d27f5f4/integration/native/results). See the [profiling guide](../../../tools/codspeed) for separate development measurements.
+
 On an Apple M5 Max, a BUILD edit on the TruffleCEL probe took **34.09 ms** with the candidate, **45.96 ms** with Preview 6 and **56.54 ms** with stock Bazel 9.4.0. Median sampled peak server memory during that edit fell from 775.5 MiB in Preview 6 to 473.3 MiB in the candidate.
 
 The candidate and Preview 6 were within 6 ms of each other on the first C++ build. **Unchanged C++ builds regressed by 23%** from 32.24 ms to 39.75 ms. The candidate's built-in evaluator took 40.03 ms on the same operation. Switching evaluators did little to change that result. Both native releases were faster than stock on this fixture.

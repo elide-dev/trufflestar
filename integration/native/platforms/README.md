@@ -2,6 +2,16 @@
 
 A cross-compiled client alone cannot qualify a host. Run the packaged executable on the target CPU and OS. Keep this separate from timing runs on the dedicated x86-64 benchmark runner.
 
+## Banda platform matrix
+
+| Host | AMD64 | ARM64 |
+| --- | --- | --- |
+| macOS | No native SDK in the pinned Elide release | Preview 6 published and tested on Apple silicon |
+| Linux | Preview 6 glibc and static musl, Haswell floor | Preview 6 glibc |
+| Windows | Experimental MSVC build path, pending native verification | No native SDK in the pinned Elide release |
+
+These are distribution targets for Banda. TruffleStar's standalone CLI is a development tool. [Elide .16 SDKs](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.16) determine which Native Image builds can run on each host. The [Cosmo experiment](../../../tools/banda/cosmo) packages the three available macOS and Linux glibc applications. It does not change a Linux server into a Darwin or Windows executable. A six-host bundle requires each native payload and a successful test on each host. The builder rejects an incomplete manifest with `--require-all`.
+
 ## Linux arm64
 
 Dispatch from trusted main using a fresh glibc build.
@@ -30,11 +40,14 @@ gh run download "$RUN_ID" -n verified-bazel-linux-arm64 -D "$OUT"
 
 The SHA-256 of the native executable is `dec6064f09bd2a82e7e220f5e632bae6a17dfaf7058b07b0f91723f9380f5c86`.
 
-## Windows port scope
+## Windows AMD64 qualification
 
-Windows is unqualified. Start with native x86-64 Windows on NTFS. A Linux run under WSL covers the Linux executable only.
+Run [windows.yml](../../../.github/workflows/windows.yml) manually on a branch containing the port. The job verifies the Bazel and Elide EE inputs, configures the MSVC x64 toolchain, shortens build paths and invokes the native builder. PGO is on by default. To run in a local x64 Visual Studio developer prompt with Git, patch, curl, Python and Bazel 9.4.0 available, use the same [source archive](../../../README.md#build-banda-from-source).
 
-1. Pin a supported Windows GraalVM distribution and matching Bazel client sources. Teach [client_build.py](../client_build.py) to select the Windows compiler, linker and runtime libraries. Its non-Darwin optimization path currently assumes ELF linker flags. Start without PGO or ThinLTO.
-2. Port the [client launch path](../client.patch) and [archive writer](../build-bazel) together. Package and locate `bazel-server.exe` and the required DLLs. Check PE executable extraction, UTF-16 paths with spaces, argument quoting, file locks and concurrent first launch.
-3. Audit JNI resources in [metadata.py](../metadata.py), including compression, filesystem and local transport libraries. Verify TLS trust and remote execution with the loopback fixture. Fail if startup needs a JVM.
-4. Adapt shell-dependent fixtures to Windows tools. Run batch and daemon builds with stock and native binaries on the same host. Verify junctions, runfiles, edits, persistent worker reuse, cancellation, shutdown and deletion of the output base. Require explicit evidence of the selected Windows sandbox before claiming isolation.
+```powershell
+python integration/native/build-bazel --windows-amd64 --ee --no-obfuscate --pgo --bazel-archive C:\ts\bazel.tar.gz --output dist/banda.exe
+```
+
+The port selects Serial GC because the [Elide Shenandoah feature](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.16/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/gc/shenandoah/ShenandoahFeature.java#L294-L296) supports macOS and Linux. Windows still requests continuations, lazy deoptimization and Truffle runtime compilation. The [Windows tests](../test_windows.py) cover inputs and packaging without running a Windows application.
+
+Keep Windows out of the release manifest until the packaged client and server pass on Windows itself. Exercise extraction on NTFS, UTF-16 paths with spaces, concurrent first launch, daemon reuse, edits, shutdown and cleanup. Compare stock and native queries, runfiles, sandbox and persistent worker behavior. A WSL run exercises the Linux payload.

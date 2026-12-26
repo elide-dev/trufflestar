@@ -11,7 +11,7 @@ bazel --nohome_rc test //... --config=local
 bazel --nohome_rc run --config=local //:trufflestar -- --package . examples/catalog
 ```
 
-The catalog prints four filegroups. See the [example and expected output](#run-standalone), [compatibility ledger](LEDGER.md) and [verification guide](tools/VERIFY.md).
+The catalog prints four filegroups. See the [example and expected output](#run-standalone), [compatibility ledger](LEDGER.md) and [verification guide](tools/VERIFY.md). See [CodSpeed profiles](tools/codspeed) for validated workloads, flamegraphs and the dictionary optimization.
 
 ## Try it inside Bazel
 
@@ -27,11 +27,13 @@ This checkout builds [**Preview 7 in development**](CHANGELOG.md). For published
 
 The [workspace backend](integration/bazel/TruffleEvaluator.java) lowers Bazel's resolved syntax into Truffle nodes. Skyframe owns dependency discovery and invalidation. Bazel supplies function frames, primitive operations, builtins, module identity and freezing. The standalone interpreter and exact-package mode use the separate PEG frontend. Results for one frontend do not establish coverage of the other.
 
+The [platform matrix](integration/native/platforms/README.md) tracks native builds for all six host combinations. The experimental [Banda Cosmo bundle](tools/banda/cosmo) carries the three available Preview 6 executables offline. TruffleStar itself ships as a library. Its CLI is for development and measurement.
+
 ### Build Banda from source
 
 For the optimized build with PGO and ThinLTO, follow the [release instructions](integration/native/README.md#optimized-build) after verifying the archive below. The default build uses CE.
 
-Use Bazelisk or Bazel 9.4.0, Python 3.9+ and the host C/C++ build tools. These commands build a self-extracting executable in a temporary tree. The script checks Shenandoah, verifies tier 2 compilation, compares queries with stock Bazel and runs a configurable `genrule` before saving the executable.
+Use Bazelisk or Bazel 9.4.0, Python 3.9+ and the host C/C++ build tools. Linux glibc builders also need `libc++-dev` and `libc++abi-dev` for the [TruffleData JSON backend](integration/native/README.md#daemon-transport-and-serialization). These commands build a self-extracting executable in a temporary tree. The script checks Shenandoah, verifies tier 2 compilation, compares queries with stock Bazel and runs a configurable `genrule` before saving the executable.
 
 ```sh
 curl -fLsS https://codeload.github.com/bazelbuild/bazel/tar.gz/ae695b6c4615882b8eb53c87ee9f324028f11776 \
