@@ -39,6 +39,9 @@ def profile(args, work, workspace, cases, env=None):
             }
         )
     )
+    if args.batch_config_dir:
+        print(f"Validated {len(cases)} batch cases and wrote {config}")
+        return
     codspeed = shutil.which("codspeed")
     if not codspeed:
         sys.exit("Install the CodSpeed CLI before profiling.")
@@ -60,7 +63,25 @@ def profile(args, work, workspace, cases, env=None):
 
 
 def batch(args, work, startup):
-    workspace = HERE / "workspace"
+    # --repository_disable_download does not cover registry metadata. Prime
+    # Bazel's module lock and cache once, then forbid network in every sample.
+    workspace = work / "workspace"
+    shutil.copytree(HERE / "workspace", workspace)
+    subprocess.run(
+        [
+            *startup,
+            "--batch",
+            "query",
+            "--noshow_progress",
+            "--lockfile_mode=update",
+            "//manifest:all",
+        ],
+        cwd=workspace,
+        stdout=subprocess.DEVNULL,
+        check=True,
+    )
+    policy = work / "no-downloads"
+    policy.write_text("block *\n")
     cases = []
     for package, expected in [
         ("manifest", "manifest_3000_999"),
@@ -84,7 +105,8 @@ def batch(args, work, startup):
                 "query",
                 "--noshow_progress",
                 "--repository_disable_download",
-                "--lockfile_mode=off",
+                f"--downloader_config={policy}",
+                "--lockfile_mode=error",
                 f"//{package}:all",
             ]
             output = subprocess.check_output(command, cwd=workspace, text=True)
@@ -98,9 +120,18 @@ def warm(args, work, startup):
     workspace = work / "sample"
     sample(workspace)
     env, flags = build_options()
-    if sys.platform == "darwin" and (brew := shutil.which("brew")):
-        # Keep Xcode first for the fixture, but let the profiler find Homebrew.
-        env["PATH"] += os.pathsep + str(Path(brew).parent)
+    if sys.platform == "darwin" and not args.check_only:
+        # Apple's protected /bin/bash prevents the profiler from attaching.
+        # Expose only the profiler's shell before the Xcode toolchain.
+        bash = shutil.which("bash")
+        if not bash or Path(bash).resolve() == Path("/bin/bash"):
+            sys.exit("Put Homebrew Bash first in PATH for macOS profiling.")
+        shell = work / "shell"
+        shell.mkdir()
+        (shell / "bash").symlink_to(Path(bash).resolve())
+        env["PATH"] = str(shell) + os.pathsep + env["PATH"]
+        if brew := shutil.which("brew"):
+            env["PATH"] += os.pathsep + str(Path(brew).parent)
 
     def invoke(*command):
         return subprocess.check_output(
@@ -141,6 +172,11 @@ def main():
         "--check-only", action="store_true", help="check fixtures without CodSpeed"
     )
     parser.add_argument(
+        "--batch-config-dir",
+        type=Path,
+        help="preflight queries and retain a new working directory for the CodSpeed action",
+    )
+    parser.add_argument(
         "runner_args",
         nargs=argparse.REMAINDER,
         help="after -- pass options to codspeed run",
@@ -148,14 +184,26 @@ def main():
     args = parser.parse_args()
     if args.runner_args[:1] == ["--"]:
         args.runner_args.pop(0)
-    with tempfile.TemporaryDirectory(prefix="banda-codspeed-") as tmp:
-        work = Path(tmp)
+
+    def execute(work):
         startup = [
             str(args.binary.resolve(strict=True)),
             "--ignore_all_rc_files",
             f"--output_base={work}/output",
         ]
         (warm if args.warm else batch)(args, work, startup)
+
+    if args.batch_config_dir:
+        if args.warm or args.check_only or args.runner_args:
+            parser.error(
+                "--batch-config-dir only prepares batch queries for another runner"
+            )
+        work = args.batch_config_dir.resolve()
+        work.mkdir(parents=True)
+        execute(work)
+    else:
+        with tempfile.TemporaryDirectory(prefix="banda-codspeed-") as tmp:
+            execute(Path(tmp))
 
 
 if __name__ == "__main__":

@@ -442,6 +442,37 @@ def g1_host_supported():
     )
 
 
+def check_g1(work, fork, jdk, jars):
+    # A G1 image can link and run guest code yet expose no collector beans.
+    # Fail before compiling the Bazel client or either full server image.
+    probe = work / "g1-probe"
+    probe.mkdir()
+    run(
+        jdk / "bin/javac",
+        "-proc:none",
+        "-d",
+        probe,
+        fork / JAVA / "metrics/GarbageCollectionMetricsUtils.java",
+        HERE / "G1Compatibility.java",
+    )
+    binary = probe / "check-g1"
+    run(
+        jdk / "bin/native-image",
+        "-Ob",
+        "--gc=G1",
+        "--parallelism=3",
+        "-J-Xmx4g",
+        "-cp",
+        os.pathsep.join(map(str, [probe, *jars])),
+        "-o",
+        binary,
+        "dev.trufflestar.bazel.G1Compatibility",
+        cwd=probe,
+    )
+    if subprocess.run([binary]).returncode:
+        sys.exit("G1 preflight failed before PGO training")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -588,6 +619,8 @@ def main():
         if args.static_musl:
             run("patch", "-p1", "-i", HERE / "musl.patch", cwd=fork)
         install, jdk, jars = dependencies(work, ee=ee)
+        if args.experimental_g1:
+            check_g1(work, fork, jdk, jars)
         config = train(work, jdk)
         supplement(
             install / "A-server.jar",

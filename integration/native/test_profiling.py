@@ -18,6 +18,24 @@ BUILD = runpy.run_path(str(BUILDER))
 
 
 class ProfilingTest(unittest.TestCase):
+    def test_g1_requires_a_tenured_collector_before_training(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(subprocess, "run") as run,
+        ):
+            work = Path(directory)
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(SystemExit, "G1 preflight failed"):
+                BUILD["check_g1"](work, work / "fork", work / "jdk", [])
+            javac, image, probe = [call.args[0] for call in run.call_args_list]
+            self.assertTrue(
+                any(
+                    str(p).endswith("GarbageCollectionMetricsUtils.java") for p in javac
+                )
+            )
+            self.assertIn("--gc=G1", image)
+            self.assertEqual(probe, [work / "g1-probe/check-g1"])
+
     def test_collector_in_pgo_images(self):
         compile_server = BUILD["compile_server"]
         for g1 in (False, True):

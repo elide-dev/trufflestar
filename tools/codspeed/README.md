@@ -8,7 +8,8 @@ packaged executables on real projects.
 
 Use CodSpeed CLI 5.8.3, Bazel 9.4.0 or Bazelisk, a C/C++ toolchain, Python 3
 and `nm`. Run from the root of a TruffleStar checkout. On macOS install Bash
-with Homebrew. On Linux use a host with systemd and access to perf counters.
+with Homebrew and put it ahead of /bin/bash in PATH. macOS prevents the
+profiler from attaching through the protected system shell. On Linux use a host with systemd and access to perf counters.
 Run `codspeed auth login` for [uploaded runs](https://app.codspeed.io/elide-dev/trufflestar).
 Omit `--skip-upload` in the examples to upload measurements and profiles.
 Check the repository and branch before uploading. Profiles can include
@@ -39,6 +40,14 @@ The evaluator now detaches shared storage once and updates the owned map.
 CodSpeed reported no significant change for catalog or comprehensions.
 This result applies to that standalone fixture only.
 
+A separate [comparison for lazy ranges](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b304d475ef89180edb7f51b..6b304d5e5ef89180edb7f51e)
+measured **32.4 ms to 29.0 ms** for comprehensions on the same Mac.
+CodSpeed reported an 11.48% improvement and no significant change for the
+other two cases. The first comparison during a concurrent native build was
+inconclusive. The linked repeat ran after compilation. The range test also
+checks that a guest step limit can interrupt a comprehension over 2,147,483,647
+elements without materializing the input first.
+
 The [workflow](../../.github/workflows/codspeed.yml) runs the three cases
 on trusted main pushes and manual dispatch. It uses OIDC and enables the
 walltime profiler. Keep runner versions and fixture inputs fixed across a pair.
@@ -62,7 +71,11 @@ Use `--binary PATH` to select another local Banda. Put CodSpeed flags after
 isolates the JSON pair. The wrapper checks results before sampling and runs
 the executable directly from a fixed working directory.
 
-* **Batch** runs a fresh process against a primed installation. The manifest,
+* **Batch** copies the fixture into a temporary workspace and primes the
+  module lockfile and registry cache outside measurement. This setup can
+  need network access. Measured queries use a strict lockfile and a blocking
+  downloader policy. Disabling repository downloads alone still allowed
+  module registry requests in the initial profile. The manifest,
   loop and hot-function queries each compare workspace mode with Bazel's
   built-in evaluator. The JSON pair decodes 2,000 dependency records with
   the default decoder and with `-Dtrufflestar.json=false`. Only compare the
@@ -76,9 +89,48 @@ the executable directly from a fixed working directory.
   [daemon tracing](../../integration/native/README.md#diagnose-unchanged-builds)
   for that. The fixture overlaps with PGO training.
 
-For an experimental G1 comparison, add `--experimental-g1` to the build command and choose `--output dist/banda-g1-profiling`. Repeat the runs with `--binary dist/banda-g1-profiling`. Keep both profiles. [Elide .16 requires platform-bound virtual threads with G1](../../integration/native/README.md#optimized-build), so this tests the combined runtime configuration.
+For Linux AMD64 CI, dispatch [Native Bazel benchmarks](../../.github/workflows/benchmarks.yml)
+on trusted main with `profile_banda` selected alone. The build job creates
+a dedicated PGO executable with symbols. A separate hosted job verifies its
+checksum, validates the eight batch cases and uploads profiles via OIDC.
+The profiling artifact expires after one day. This path skips both the
+release bundle and the hardware benchmark report. Warm profiling remains
+a local command.
+
+Use Shenandoah for the current SDK. The [G1 preflight](../../integration/native/README.md#optimized-build)
+detects missing collector notifications on the tested .16 release. Reporting
+a G1 comparison requires an SDK that can start the complete server.
 
 For a change, run the same commands on both revisions on an otherwise idle
 host. Compare the matching benchmark names in CodSpeed, inspect the named
 frames in the flamegraphs and repeat noisy runs. Keep release measurements
 separate because profiling retains symbols and disables EE obfuscation.
+
+### macOS ARM64 measurements
+
+On an M5 Max with 48 GiB running macOS 26.6.2, the
+[offline batch profile](https://app.codspeed.io/elide-dev/trufflestar/runs/6b304daf5ef89180edb7f528)
+used the Elide .16 EE Shenandoah PGO image with symbols and ThinLTO.
+The first three rows compare evaluators. The last changes only the JSON
+decoder. Each value includes a fresh process and one query.
+
+| Query | Workspace (ms) | Built-in (ms) |
+| --- | ---: | ---: |
+| Manifest | 178.9 | 181.0 |
+| Hot function | 190.9 | 188.4 |
+| Comprehensions | 197.7 | 196.3 |
+| JSON with the original TruffleData adapter vs Bazel | 181.8 | 182.5 |
+
+The JSON flamegraph showed both the native parser and our conversion code.
+The query measured too much unrelated work to distinguish their costs.
+The [warm client profile](https://app.codspeed.io/elide-dev/trufflestar/runs/6b304dc7930494c4554f2149)
+measured 33.9 ms for the unchanged C++ build. Most client time was spent
+waiting for the daemon.
+
+For the same C++ target, a separate [stripped binary comparison](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b304dee5ef89180edb7f531..6b304e025ef89180edb7f536)
+measured 34.0 ms for published Preview 6 and 30.8 ms for the local Preview 7
+candidate. The [reverse-order repeat](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b304e545ef89180edb7f547..6b304e415ef89180edb7f541)
+measured 33.5 and 31.9 ms. CodSpeed classified the repeat as unchanged.
+Both pairs predate the single-pass JSON adapter. This candidate retained
+client frame pointers and reused a server PGO profile collected before
+switching the native library archives to ThinLTO.
