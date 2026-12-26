@@ -1,23 +1,31 @@
 [
   [
-    "https://repo.maven.apache.org/maven2/dev/elide/bemo/bemo-api/0.6.1/bemo-api-0.6.1.jar",
-    "ad550f342fb6fa5a479e31de4548d8176a4572c5369148f8a0dcebe52b77a120"
+    "https://maven.elide.dev/dev/elide/bemo/bemo-api/0.7.0/bemo-api-0.7.0.jar",
+    "f0b573a62ba0a27fe5f74c5a2d06775463c06204c9a6978aafa08a18aaad0c8b"
   ],
   [
-    "https://repo.maven.apache.org/maven2/dev/elide/bemo/bemo-netty/0.6.1/bemo-netty-0.6.1.jar",
-    "c1d62e92578071f6c658911cb980078f251ca169cbf3504b1ab9f56af3a46cd3"
+    "https://maven.elide.dev/dev/elide/bemo/bemo-netty/0.7.0/bemo-netty-0.7.0.jar",
+    "03158b394f4bdb8b9e70e5ce055ab632eab3eafb8913173bb696a7418ab5e18b"
   ],
   [
-    "https://repo.maven.apache.org/maven2/dev/elide/bemo/bemo-native-image/0.6.1/bemo-native-image-0.6.1.jar",
-    "c651daa383e92185f97b02e65d1ac68e12af2bd841fb8f19db54076454119465"
+    "https://maven.elide.dev/dev/elide/bemo/bemo-native-image/0.7.0/bemo-native-image-0.7.0.jar",
+    "62cb9129f1320af2627d0376530c7020badfb57f0b0c9ce3b6a9c9f2be011ba3"
   ],
   [
-    "https://repo.maven.apache.org/maven2/dev/elide/bemo/bemo-native-image/0.6.1/bemo-native-image-0.6.1-linux-x86_64-gnu.jar",
-    "13f782fa2206580ba12b09d9d25faaffca2942cf6f4c741727ec77ec3cadeb7c"
+    "https://maven.elide.dev/dev/elide/bemo/bemo-native-image/0.7.0/bemo-native-image-0.7.0-linux-x86_64-gnu.jar",
+    "beb9f1b77a623f52630e3cdf40f7ad82eb0f01f93d7531f7c27222ee42a7b189"
   ],
   [
-    "https://repo.maven.apache.org/maven2/dev/elide/bemo/bemo-native-image/0.6.1/bemo-native-image-0.6.1-osx-aarch64.jar",
-    "61f8d99e34bfea7a8a1e82a4e1460dfa17b33d98693fb03e6dc2272e6efe7f5f"
+    "https://maven.elide.dev/dev/elide/bemo/bemo-native-image/0.7.0/bemo-native-image-0.7.0-linux-x86_64-gnu-thinlto.jar",
+    "803fcd5e55ae980b30b9647ede4380a89ed2205ffcd6db9532e9b2cbd5599b30"
+  ],
+  [
+    "https://maven.elide.dev/dev/elide/bemo/bemo-native-image/0.7.0/bemo-native-image-0.7.0-osx-aarch64.jar",
+    "15f2373129523b7717fa751d1e77360aa204fd4480a9da0ec5b51bbcba4e9358"
+  ],
+  [
+    "https://maven.elide.dev/dev/elide/bemo/bemo-native-image/0.7.0/bemo-native-image-0.7.0-osx-aarch64-thinlto.jar",
+    "9c9b20eae878c8e415eaedb65d35e67ed951c58d705892f253fcf9534323558e"
   ],
   [
     "https://repo.maven.apache.org/maven2/io/netty/netty-common/4.2.22.Final/netty-common-4.2.22.Final.jar",
@@ -84,11 +92,11 @@
     "74fdc42d0da477346d378211835cffdc226207c8218824261b6913665fddd4db"
   ],
   [
-    "https://maven.elide.dev/dev/elide/truffledata-core/0.23.0/truffledata-core-0.23.0.jar",
-    "afae3e2b7a5500c527d34c2dc83030bb710ec0fbbfe2281e1b6504c2ec4de68d"
+    "https://maven.elide.dev/dev/elide/truffledata-core/0.29.0/truffledata-core-0.29.0.jar",
+    "108c3a12475891399b342bbca9a4f39362e718f865127900f1c4014d81f8b21a"
   ],
   [
-    "https://maven.elide.dev/dev/elide/truffledata-protobuf-runtime/0.23.0/truffledata-protobuf-runtime-0.23.0.jar",
-    "6b9250607169ba3340298fc55dd8a94d37980563ec13c26425fc245312fe9b4a"
+    "https://maven.elide.dev/dev/elide/truffledata-protobuf-runtime/0.29.0/truffledata-protobuf-runtime-0.29.0.jar",
+    "68dd340881533a566bd727398a48ff304ca98b2570e23a07ba5ac0c2e7ac6c64"
   ]
 ]

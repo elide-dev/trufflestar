@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import sys
 from zipfile import ZipFile
 
 
@@ -68,6 +69,7 @@ def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=F
                     {"type": cls.replace("/", "."), "allDeclaredMethods": True}
                 )
     messages = {c.removesuffix("OrBuilder") for c in classes if c.endswith("OrBuilder")}
+    jni_package = "windows" if sys.platform == "win32" else "unix"
     for cls in sorted(classes):
         simple = cls.rpartition("/")[2]
         proto = cls.removesuffix("OrBuilder").removesuffix("$Builder") in messages
@@ -99,7 +101,7 @@ def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=F
                 {"type": cls.replace("/", "."), "allDeclaredFields": True}
             )
         if cls.startswith(
-            ("com/github/luben/zstd/", "com/google/devtools/build/lib/unix/")
+            ("com/github/luben/zstd/", f"com/google/devtools/build/lib/{jni_package}/")
         ):
             reflection.append(
                 {
@@ -169,6 +171,7 @@ def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=F
         for glob in (
             "main/native/**",
             "META-INF/native/**",
+            # This resource is named .so even in Bazel's Windows server JAR.
             "libzstd-jni.so",
             "macos/libasyncProfiler.so",
             "com/google/devtools/build/lib/bazel/rules/builtins_bzl.zip",

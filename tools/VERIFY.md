@@ -35,6 +35,7 @@ Ordinary builds keep intermediate outputs remote. `--config=download` retrieves 
 | Check | What a failure means |
 | --- | --- |
 | `tools/ledger check --base "$base"` | A dependency, proof, existing case or completion record is invalid. |
+| Native and Cosmo Python unit tests | A build option, platform guard, archive layout, digest or host selection changed. The tests use local fixtures. |
 | `bazel test --nocache_test_results //...` | The build or a test failed. The [language target](../BUILD.bazel) compiles with all 38 Trufflecheck 0.2.0 rules at error level. Only PackageHost gets filesystem access under the host-service rule. StarlarkEngine has local exceptions for embedding API calls. |
 | [`tools/corpus/check --base "$base"`](corpus/README.md) | A pinned input, Go decision, parse or lowering result changed. Review each improvement before promotion. |
 | [`tools/oracle/eval/check`](oracle/eval/README.md) | A complete Go fixture or the inventory of executed and excluded cases changed. |

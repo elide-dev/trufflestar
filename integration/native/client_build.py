@@ -5,6 +5,7 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import sys
 
 
 # Package names differ from the source targets for Bazel's embedded tools.
@@ -52,13 +53,17 @@ def _llvm_flags(toolchain, mac, arm, static_musl=False):
         f"--linkopt=-fuse-ld={tool('ld64.lld' if mac else 'ld.lld')}",
         "--linkopt=-Wl,--thinlto-jobs=6,--threads=6,--lto-O3",
     ]
+    if toolchain and not mac:
+        flags += [
+            "--repo_env=BAZEL_LINKLIBS=-lc++:-lc++abi:-lunwind:-lm",
+            "--linkopt=-Wl,--fat-lto-objects",
+        ]
     if static_musl:
         # Both the client and build-time generators like protoc use this
         # toolchain. The musl sysroot has no dynamic loader or libstdc++.
         flags += [
             "--dynamic_mode=off",
             "--repo_env=BAZEL_LINKOPTS=-static",
-            "--repo_env=BAZEL_LINKLIBS=-lc++:-lc++abi:-lunwind:-lm",
             # Keep the static runtime's debug sections out of each executable.
             "--linkopt=-Wl,--strip-all",
         ]
@@ -121,16 +126,23 @@ def compile_client(
     toolchain=None,
     static_musl=False,
     keep_symbols=False,
+    profiling=False,
 ):
     """Compile the C++ client in a patched Bazel source checkout."""
-    flags = []
+    windows = sys.platform == "win32"
+    flags = ["-c", "opt"] if windows else []
     if optimize or static_musl:
         flags = _optimized_flags(
             toolchain or os.environ.get("ELIDE_TOOLCHAIN"), static_musl
         )
-    if keep_symbols:
+    if keep_symbols or profiling:
         flags = [f for f in flags if f != "--linkopt=-Wl,--strip-all"]
         flags.append("--strip=never")
+    if profiling:
+        flags += [
+            "--copt=-fno-omit-frame-pointer",
+            "--copt=-mno-omit-leaf-frame-pointer",
+        ]
     targets = ["//src/main/cpp:client"]
     if static_musl:
         targets.extend(_MUSL_HELPERS.values())
@@ -140,7 +152,7 @@ def compile_client(
             "--batch",
             f"--output_base={work}/client-out",
             "build",
-            "--jobs=6",
+            "--jobs=3" if windows else "--jobs=6",
             "--repo_env=ANDROID_HOME=",
             "--symlink_prefix=bazel-",
             "--stamp",
@@ -151,4 +163,4 @@ def compile_client(
         cwd=fork,
         check=True,
     )
-    return fork / "bazel-bin/src/main/cpp/client"
+    return fork / "bazel-bin/src/main/cpp" / ("client.exe" if windows else "client")

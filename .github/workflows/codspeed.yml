@@ -1,0 +1,50 @@
+name: CodSpeed profiles
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/codspeed.yml'
+      - '.bazel*'
+      - BUILD.bazel
+      - MODULE.bazel
+      - MODULE.bazel.lock
+      - native.bzl
+      - codspeed.yml
+      - 'tools/codspeed/**'
+      - 'examples/**'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  evaluator:
+    if: github.repository == 'elide-dev/trufflestar' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the evaluator with symbols and check outputs and Tier 2
+        run: |
+          test "$(cat .bazelversion)" = 9.4.0
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bazel" \
+            https://releases.bazel.build/9.4.0/release/bazel-9.4.0-linux-x86_64
+          echo "f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685  $RUNNER_TEMP/bazel" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/bazel"
+          "$RUNNER_TEMP/bazel" --nohome_rc build --config=local //:trufflestar_profile
+          tools/codspeed/check
+      - name: Profile standalone evaluator workloads
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
+        env:
+          CODSPEED_PROFILER_ENABLED: 'true'
+        with:
+          mode: walltime
+          runner-version: '5.8.3'
+          config: codspeed.yml

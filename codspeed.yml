@@ -1,0 +1,12 @@
+# End-to-end standalone launches. Run with --mode walltime --enable-profiler.
+options:
+  warmup-time: 1s
+  min-time: 4s
+  max-time: 8s
+benchmarks:
+  - name: TruffleStar / catalog
+    exec: ./bazel-bin/trufflestar_profile --package . examples/catalog
+  - name: TruffleStar / comprehensions
+    exec: ./bazel-bin/trufflestar_profile --package tools/codspeed/workspace loop
+  - name: TruffleStar / artifact index
+    exec: ./bazel-bin/trufflestar_profile --package tools/codspeed/workspace manifest

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Compare Banda's patched decoder with the unmodified Bazel server via TruffleData FFM."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+
+def native_probe(work, jdk, jars, flags):
+    # Standalone probe of the exact production static bindings. Enable
+    # TruffleData's assertion counters only here, outside the shipping server.
+    classes = work / "classes"
+    cp = os.pathsep.join(map(str, [classes, *jars]))
+    binary = work / "json-cells"
+    subprocess.run(
+        [
+            jdk / "bin/javac",
+            "-proc:none",
+            "-cp",
+            cp,
+            "-d",
+            classes,
+            HERE / "JsonCellsProbe.java",
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            jdk / "bin/native-image",
+            "-Ob",
+            "-J-Xmx3g",
+            "--parallelism=2",
+            "--gc=shenandoah",
+            "-ea",
+            "-H:+UnlockExperimentalVMOptions",
+            *(flag for flag in flags if "net.starlark" not in flag),
+            "-H:-UnlockExperimentalVMOptions",
+            "-cp",
+            cp,
+            "-o",
+            binary,
+            "dev.elide.truffledata.json.JsonCellsProbe",
+        ],
+        check=True,
+    )
+    subprocess.run([binary], check=True)
+
+
+def check(work, args):
+    import elide_llvm
+    import json_backend
+    import rpc
+
+    target = json_backend.classifier(False)
+    if not target:
+        sys.exit("No TruffleData JSON library for this platform")
+    jars, _ = rpc.dependencies(work, None)
+    jars.extend(args.runfiles.glob("*/org/graalvm/**/*.jar"))
+    if args.native:
+        if args.toolchain:
+            elide_llvm.validate(args.toolchain)
+        native, flags = json_backend.dependencies(
+            work, target, toolchain=args.toolchain
+        )
+        jars.extend(native)
+        flags.extend(
+            elide_llvm.image_flags(args.toolchain)
+            if args.toolchain
+            else json_backend.linker_options(args.jdk)
+        )
+        return native_probe(work, args.jdk, jars, flags)
+
+    arch = json_backend.LOCK["classifiers"][target]
+    jars.extend(json_backend.java_jars(work))
+    suffix = "dylib" if arch.startswith("macos-") else "so"
+    library = json_backend.fetch(work, "json", f"-{arch}.{suffix}")
+    jars.extend(json_backend.fetch(work, module) for module in ("json-jvm", "tape-jvm"))
+    cp = os.pathsep.join(map(str, [work, args.server, *jars]))
+
+    # Keep Json from A-server.jar as the oracle. Give the patched class a different
+    # name and supply the same release's shared parser instead of the static entry.
+    source, backend = json_backend.sources(work, args.fork)
+    candidate = work / "CandidateJson.java"
+    body = re.sub(r"\bJson\b", "CandidateJson", source.read_text())
+    candidate.write_text(
+        body.replace(
+            "dev.elide.truffledata.json.JsonSvm::decode", "JsonBackendTest::decode"
+        )
+    )
+    subprocess.run(
+        [
+            args.jdk / "bin/javac",
+            "-proc:none",
+            "-cp",
+            cp,
+            "-d",
+            work,
+            backend,
+            candidate,
+            HERE / "JsonBackendTest.java",
+        ],
+        check=True,
+    )
+    cells = "-Dtruffledata.json.cells=true"
+    for options, count in (
+        ([cells], 1),
+        ([], 1),
+        ([cells, "-Dtrufflestar.json=false"], 0),
+    ):
+        process = subprocess.run(
+            [
+                args.jdk / "bin/java",
+                "-ea",
+                "--enable-native-access=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                "-Dtrufflestar.rpc.trace=true",
+                *options,
+                "-cp",
+                cp,
+                "net.starlark.java.lib.json.JsonBackendTest",
+                library,
+            ],
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if (
+            process.returncode
+            or process.stderr.count("TruffleData decoded JSON") != count
+        ):
+            sys.exit(
+                f"JSON parity or trace check failed with {options}\n{process.stderr}"
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jdk", type=Path, required=True)
+    parser.add_argument(
+        "--toolchain", type=Path, help="Elide LLVM prefix for a native ThinLTO probe"
+    )
+    parser.add_argument(
+        "--native",
+        action="store_true",
+        help="Build and run a standalone Native Image cells probe",
+    )
+    parser.add_argument("--fork", type=Path, help="Unpacked Bazel source tree")
+    parser.add_argument("--server", type=Path, help="Bazel's A-server.jar")
+    parser.add_argument(
+        "--runfiles",
+        type=Path,
+        default=HERE.parents[2] / "bazel-bin/trufflestar.runfiles",
+    )
+    args = parser.parse_args()
+    if args.toolchain:
+        args.toolchain = args.toolchain.resolve()
+    if not args.native and (not args.fork or not args.server):
+        parser.error("JVM parity checks require --fork and --server")
+    with tempfile.TemporaryDirectory() as directory:
+        check(Path(directory), args)

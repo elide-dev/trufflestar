@@ -69,7 +69,8 @@ jobs:
         run: |
           apt-get -qq -o Acquire::Retries=3 update
           apt-get -qq -y --no-install-recommends install ca-certificates curl git patch \
-            g++ binutils make file python3 zip unzip xz-utils zlib1g-dev pkg-config libxml2 libedit2 libtinfo6
+            g++ binutils make file python3 zip unzip xz-utils zlib1g-dev pkg-config libxml2 libedit2 libtinfo6 \
+            libc++-dev libc++abi-dev
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

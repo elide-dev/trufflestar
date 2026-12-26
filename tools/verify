@@ -87,6 +87,8 @@ def main():
         [sys.executable, "tools/test_ledger.py"],
         [sys.executable, "tools/corpus/test_check.py"],
         [sys.executable, "tools/trufflecheck/test_sarif.py"],
+        [sys.executable, "-m", "unittest", "discover", "-s", "integration/native"],
+        [sys.executable, "-m", "unittest", "discover", "-s", "tools/banda/cosmo"],
         ["bazel", "test", "--nocache_test_results", "--color=no", "//..."],
         ["tools/corpus/check", "--base", base],
         ["tools/check-bench"],

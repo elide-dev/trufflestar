@@ -1,0 +1,59 @@
+name: Windows x64 qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      pgo:
+        description: Train and rebuild the EE native server with PGO
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-amd64:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test Windows input selection and packaging
+        run: python -m unittest discover -s integration/native -p test_windows.py
+      - name: Build and check the native Windows executable
+        shell: pwsh
+        env:
+          PGO: ${{ inputs.pgo }}
+          PYTHONUTF8: "1"
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ((Get-Content .bazelversion) -ne "9.4.0") { throw "Update the pinned Windows inputs" }
+
+          # Keep Bazel's two output trees and Native Image's temporary paths short.
+          $root = Join-Path ([IO.Path]::GetPathRoot($env:RUNNER_TEMP)) "ts"
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $env:TEMP = $root
+          $env:TMP = $root
+          $env:TEST_TMPDIR = Join-Path $root "b"
+          $env:BAZEL_SH = "$env:ProgramFiles\Git\bin\bash.exe"
+          $env:PATH = "$root;$env:PATH;$env:ProgramFiles\Git\usr\bin;C:\msys64\usr\bin"
+          Get-Command patch.exe, tar.exe, curl.exe
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $env:BAZEL_VC = Join-Path $vs "VC"
+          $vcvars = Join-Path $env:BAZEL_VC "Auxiliary\Build\vcvarsall.bat"
+
+          function Get-VerifiedFile($url, $name, $sha256) {
+            $path = Join-Path $root $name
+            curl.exe -fsSL --retry 3 $url -o $path
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash $path -Algorithm SHA256).Hash -ne $sha256) {
+              throw "Could not verify $name"
+            }
+          }
+          Get-VerifiedFile "https://releases.bazel.build/9.4.0/release/bazel-9.4.0-windows-x86_64.exe" "bazel.exe" "eedf161b141e1ba74122030fc3e2887f704b27020b0a57af9374d85bc0f0240e"
+          Get-VerifiedFile "https://codeload.github.com/bazelbuild/bazel/tar.gz/ae695b6c4615882b8eb53c87ee9f324028f11776" "bazel.tar.gz" "0bd83cdc816029fc2fb999be1c1ffff4bc1efc819ea27e28839412231fb237b6"
+          $profileFlag = if ($env:PGO -eq "true") { "--pgo" } else { "" }
+          cmd.exe /d /c "call `"$vcvars`" x64 && python integration/native/build-bazel --windows-amd64 --ee --no-obfuscate $profileFlag --bazel-archive `"$root\bazel.tar.gz`" --output dist/banda.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Windows x64 qualification failed" }
+          Get-FileHash dist/banda.exe -Algorithm SHA256

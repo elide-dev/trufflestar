@@ -146,7 +146,7 @@
 
    GoToWorkspace(workspace_layout, workspace);
 
-@@ -1548,34 +1504,11 @@
+@@ -1548,34 +1504,15 @@
    }
 
    EnsureCorrectRunningVersion(startup_options, logging_info, blaze_server);
@@ -178,7 +178,11 @@
 -  // Investigate why and possibly remove this.
 -  server_exe_args[0] = server_exe.AsNativePath();
 -#endif
++#if defined(_WIN32)
++      startup_options.install_base.GetRelative("bazel-server.exe");
++#else
 +      startup_options.install_base.GetRelative("bazel-server");
++#endif
 +  const vector<string> server_exe_args = GetServerExeArgs(
 +      server_exe, archive_contents, install_md5, workspace, startup_options);
 

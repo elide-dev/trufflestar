@@ -12,7 +12,13 @@ HERE = Path(__file__).resolve().parent
 
 PLATFORMS = {
     ("Darwin", "arm64"): "osx-aarch64",
+    ("Darwin", "aarch64"): "osx-aarch64",
     ("Linux", "x86_64"): "linux-x86_64-gnu",
+    ("Linux", "amd64"): "linux-x86_64-gnu",
+}
+TRIPLES = {
+    "osx-aarch64": "aarch64-apple-darwin",
+    "linux-x86_64-gnu": "x86_64-unknown-linux-gnu",
 }
 
 
@@ -22,17 +28,52 @@ def classifier(musl):
     return PLATFORMS.get((platform.system(), platform.machine().lower()))
 
 
-def dependencies(work, target):
+def _stage_native(jar, directory, target, thinlto):
+    prefix = f"META-INF/native/{target}/"
+    variant = target + ("-thinlto" if thinlto else "")
+    path = (directory / "META-INF/native" / variant).resolve()
+    name = "libbemo_ffi_thinlto.a" if thinlto else "libbemo_ffi.a"
+    with ZipFile(jar) as bundle:
+        library = bundle.read(prefix + name)
+        if thinlto:
+            # The variant includes both bitcode and required native members.
+            try:
+                manifest = json.loads(bundle.read(prefix + "manifest.json"))
+                members = manifest["members"]["bitcode"]
+                valid = (
+                    manifest["schema"] == 1
+                    and manifest["target"] == TRIPLES[target]
+                    and manifest["archive"] == name
+                    and manifest["profile"] == "bitcode"
+                    and isinstance(members, list)
+                    and members
+                    and manifest["sha256"] == hashlib.sha256(library).hexdigest()
+                )
+            except (KeyError, TypeError, ValueError) as error:
+                raise SystemExit(f"Invalid ThinLTO manifest in {jar.name}") from error
+            if not valid:
+                raise SystemExit(f"Invalid ThinLTO manifest in {jar.name}")
+        path.mkdir(parents=True, exist_ok=True)
+        for header in ("bemo.h", "elide_transport.h"):
+            (path / header).write_bytes(bundle.read(prefix + header))
+        # Bemo's Native Image binding requests -lbemo_ffi for both variants.
+        (path / "libbemo_ffi.a").write_bytes(library)
+    return path
+
+
+def dependencies(work, target, *, thinlto=False):
     jars = []
     flags = []
     directory = work / "rpc"
     directory.mkdir(exist_ok=True)
+    variant = f"-{target}" + ("-thinlto" if thinlto else "")
     for url, digest in json.loads((HERE / "rpc.lock.json").read_text()):
         jar = directory / url.rsplit("/", 1)[1]
         if not target and not jar.name.startswith("truffledata-"):
             continue
-        archive = any(jar.stem.endswith("-" + name) for name in PLATFORMS.values())
-        if archive and not jar.stem.endswith("-" + target):
+        base = jar.stem.removesuffix("-thinlto")
+        archive = any(base.endswith("-" + name) for name in PLATFORMS.values())
+        if archive and not jar.stem.endswith(variant):
             continue
         if not jar.exists():
             subprocess.run(
@@ -41,14 +82,12 @@ def dependencies(work, target):
         if hashlib.sha256(jar.read_bytes()).hexdigest() != digest:
             raise SystemExit(f"Checksum mismatch for {jar.name}")
         if archive:
-            prefix = f"META-INF/native/{target}/"
-            with ZipFile(jar) as bundle:
-                for name in ("libbemo_ffi.a", "bemo.h", "elide_transport.h"):
-                    bundle.extract(prefix + name, directory)
-            path = (directory / prefix).resolve()
+            path = _stage_native(jar, directory, target, thinlto)
             flags = [f"-H:CLibraryPath={path}", f"--native-compiler-options=-I{path}"]
         else:
             jars.append(jar)
+    if target and not flags:
+        raise SystemExit(f"Missing Bemo native dependency for {target}")
     return jars, flags
 
 

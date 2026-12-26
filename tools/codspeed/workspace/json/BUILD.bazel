@@ -1,0 +1,3 @@
+load(":lockfile.bzl", "manifest")
+
+manifest()

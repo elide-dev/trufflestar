@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Profile Banda directly, with validation and daemon setup outside the samples."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE.parent))
+from bench_sample import BUILTIN, build_options, sample  # noqa: E402
+
+
+def profile(args, work, workspace, cases, env=None):
+    if args.check_only:
+        return
+    # JSON is also valid YAML. Run the binary directly, without a shell, Bazelisk
+    # or a Python wrapper inside the measured interval.
+    config = work / "codspeed.yml"
+    config.write_text(
+        json.dumps(
+            {
+                "options": {
+                    "working-directory": str(workspace),
+                    "warmup-time": "1s",
+                    "min-time": "4s",
+                    "max-time": "8s",
+                },
+                "benchmarks": [
+                    {"name": "Banda / " + name, "exec": shlex.join(command)}
+                    for name, command in cases
+                ],
+            }
+        )
+    )
+    codspeed = shutil.which("codspeed")
+    if not codspeed:
+        sys.exit("Install the CodSpeed CLI before profiling.")
+    subprocess.run(
+        [
+            codspeed,
+            "run",
+            "--config",
+            config,
+            "--mode",
+            "walltime",
+            "--enable-profiler",
+            *args.runner_args,
+        ],
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
+
+
+def batch(args, work, startup):
+    workspace = HERE / "workspace"
+    cases = []
+    for package, expected in [
+        ("manifest", "manifest_3000_999"),
+        ("hot", "hot_1250025000"),
+        ("loop", "loop_8394000"),
+        ("json", "json_4000"),
+    ]:
+        if args.package and args.package != package:
+            continue
+        modes = [("workspace", []), ("built-in", [BUILTIN])]
+        if package == "json":
+            modes = [
+                ("default decoder", []),
+                ("Bazel decoder", ["--host_jvm_args=-Dtrufflestar.json=false"]),
+            ]
+        for mode, flags in modes:
+            command = [
+                *startup,
+                "--batch",
+                *flags,
+                "query",
+                "--noshow_progress",
+                "--repository_disable_download",
+                "--lockfile_mode=off",
+                f"//{package}:all",
+            ]
+            output = subprocess.check_output(command, cwd=workspace, text=True)
+            if output.strip() != f"//{package}:{expected}":
+                sys.exit(f"Incorrect {mode} {package} targets: {output!r}")
+            cases.append((f"batch {package} / {mode}", command))
+    profile(args, work, workspace, cases)
+
+
+def warm(args, work, startup):
+    workspace = work / "sample"
+    sample(workspace)
+    env, flags = build_options()
+    if sys.platform == "darwin" and (brew := shutil.which("brew")):
+        # Keep Xcode first for the fixture, but let the profiler find Homebrew.
+        env["PATH"] += os.pathsep + str(Path(brew).parent)
+
+    def invoke(*command):
+        return subprocess.check_output(
+            [*startup, *command], cwd=workspace, env=env, text=True
+        ).strip()
+
+    def check():
+        if (
+            subprocess.check_output([workspace / "bazel-bin/app/hello"])
+            != b"Hello, Bazel!\n"
+        ):
+            sys.exit("Incorrect C++ program output")
+        return invoke("info", "server_pid")
+
+    try:
+        invoke(*flags)
+        pid = check()
+        if not pid.isdecimal():
+            sys.exit(f"Expected a daemon PID, got {pid!r}")
+        profile(
+            args, work, workspace, [("unchanged C++ / daemon", [*startup, *flags])], env
+        )
+        if check() != pid:
+            sys.exit("The measured build restarted the daemon. Discard this run.")
+    finally:
+        invoke("shutdown")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=ROOT / "dist/banda-profiling")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--package", choices=("manifest", "hot", "loop", "json"))
+    selection.add_argument(
+        "--warm", action="store_true", help="repeat C++ builds in one daemon"
+    )
+    parser.add_argument(
+        "--check-only", action="store_true", help="check fixtures without CodSpeed"
+    )
+    parser.add_argument(
+        "runner_args",
+        nargs=argparse.REMAINDER,
+        help="after -- pass options to codspeed run",
+    )
+    args = parser.parse_args()
+    if args.runner_args[:1] == ["--"]:
+        args.runner_args.pop(0)
+    with tempfile.TemporaryDirectory(prefix="banda-codspeed-") as tmp:
+        work = Path(tmp)
+        startup = [
+            str(args.binary.resolve(strict=True)),
+            "--ignore_all_rc_files",
+            f"--output_base={work}/output",
+        ]
+        (warm if args.warm else batch)(args, work, startup)
+
+
+if __name__ == "__main__":
+    main()

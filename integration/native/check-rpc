@@ -4,16 +4,27 @@
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
-from rpc import classifier
+import json_backend
+import rpc
 
 
-def check(binary, work, bemo):
+def check(binary, work, bemo, native_json):
     (work / "MODULE.bazel").touch()
     labels = [f"chunk_{i:05}" for i in range(1600)]
+    (work / "data.bzl").write_text(
+        """def first():
+    rows = json.decode('[{"name":"chunk","id":0,"checks":[true,null]}]')
+    if rows[0]["checks"] != [True, None] or json.decode("[1,", "default") != "default":
+        fail("json.decode failed")
+    return rows[0]["name"] + "_0000" + str(rows[0]["id"])
+"""
+    )
     (work / "BUILD.bazel").write_text(
-        "".join(f'filegroup(name="{label}")\n' for label in labels)
+        'load(":data.bzl", "first")\nfilegroup(name=first())\n'
+        + "".join(f'filegroup(name="{label}")\n' for label in labels[1:])
     )
     # With full ordering, independent targets appear in reverse label order.
     expected = "".join(f"//:{label}\n" for label in reversed(labels)).encode()
@@ -30,6 +41,7 @@ def check(binary, work, bemo):
                 args.append("--host_jvm_args=-Dtrufflestar.bemo=false")
             if not codec:
                 args.append("--host_jvm_args=-Dtrufflestar.truffledata=false")
+                args.append("--host_jvm_args=-Dtrufflestar.json=false")
 
             def run(*command):
                 return subprocess.run(
@@ -38,7 +50,10 @@ def check(binary, work, bemo):
 
             try:
                 query = run("query", "--order_output=full", "//:all")
-                if query.returncode or query.stdout != expected:
+                lines = query.stdout
+                if sys.platform == "win32":
+                    lines = lines.replace(b"\r\n", b"\n")
+                if query.returncode or lines != expected:
                     raise SystemExit(
                         f"Unexpected query result {query.returncode} {query.stderr!r}"
                     )
@@ -47,10 +62,18 @@ def check(binary, work, bemo):
                     raise SystemExit("Missing target error did not reach the client")
             finally:
                 run("shutdown").check_returncode()
-            log = (output / "java.log").read_text(errors="replace")
+            if sys.platform == "win32":
+                # SimpleLogHandler can omit the java.log symlink on Windows.
+                log = "\n".join(
+                    path.read_text(errors="replace")
+                    for path in output.glob("java.log*")
+                )
+            else:
+                log = (output / "java.log").read_text(errors="replace")
             for marker, enabled in (
                 ("Bemo created native command channel", transport),
                 ("TruffleData encoded RunResponse", codec),
+                ("TruffleData decoded JSON", native_json and codec),
             ):
                 if (marker in log) != enabled:
                     raise SystemExit(f"Expected {marker!r} enabled={enabled}")
@@ -65,4 +88,9 @@ if __name__ == "__main__":
     parser.add_argument("--static-musl", action="store_true")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ts-rpc-") as tmp:
-        check(options.binary.resolve(), Path(tmp), classifier(options.static_musl))
+        check(
+            options.binary.resolve(),
+            Path(tmp),
+            rpc.classifier(options.static_musl),
+            bool(json_backend.classifier(options.static_musl)),
+        )

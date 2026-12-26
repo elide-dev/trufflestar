@@ -266,6 +266,14 @@ native_cli(
 )
 
 native_cli(
+    name = "trufflestar_profile",
+    cli = ":trufflestar",
+    jdk = ":elide_jdk",
+    profiling = True,
+    tags = ["manual"],
+)
+
+native_cli(
     name = "trufflestar_native_ee",
     cli = ":trufflestar",
     jdk = ":elide_ee_jdk",

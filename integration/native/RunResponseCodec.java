@@ -3,12 +3,15 @@ package com.google.devtools.build.lib.server;
 import com.google.devtools.build.lib.server.CommandProtos.RunResponse;
 import com.google.protobuf.ByteString;
 import dev.elide.truffledata.protobuf.GeneratedOutput;
+import io.grpc.Drainable;
 import io.grpc.KnownLength;
 import io.grpc.MethodDescriptor.Marshaller;
 import io.grpc.ServerServiceDefinition;
 import io.grpc.stub.ServerCalls;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
@@ -42,22 +45,33 @@ final class RunResponseCodec implements Marshaller<RunResponse> {
     return PROTO.parse(input);
   }
 
-  private static final class Frame extends ByteArrayInputStream implements KnownLength {
+  private static final class Frame extends ByteArrayInputStream implements KnownLength, Drainable {
     Frame(byte[] bytes) {
       super(bytes);
     }
+
+    // gRPC's MessageFramer can consume our owned buffer without an intermediate copy.
+    @Override
+    public synchronized int drainTo(OutputStream output) throws IOException {
+      int remaining = count - pos;
+      if (remaining != 0) {
+        output.write(buf, pos, remaining);
+        pos = count;
+      }
+      return remaining;
+    }
   }
 
-  // All four fields have single-byte tags. Empty proto3 fields are omitted.
+  // The build-time RpcPlan verifies single-byte tags and implicit proto3 presence.
   private static int size(ByteString value) {
     return value.isEmpty() ? 0 : 1 + GeneratedOutput.varintSize(value.size()) + value.size();
   }
 
-  private static int write(byte[] bytes, int pos, int field, ByteString value) {
+  private static int write(byte[] bytes, int pos, byte tag, ByteString value) {
     if (value.isEmpty()) {
       return pos;
     }
-    pos = GeneratedOutput.varint(bytes, pos, (field << 3) | 2);
+    bytes[pos++] = tag;
     pos = GeneratedOutput.varint(bytes, pos, value.size());
     value.copyTo(bytes, pos);
     return pos + value.size();
@@ -79,10 +93,10 @@ final class RunResponseCodec implements Marshaller<RunResponse> {
       return PROTO.stream(message);
     }
     byte[] bytes = new byte[length];
-    int pos = write(bytes, 0, RunResponse.COOKIE_FIELD_NUMBER, cookie);
-    pos = write(bytes, pos, RunResponse.STANDARD_OUTPUT_FIELD_NUMBER, out);
-    pos = write(bytes, pos, RunResponse.STANDARD_ERROR_FIELD_NUMBER, err);
-    write(bytes, pos, RunResponse.COMMAND_ID_FIELD_NUMBER, id);
+    int pos = write(bytes, 0, RunResponsePlan.COOKIE_TAG, cookie);
+    pos = write(bytes, pos, RunResponsePlan.STANDARD_OUTPUT_TAG, out);
+    pos = write(bytes, pos, RunResponsePlan.STANDARD_ERROR_TAG, err);
+    write(bytes, pos, RunResponsePlan.COMMAND_ID_TAG, id);
     if (trace.get() && trace.getAndSet(false)) {
       Logger.getLogger("trufflestar.rpc").info("TruffleData encoded RunResponse");
     }

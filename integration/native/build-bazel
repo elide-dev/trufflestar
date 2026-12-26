@@ -12,10 +12,14 @@ import sys
 import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
+import elide_llvm
+import json_backend
 import release_files
 import rpc
+import windows
 from client_build import compile_client, musl_helpers
 from metadata import supplement
+from protobuf import generate_run_response_plan
 from version import LABEL, VERSION
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +27,10 @@ ROOT = HERE.parents[1]
 BRIDGE = HERE.parent / "bazel"
 
 JAVA = Path("src/main/java/com/google/devtools/build/lib")
+WINDOWS = sys.platform == "win32"
+EXE = ".exe" if WINDOWS else ""
+# Avoid leaving a bootstrap server resident alongside the Windows image builder.
+BAZEL = ["bazel", "--batch"] if WINDOWS else ["bazel"]
 
 
 def run(*cmd, cwd=ROOT):
@@ -31,7 +39,7 @@ def run(*cmd, cwd=ROOT):
 
 def bazel_path(command, *args):
     result = subprocess.check_output(
-        ["bazel", command, "--config=local", *args], cwd=ROOT, text=True
+        [*BAZEL, command, "--config=local", *args], cwd=ROOT, text=True
     )
     return Path(result.strip())
 
@@ -46,34 +54,49 @@ def extract(archive, fork, *, bemo=False):
         HERE / "client.patch",
         *([HERE / "bemo.patch"] if bemo else []),
     ):
-        run("patch", "-p1", "-i", patch, cwd=fork)
+        if WINDOWS:
+            # The source archive uses LF even in a checkout with autocrlf.
+            subprocess.run(
+                ["patch.exe", "-p1"],
+                input=patch.read_bytes().replace(b"\r\n", b"\n"),
+                cwd=fork,
+                check=True,
+            )
+        else:
+            run("patch", "-p1", "-i", patch, cwd=fork)
 
 
 def dependencies(work, ee=False):
     target = "//:elide_ee_jdk" if ee else "//:elide_jdk"
-    run("bazel", "build", "--config=local", "//:trufflestar", target)
+    # The workspace status script is POSIX-only and unnecessary for these jars.
+    extra = "--workspace_status_command=" if WINDOWS else target
+    run(*BAZEL, "build", "--config=local", "//:trufflestar", extra)
     install = bazel_path("info", "install_base")
     if (install / "build-label.txt").read_text().strip() != VERSION:
         sys.exit(f"Expected Bazel {VERSION} to supply the server classes")
-    archive = bazel_path("info", "execution_root") / bazel_path(
-        "cquery", target, "--output=files"
-    )
-    jdk = work / "jdk"
-    jdk.mkdir()
-    run("tar", "-xzf", archive, "--strip-components=1", "-C", jdk)
-    if (jdk / "Contents/Home").is_dir():
-        jdk /= "Contents/Home"
+    execution_root = bazel_path("info", "execution_root")
+    if WINDOWS:
+        jars = windows.runtime_jars(ROOT, execution_root)
+        jdk = windows.sdk(work, ee)
+    else:
+        archive = execution_root / bazel_path("cquery", target, "--output=files")
+        jdk = work / "jdk"
+        jdk.mkdir()
+        run("tar", "-xzf", archive, "--strip-components=1", "-C", jdk)
+        if (jdk / "Contents/Home").is_dir():
+            jdk /= "Contents/Home"
+        runfiles = bazel_path("info", "bazel-bin") / "trufflestar.runfiles"
+        jars = [
+            runfiles / "_main" / name
+            for name in ("libstarlark.jar", "libpegparser.jar")
+        ]
+        jars.extend(sorted(runfiles.glob("*/org/graalvm/**/*.jar")))
 
     if ee and not (jdk / "lib/svm/builder/svm-enterprise.jar").is_file():
         sys.exit("The selected distribution has no Enterprise Native Image builder")
 
     # Singlejar removes module descriptors from a deploy jar. Keep the GraalVM
     # modules separate and let Native Image put them on the correct module path.
-    runfiles = bazel_path("info", "bazel-bin") / "trufflestar.runfiles"
-    jars = [
-        runfiles / "_main" / name for name in ("libstarlark.jar", "libpegparser.jar")
-    ]
-    jars.extend(sorted(runfiles.glob("*/org/graalvm/**/*.jar")))
     if not any("truffle-runtime-" in jar.name for jar in jars):
         sys.exit("Missing truffle-runtime on the CLI classpath")
     return install, jdk, jars
@@ -111,21 +134,26 @@ def train(work, jdk):
     return config
 
 
-def image_options(*, instrument=False, profile=None, obfuscate=False):
-    # Target a portable CPU floor even on newer developers' machines.
-    # Elide's ContinuationsFeature supports Shenandoah with the JIT. Request
-    # continuations explicitly so an incompatible builder fails instead of
-    # quietly binding every virtual thread to a platform thread.
-    flags = [
-        "-H:+VMContinuations",
-        "-H:+VMContinuationsWithRuntimeCompilation",
-        "-H:+LazyDeoptimization",
-    ]
+def image_options(
+    *, instrument=False, profile=None, obfuscate=False, profiling=False, g1=False
+):
+    if g1:
+        # Elide .16 requires platform-bound virtual threads with G1 and the JIT.
+        flags = ["--gc=G1"]
+    else:
+        # Require continuations explicitly so incompatible production builds fail.
+        flags = [
+            "--gc=serial" if WINDOWS else "--gc=shenandoah",
+            "-H:+VMContinuations",
+            "-H:+VMContinuationsWithRuntimeCompilation",
+        ]
+    flags.append("-H:+LazyDeoptimization")
     if sys.platform == "linux":
         # elide-dev/graal#363: first compilation can run on a virtual thread.
         # Keep compressed graphs and deopt data in the mapped image until the
         # Linux outlined-data loader can use StackValue safely on that path.
         flags.append("-H:-OutlineHeapBlobs")
+    # Target a portable CPU floor even on newer developers' machines.
     cpu = platform.machine().lower()
     if sys.platform == "darwin" and cpu in ("aarch64", "arm64"):
         flags.append("-march=apple-m1")
@@ -138,11 +166,26 @@ def image_options(*, instrument=False, profile=None, obfuscate=False):
         flags.append("--pgo-instrument")
     elif profile:
         flags.extend([f"--pgo={profile}", "-H:+PGOPrintProfileQuality"])
-    if obfuscate and not instrument:
+    if profiling:
+        flags.extend(
+            ["-H:-DeleteLocalSymbols", "-H:-StripDebugInfo", "-H:+PreserveFramePointer"]
+        )
+    elif obfuscate and not instrument:
         # Never package the symbol map. Reflection registrations protect names
         # used by the Bazel registry and the native libraries.
         flags.extend(["-H:AdvancedObfuscation=export-mapping", "-H:+BlindConstants"])
     return flags
+
+
+def check_profile_symbols(binary, name):
+    # POSIX output works for both ELF and Mach-O. Undefined imports and data
+    # symbols cannot provide named stack frames for samples in this executable.
+    symbols = subprocess.check_output(["nm", "-P", binary], text=True)
+    for line in symbols.splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and fields[1] in ("t", "T") and name in fields[0]:
+            return
+    raise SystemExit(f"Missing {name} text symbols for profiling in {binary}")
 
 
 def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()):
@@ -161,8 +204,12 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
     )
     if rpc.classifier(static_musl):
         sources.append(HERE / "BemoTransport.java")
+    if json_backend.classifier(static_musl):
+        sources.extend(json_backend.sources(work, fork))
+        if not any(f.startswith("--native-compiler-path=") for f in flags):
+            flags = [*flags, *json_backend.linker_options(jdk)]
     run(
-        jdk / "bin/javac",
+        jdk / ("bin/javac" + EXE),
         "--release",
         "25",
         "-proc:none",
@@ -171,6 +218,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         "-d",
         classes,
         HERE / "NativeBazel.java",
+        generate_run_response_plan(work, jdk, classpath),
         HERE / "RunResponseCodec.java",
         lib / "server/GrpcServerImpl.java",
         *sources,
@@ -185,7 +233,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
     )
     tests = work / "rpc-tests"
     run(
-        jdk / "bin/javac",
+        jdk / ("bin/javac" + EXE),
         "-proc:none",
         "-cp",
         classpath,
@@ -194,7 +242,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         HERE / "RunResponseCodecTest.java",
     )
     run(
-        jdk / "bin/java",
+        jdk / ("bin/java" + EXE),
         "--sun-misc-unsafe-memory-access=allow",
         "-cp",
         str(tests) + os.pathsep + classpath,
@@ -210,14 +258,12 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
     image.mkdir()
     (image / "rpc-notices.txt").write_bytes(rpc.notices(rpc_jars))
     charset = "com.google.devtools.build.lib.bazel.repository.decompressor.CompressedTarFunction$MarkedIso88591Charset"
-    run(
-        jdk / "bin/native-image",
-        "--gc=shenandoah",
+    args = [
         "--color=never",
-        "--parallelism=9",
+        "--parallelism=4" if WINDOWS else "--parallelism=9",
         # The build JVM needs old-generation space for the instrumented
         # image heap and reachability graph at the end of code generation.
-        "-J-Xmx18g",
+        "-J-Xmx10g" if WINDOWS else "-J-Xmx18g",
         "-J-XX:NewRatio=4",
         "-J--sun-misc-unsafe-memory-access=allow",
         "--initialize-at-build-time=dev.trufflestar,io.netty.util.internal.shaded.org.jctools,"
@@ -259,8 +305,11 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         "-o",
         image / "bazel-server",
         "dev.trufflestar.bazel." + entry_point,
-        cwd=work,
-    )
+    ]
+    if WINDOWS:
+        windows.native_image(jdk, work, args)
+    else:
+        run(jdk / "bin/native-image", *args, cwd=work)
     return image
 
 
@@ -275,7 +324,10 @@ def collect_profile(work, binary, *, heap=False):
     # Train the shipping workspace evaluator, including loaded macro invalidation.
     source = workspace / "app/BUILD.bazel"
     module = workspace / "app/defs.bzl"
-    module.write_text('def greeting_sources():\n    return ["greeting.cc"]\n')
+    module.write_text(
+        "def greeting_sources():\n"
+        """    return json.decode('{"sources":["greeting.cc"]}')["sources"]\n"""
+    )
     source.write_text(
         'load(":defs.bzl", "greeting_sources")\n'
         + source.read_text().replace(
@@ -306,10 +358,8 @@ def collect_profile(work, binary, *, heap=False):
             'def greeting_sources():\n    return sorted(["greeting.cc"])\n'
         )
         invoke(*flags)
-        if (
-            subprocess.check_output([workspace / "bazel-bin/app/hello"])
-            != b"Hello, Bazel!\n"
-        ):
+        hello = workspace / ("bazel-bin/app/hello" + EXE)
+        if subprocess.check_output([hello], text=True) != "Hello, Bazel!\n":
             sys.exit("Incorrect training program output")
     finally:
         # The runtime flushes the profile at daemon exit.
@@ -334,11 +384,12 @@ def package(client, image, install, output, *, helpers=None):
                 ZipInfo(name), content, compress_type=ZIP_DEFLATED, compresslevel=2
             )
 
-        add("bazel-server", (image / "bazel-server").read_bytes())
+        server = "bazel-server" + EXE
+        add(server, (image / server).read_bytes())
         add("build-label.txt", LABEL.encode())
         add("rpc-notices.txt", (image / "rpc-notices.txt").read_bytes())
         for binary in sorted(image.iterdir()):
-            if binary.suffix in (".so", ".dylib"):
+            if binary.suffix in ((".dll",) if WINDOWS else (".so", ".dylib")):
                 if helpers is not None:
                     sys.exit(
                         f"Unexpected shared library in static image: {binary.name}"
@@ -380,6 +431,17 @@ def musl_options(work, fork, jdk, toolchain):
     ]
 
 
+def g1_host_supported():
+    cpu = platform.machine().lower()
+    if sys.platform == "darwin":
+        return cpu in ("arm64", "aarch64")
+    return (
+        sys.platform == "linux"
+        and cpu in ("x86_64", "amd64", "aarch64", "arm64")
+        and platform.libc_ver()[0] == "glibc"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -388,11 +450,23 @@ def main():
         required=True,
         help="trusted single-root Bazel 9.4.0 source tarball",
     )
-    parser.add_argument("--output", type=Path, default=ROOT / "dist/bazel-native")
+    parser.add_argument(
+        "--output", type=Path, default=ROOT / ("dist/bazel-native" + EXE)
+    )
+    parser.add_argument(
+        "--windows-amd64",
+        action="store_true",
+        help="qualify the experimental Windows x64 client and Serial GC server",
+    )
     parser.add_argument(
         "--ee",
         action="store_true",
         help="use the pinned Elide EE builder, including advanced obfuscation",
+    )
+    parser.add_argument(
+        "--no-json-cells",
+        action="store_true",
+        help="link TruffleData JSON directly without Myna cells on supported hosts",
     )
     parser.add_argument(
         "--no-obfuscate",
@@ -403,6 +477,11 @@ def main():
         "--pgo",
         action="store_true",
         help="train a temporary native daemon and rebuild with its profile (implies --ee)",
+    )
+    parser.add_argument(
+        "--experimental-g1",
+        action="store_true",
+        help="profile G1 with platform-bound virtual threads (requires --pgo --profiling)",
     )
     parser.add_argument(
         "--profile-heap",
@@ -422,14 +501,44 @@ def main():
     parser.add_argument(
         "--toolchain",
         type=Path,
-        help="Elide LLVM prefix for --optimize-client (default ELIDE_TOOLCHAIN or system Clang)",
+        help="Elide LLVM prefix for ThinLTO in the client and native libraries (default ELIDE_TOOLCHAIN)",
     )
-    parser.add_argument(
+    packaging = parser.add_mutually_exclusive_group()
+    packaging.add_argument(
+        "--profiling",
+        action="store_true",
+        help="retain symbols and frame pointers for local profiling, disabling EE obfuscation",
+    )
+    packaging.add_argument(
         "--release-files",
         action="store_true",
         help="strip binaries and export symbols, SBOM and Native Image build report (EE)",
     )
     args = parser.parse_args()
+    if args.experimental_g1:
+        if not (args.pgo and args.profiling):
+            parser.error("--experimental-g1 requires --pgo --profiling")
+        if args.static_musl or not g1_host_supported():
+            parser.error(
+                "--experimental-g1 requires macOS arm64 or glibc Linux x86-64/arm64"
+            )
+    if args.windows_amd64:
+        if not WINDOWS or platform.machine().lower() not in ("amd64", "x86_64"):
+            parser.error("--windows-amd64 requires a Windows x64 builder")
+        if args.output.suffix.lower() != ".exe":
+            parser.error("Windows output must have an .exe extension")
+        if (
+            args.static_musl
+            or args.optimize_client
+            or args.release_files
+            or args.profiling
+            or args.profile_heap
+        ):
+            parser.error(
+                "Windows qualification supports only the MSVC client and optional server PGO"
+            )
+    elif WINDOWS:
+        parser.error("Windows qualification requires --windows-amd64")
     if args.release_files and not (args.ee or args.pgo):
         parser.error("--release-files requires EE")
     toolchain = args.toolchain or os.environ.get("ELIDE_TOOLCHAIN")
@@ -450,6 +559,16 @@ def main():
             )
     elif args.toolchain and not args.optimize_client:
         parser.error("--toolchain requires --optimize-client or --static-musl")
+    if args.release_files and not (
+        (args.optimize_client or args.static_musl) and toolchain
+    ):
+        parser.error(
+            "--release-files requires optimized Elide LLVM with --toolchain or ELIDE_TOOLCHAIN"
+        )
+    if not (args.optimize_client or args.static_musl):
+        toolchain = None
+    if toolchain:
+        elide_llvm.validate(toolchain, musl=args.static_musl)
     ee = args.ee or args.pgo
     os.environ["USE_BAZEL_VERSION"] = VERSION
     with tempfile.TemporaryDirectory(prefix="trufflestar-native-") as tmp:
@@ -457,7 +576,15 @@ def main():
         fork = work / "fork"
         target = rpc.classifier(args.static_musl)
         extract(args.bazel_archive.resolve(), fork, bemo=bool(target))
-        rpc_jars, rpc_flags = rpc.dependencies(work, target)
+        rpc_jars, rpc_flags = rpc.dependencies(work, target, thinlto=bool(toolchain))
+        json_jars, json_flags = json_backend.dependencies(
+            work,
+            json_backend.classifier(args.static_musl),
+            cells=not args.no_json_cells,
+            toolchain=toolchain,
+        )
+        rpc_jars.extend(json_jars)
+        rpc_flags.extend(json_flags)
         if args.static_musl:
             run("patch", "-p1", "-i", HERE / "musl.patch", cwd=fork)
         install, jdk, jars = dependencies(work, ee=ee)
@@ -477,9 +604,14 @@ def main():
             toolchain=toolchain,
             static_musl=args.static_musl,
             keep_symbols=args.release_files,
+            profiling=args.profiling,
         )
+        if args.profiling:
+            check_profile_symbols(client, "blaze")
         helpers = musl_helpers(fork) if args.static_musl else None
         link = musl_options(work, fork, jdk, toolchain) if args.static_musl else []
+        if toolchain and not args.static_musl:
+            link.extend(elide_llvm.image_flags(toolchain))
         link.extend(rpc_flags)
         inputs = fork, install, jdk, jars, config
         profile = None
@@ -487,14 +619,22 @@ def main():
             instrumented = compile_server(
                 work / "instrument",
                 *inputs,
-                image_options(instrument=True) + link,
+                image_options(
+                    instrument=True, profiling=args.profiling, g1=args.experimental_g1
+                )
+                + link,
                 rpc_jars=rpc_jars,
             )
-            trainer = work / "trainer"
+            trainer = work / ("trainer" + EXE)
             package(client, instrumented, install, trainer, helpers=helpers)
             profile = collect_profile(work, trainer)
         flags = (
-            image_options(profile=profile, obfuscate=ee and not args.no_obfuscate)
+            image_options(
+                profile=profile,
+                obfuscate=ee and not args.no_obfuscate,
+                profiling=args.profiling,
+                g1=args.experimental_g1,
+            )
             + link
         )
         if args.profile_heap:
@@ -511,11 +651,19 @@ def main():
         if args.release_files:
             flags.extend(release_files.image_flags(work))
         image = compile_server(work, *inputs, flags, rpc_jars=rpc_jars)
+        if args.profiling:
+            check_profile_symbols(image / "bazel-server", "TruffleEvaluator")
         if args.release_files:
             client, bundle = release_files.prepare(work, client, image, helpers)
-        binary = work / "bazel-native"
+        binary = work / ("bazel-native" + EXE)
         package(client, image, install, binary, helpers=helpers)
-        run(HERE / "check", binary, *(["--static-musl"] if args.static_musl else []))
+        run(
+            sys.executable,
+            HERE / "check",
+            binary,
+            *(["--static-musl"] if args.static_musl else []),
+            *(["--experimental-g1"] if args.experimental_g1 else []),
+        )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:
             staged = Path(staging) / binary.name

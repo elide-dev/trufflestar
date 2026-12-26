@@ -6,10 +6,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 
-def check(binary, work):
+def check(binary, work, *, g1=False):
     workspace = work / "workspace"
     package = workspace / "sample"
     package.mkdir(parents=True)
@@ -24,8 +25,14 @@ def check(binary, work):
         "--host_jvm_args=-Dtrufflestar.package=//sample",
         "--host_jvm_args=-Dpolyglot.engine.TraceCompilationDetails=true",
         f"--host_jvm_args=-Dpolyglot.log.file={trace}",
-        "--host_jvm_args=-XX:+PrintGC",
     ]
+    if sys.platform == "win32":
+        # Serial logs its name at the first collection in verbose mode.
+        startup.extend(["--host_jvm_args=-XX:+VerboseGC", "--host_jvm_args=-Xmn16m"])
+        collector = "Serial GC"
+    else:
+        startup.append("--host_jvm_args=-XX:+PrintGC")
+        collector = "G1" if g1 else "Shenandoah"
 
     def run(*args):
         result = subprocess.run(
@@ -69,8 +76,6 @@ def check(binary, work):
         pid = run("info", "server_pid").stdout.strip()
         if not pid.isdecimal() or run("info", "java-home").stdout.strip() != "unknown":
             raise SystemExit("Expected a native server with a PID and no java.home")
-        if "Using Shenandoah" not in (output / "server/jvm.out").read_text():
-            raise SystemExit("Expected the native daemon to use Shenandoah")
         build("first", changed=True)
         build("first", changed=False)
         # Re-evaluate the same compiled BUILD against a newly loaded dependency.
@@ -82,6 +87,8 @@ def check(binary, work):
         # Run a real action on Bazel's virtual-thread execution path after JIT warmup.
         build("edited-updated", changed=True, async_execution=True)
         build("edited-updated", changed=False, async_execution=True)
+        if f"Using {collector}" not in (output / "server/jvm.out").read_text():
+            raise SystemExit(f"Expected the native daemon to use {collector}")
     finally:
         run("shutdown")
     if (output / "server/server.pid.txt").exists():
@@ -101,13 +108,14 @@ def check(binary, work):
     ):
         raise SystemExit(f"Expected one compilation per BUILD revision\n{log}")
     print(
-        f"Native server {pid} reused, reloaded a module, rebuilt with async execution and shut down"
+        f"Native server {pid} used {collector}, reloaded a module, rebuilt with async execution and shut down"
     )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--experimental-g1", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ts-daemon-") as tmp:
-        check(args.binary.resolve(), Path(tmp))
+        check(args.binary.resolve(), Path(tmp), g1=args.experimental_g1)

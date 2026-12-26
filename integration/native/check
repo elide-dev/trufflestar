@@ -7,12 +7,14 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 from zipfile import ZipFile
 
 from version import LABEL, VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
+WINDOWS = sys.platform == "win32"
 
 
 def verify_static(binary, archive, work):
@@ -71,7 +73,8 @@ def verify_bes_tls(invoke):
         connection, _ = listener.accept()
         with connection:
             connection.settimeout(2)
-            header = connection.recv(6, socket.MSG_WAITALL)
+            with connection.makefile("rb") as reply:
+                header = reply.read(6)
         if header[:2] != b"\x16\x03" or header[5:] != b"\x01":
             raise SystemExit(
                 f"Expected a TLS ClientHello from BES, received {header!r}"
@@ -79,19 +82,26 @@ def verify_bes_tls(invoke):
     print("Verified a TLS ClientHello from the build event client", flush=True)
 
 
-def verify(binary, work, static_musl):
+def verify(binary, work, static_musl, *, g1=False):
+    server = "bazel-server.exe" if WINDOWS else "bazel-server"
     with ZipFile(binary) as archive:
         names = archive.namelist()
         if not (
-            names[0] == "bazel-server"
+            names[0] == server
             and names[-1] == "install_base_key"
-            and archive.getinfo("bazel-server").header_offset > 0
+            and archive.getinfo(server).header_offset > 0
         ):
             raise SystemExit("Invalid native Bazel archive layout")
+        if WINDOWS:
+            from windows import verify_amd64
+
+            with binary.open("rb") as client, archive.open(server) as native:
+                verify_amd64(client, "Bazel client")
+                verify_amd64(native, "Bazel server")
         if any(
             name.startswith("embedded_tools/jdk/")
             or name.endswith((".jar", ".class"))
-            or Path(name).name in ("libjvm.dylib", "libjvm.so")
+            or Path(name).name.lower() in ("libjvm.dylib", "libjvm.so", "jvm.dll")
             for name in names
         ):
             raise SystemExit("Unexpected JVM or Java bytecode in native distribution")
@@ -126,12 +136,17 @@ def verify(binary, work, static_musl):
         raise SystemExit(f"Unexpected native version {reported}")
     version = invoke("--host_jvm_args=-XX:+PrintGC", "version")
     output = version.stderr + version.stdout
-    if f"Build label: {LABEL}" not in output or "Using Shenandoah" not in output:
-        raise SystemExit(f"Expected native Bazel {LABEL} with Shenandoah\n{output}")
+    if f"Build label: {LABEL}" not in output:
+        raise SystemExit(f"Expected native Bazel {LABEL}\n{output}")
+    # Serial GC reports its identity only on the first collection. Check it
+    # after real builds in check-daemon.
+    collector = "G1" if g1 else "Shenandoah"
+    if not WINDOWS and f"Using {collector}" not in output:
+        raise SystemExit(f"Expected native Bazel {LABEL} with {collector}\n{output}")
     home = invoke("info", "java-home")
     if home.stdout.strip() != "unknown":
         raise SystemExit(f"Unexpected java.home\n{home.stderr}{home.stdout}")
-    print(f"Verified {LABEL} with Shenandoah and no embedded JVM", flush=True)
+    print(f"Verified {LABEL} with no embedded JVM", flush=True)
     (workspace / "BUILD.bazel").write_text('filegroup(name = "sample")\n')
     verify_bes_tls(invoke)
     if static_musl:
@@ -146,39 +161,46 @@ def verify(binary, work, static_musl):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "binary", type=Path, nargs="?", default=ROOT / "dist/bazel-native"
+        "binary",
+        type=Path,
+        nargs="?",
+        default=ROOT / ("dist/bazel-native.exe" if WINDOWS else "dist/bazel-native"),
     )
-    parser.add_argument("--static-musl", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--static-musl", action="store_true")
+    mode.add_argument("--experimental-g1", action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
-        verify(binary, Path(tmp), args.static_musl)
-    subprocess.run(
-        [
-            ROOT / "integration/native/check-rpc",
-            binary,
-            *(["--static-musl"] if args.static_musl else []),
-        ],
-        check=True,
+        verify(binary, Path(tmp), args.static_musl, g1=args.experimental_g1)
+
+    def run(script, *options, **kwargs):
+        subprocess.run([sys.executable, ROOT / script, *options], check=True, **kwargs)
+
+    run(
+        "integration/native/check-rpc",
+        binary,
+        *(["--static-musl"] if args.static_musl else []),
     )
-    subprocess.run([ROOT / "integration/native/check-daemon", binary], check=True)
-    subprocess.run([ROOT / "integration/native/check-arguments", binary], check=True)
-    subprocess.run([ROOT / "integration/native/worker/check", binary], check=True)
-    subprocess.run([ROOT / "tools/check-jit", "--native-bazel", binary], check=True)
-    subprocess.run(
-        [
-            ROOT / "integration/bazel/check-query",
-            "--binary",
-            binary,
-            "--build",
-            "--compare-stock",
-        ],
-        check=True,
+    run(
+        "integration/native/check-daemon",
+        binary,
+        *(["--experimental-g1"] if args.experimental_g1 else []),
+    )
+    if not WINDOWS:
+        # These fixtures require an executable shell script and a POSIX sandbox.
+        run("integration/native/check-arguments", binary)
+        run("integration/native/worker/check", binary)
+    run("tools/check-jit", "--native-bazel", binary)
+    run(
+        "integration/bazel/check-query",
+        "--binary",
+        binary,
+        "--build",
+        "--compare-stock",
         env=dict(os.environ, USE_BAZEL_VERSION=VERSION),
     )
-    subprocess.run(
-        [ROOT / "integration/bazel/check-workspace", "--binary", binary], check=True
-    )
+    run("integration/bazel/check-workspace", "--binary", binary)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,11 @@ def _native_cli_impl(ctx):
     args.add(ctx.file.jdk)
     args.add(out)
     args.add_joined(jars, join_with = ":")
+    args.add("profile" if ctx.attr.profiling else "normal")
     training = []
     if ctx.file.training_build or ctx.file.training_module:
+        if ctx.attr.profiling:
+            fail("use a separate CLI for profiling and PGO training")
         if not (ctx.file.training_build and ctx.file.training_module):
             fail("provide both the training BUILD and its module")
         training = [ctx.file.training_build, ctx.file.training_module]
@@ -32,7 +35,10 @@ trap 'rm -rf "$work"' EXIT
 tar -xzf "$1" -C "$work" --strip-components=1
 home=$work
 if test -d "$work/Contents/Home"; then home=$work/Contents/Home; fi
+output="$PWD/$2"
 classpath=$3
+mode=$4
+shift 4
 compile_cli() {
     "$home/bin/native-image" --gc=shenandoah --color=never \
         --parallelism=8 -J-Xmx12g -J--sun-misc-unsafe-memory-access=allow \
@@ -41,20 +47,22 @@ compile_cli() {
         -H:+VMContinuations -H:+VMContinuationsWithRuntimeCompilation -H:+LazyDeoptimization \
         "$@" -H:-UnlockExperimentalVMOptions -cp "$classpath" dev.trufflestar.Main
 }
-if test "$#" -eq 5; then
+if test "$mode" = profile; then
+    compile_cli -O2 -H:-DeleteLocalSymbols -H:+PreserveFramePointer -o "$output"
+elif test "$#" -eq 2; then
     compile_cli --pgo-instrument -o "$work/trainer"
     mkdir -p "$work/ws/app"
-    cp "$4" "$work/ws/app/BUILD.bazel"
-    cp "$5" "$work/ws/app/train.bzl"
+    cp "$1" "$work/ws/app/BUILD.bazel"
+    cp "$2" "$work/ws/app/train.bzl"
     touch "$work/ws/app/skip.md" "$work/ws/app/a.txt" "$work/ws/app/b.txt"
     "$work/trainer" "-XX:ProfilesDumpFile=$work/cli.iprof" --package "$work/ws" app > "$work/expected"
     test -s "$work/cli.iprof"
     grep -Fqx 'filegroup(name = "docs", srcs = [":docs_0", ":docs_1"])' "$work/expected"
-    compile_cli "--pgo=$work/cli.iprof" -H:+PGOPrintProfileQuality -o "$PWD/$2"
-    "$PWD/$2" --package "$work/ws" app > "$work/actual"
+    compile_cli "--pgo=$work/cli.iprof" -H:+PGOPrintProfileQuality -o "$output"
+    "$output" --package "$work/ws" app > "$work/actual"
     cmp "$work/expected" "$work/actual"
 else
-    compile_cli -O2 -o "$PWD/$2"
+    compile_cli -O2 -o "$output"
 fi
 """,
     )
@@ -66,6 +74,7 @@ native_cli = rule(
     attrs = {
         "cli": attr.label(providers = [java_common.JavaRuntimeClasspathInfo], mandatory = True),
         "jdk": attr.label(allow_single_file = True, mandatory = True),
+        "profiling": attr.bool(),
         "training_build": attr.label(allow_single_file = True),
         "training_module": attr.label(allow_single_file = True),
     },
