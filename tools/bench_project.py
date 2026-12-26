@@ -9,6 +9,7 @@ from statistics import median
 import subprocess
 import tarfile
 
+from bench_host import cpu_name, digest
 from bench_metrics import measure
 from bench_sample import BUILTIN, VERSION
 
@@ -43,7 +44,7 @@ def summary(rows):
     return totals
 
 
-def benchmark(work, args, stock_binary, digest, cpu_name):
+def benchmark(work, args, stock_binary):
     archive = args.held_out.resolve()
     if digest(archive) != SHA:
         raise SystemExit("Unexpected TruffleCEL archive checksum")
@@ -57,8 +58,12 @@ def benchmark(work, args, stock_binary, digest, cpu_name):
     env = dict(os.environ, USE_BAZEL_VERSION=VERSION)
     stock = stock_binary(args.stock, cwd, env)
     native = args.native.resolve()
+    version = subprocess.check_output([stock, "--version"], text=True, env=env).strip()
+    if version != f"bazel {VERSION}":
+        raise SystemExit(f"Expected stock Bazel {VERSION}, got {version}")
     variants = {
         "stock": [stock],
+        "default": [native],
         "builtin": [native, BUILTIN],
         "interp": [native, WORKSPACE, INTERP],
         "jit": [native, WORKSPACE, *JIT],
@@ -74,6 +79,12 @@ def benchmark(work, args, stock_binary, digest, cpu_name):
     reference = None
     report = {
         "revision": REV,
+        "bazel": VERSION,
+        "native_version": subprocess.check_output(
+            [native, "--version"], text=True
+        ).strip(),
+        "os": platform.system(),
+        "arch": platform.machine(),
         "cpu": cpu_name(),
         "kernel": platform.release(),
         "sha256": {"stock": digest(stock), "native": digest(native)},
@@ -81,12 +92,20 @@ def benchmark(work, args, stock_binary, digest, cpu_name):
         "summary": {},
     }
 
+    if args.baseline_native:
+        previous = args.baseline_native[0].resolve()
+        variants["baseline"] = [previous]
+        report["sha256"]["baseline"] = digest(previous)
+        report["baseline_version"] = subprocess.check_output(
+            [previous, "--version"], text=True
+        ).strip()
+
     def exercise(mode, preflight):
         nonlocal reference
         out = work / mode
         trace = work / "jit.log"
         startup = [*variants[mode], "--ignore_all_rc_files", f"--output_base={out}"]
-        if preflight and mode in ("interp", "jit"):
+        if preflight and mode in ("default", "baseline", "interp", "jit"):
             startup += ["--host_jvm_args=-Dtrufflestar.trace=true"]
         if preflight and mode == "jit":
             startup += [
@@ -128,7 +147,7 @@ def benchmark(work, args, stock_binary, digest, cpu_name):
             pid = int(pid_file.read_text())
 
             def check_trace(log, reload, emitted):
-                if mode in ("interp", "jit") and (
+                if mode in ("default", "baseline", "interp", "jit") and (
                     ("/ts_probe.bzl%<toplevel>" in log) != reload
                     or ("/ts_probe.bzl%_emit" in log) != emitted
                 ):
@@ -190,4 +209,5 @@ def benchmark(work, args, stock_binary, digest, cpu_name):
         report["observations"][mode] = rows
         report["summary"][mode] = summary(rows)
         print(mode, report["summary"][mode], flush=True)
+    args.json.parent.mkdir(parents=True, exist_ok=True)
     args.json.write_text(json.dumps(report, indent=2) + "\n")

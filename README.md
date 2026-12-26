@@ -1,29 +1,23 @@
 # TruffleStar
 
-TruffleStar is an experimental Starlark evaluator with a Truffle AST, a Java embedding API and a [package-loading patch for bazelbuild/bazel 9.4.0](integration/bazel/README.md). The [native Bazel build](integration/native/README.md) compiles Bazel's server ahead of time and includes the Truffle JIT for Starlark. The standalone and exact-package modes reuse the GraalPython tokenizer, PEG parser and syntax tree through `rules_mx`. Starlark has its own name resolution, values, call targets and execution nodes.
+TruffleStar runs Starlark on GraalVM's Truffle framework. Use it as a [Java library](#embed-the-engine), a [standalone evaluator](#run-standalone) or the Starlark runtime in [Banda](https://github.com/elide-dev/banda), a native build of Bazel. The project is experimental. Check [known limits](#limits) before trying an existing workspace.
 
-See the [compatibility ledger](LEDGER.md) for known gaps and exit tests. The [workspace backend](integration/bazel/README.md#workspace-and-extension-modes) runs Bazel-resolved functions on Truffle. Starting with `9.3.3-trufflestar.2`, native Bazel uses TruffleStar by default. The JVM overlay still requires explicit selection. The [macro regression](integration/bazel/cases/HOST-01.aliases.star) checks that writes to nested BUILD arguments reach all aliases. Run `tools/ledger plan` to pick independent worktrees and [`tools/verify`](tools/VERIFY.md) for the bounded correctness checks.
+## Quick start
 
-## BuildBuddy
+With [Bazelisk](https://github.com/bazelbuild/bazelisk) installed as `bazel`, run these from the repository root. Bazel downloads the pinned Java toolchain. No GraalVM installation or remote build account is required.
 
-With the organization's `common --remote_header=x-buildbuddy-api-key=…` in `~/.bazelrc`, Bazelisk automatically uses BuildBuddy's default Linux x86-64 compute, remote cache and build events across worktrees. Unconfigured checkouts build locally. For plain Bazel or a worktree-specific profile, see [BuildBuddy setup](tools/VERIFY.md#buildbuddy).
+```sh
+bazel --nohome_rc test //... --config=local
+bazel --nohome_rc run --config=local //:trufflestar -- --package . examples/catalog
+```
 
-Use `bazel test //...` for remote tests. Use `--config=download` when you need the top-level artifacts or `--config=host` to build a launcher for this computer. `bazel run` selects the host launcher automatically. Native Image builds need the local compiler.
+The catalog prints four filegroups. See the [example and expected output](#run-standalone), [compatibility ledger](LEDGER.md) and [verification guide](tools/VERIFY.md).
 
 ## Try it inside Bazel
 
-Native Bazel runs `bazel build //...` with TruffleStar without any startup flags. To use the original evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command or add `startup --host_jvm_args=-Dtrufflestar.workspace=false` to your rc file. Use one mode at a time.
+[Install Banda Preview 6](https://github.com/elide-dev/banda#install-preview-6) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmark results and reproduction steps](integration/native/results/release.md) cover first builds, repeated builds and edits.
 
-Native Bazel `9.4.0-trufflestar.6` fixes a [macOS server crash on memory pressure warnings](https://github.com/elide-dev/banda/issues/3) and retains [JVM startup compatibility](integration/native/README.md#sharing-startup-options-with-jvm-bazel) and [Bemo and TruffleData for daemon RPCs](integration/native/README.md#daemon-transport-and-serialization). Build it from this checkout with the instructions below.
-
-To install with mise, add the following to `mise.toml` and run `mise install`. The release includes macOS arm64 and Linux glibc binaries for arm64 and x86-64. For static Linux x86-64, set `asset_pattern` to `bazel-9.4.0-trufflestar-native-linux-x86_64-musl`.
-
-```toml
-[tools."github:elide-dev/trufflestar"]
-version = "v9.4.0-trufflestar.6"
-asset_pattern = 'bazel-9.4.0-trufflestar-native-{{ os(macos="darwin") }}-{{ arch(x64="x86_64") }}'
-bin = "bazel"
-```
+This checkout builds [**Preview 7 in development**](CHANGELOG.md). For published Preview 6 sources, use [the tagged revision](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6). Both use TruffleStar by default in native Bazel. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
 
 | Startup property | Scope |
 | --- | --- |
@@ -32,6 +26,10 @@ bin = "bazel"
 | `--host_jvm_args=-Dtrufflestar.package=//examples/catalog` | One exact BUILD package using the GraalPython-derived parser |
 
 The [workspace backend](integration/bazel/TruffleEvaluator.java) lowers Bazel's resolved syntax into Truffle nodes. Skyframe owns dependency discovery and invalidation. Bazel supplies function frames, primitive operations, builtins, module identity and freezing. The standalone interpreter and exact-package mode use the separate PEG frontend. Results for one frontend do not establish coverage of the other.
+
+### Build Banda from source
+
+For the optimized build with PGO and ThinLTO, follow the [release instructions](integration/native/README.md#optimized-build) after verifying the archive below. The default build uses CE.
 
 Use Bazelisk or Bazel 9.4.0, Python 3.9+ and the host C/C++ build tools. These commands build a self-extracting executable in a temporary tree. The script checks Shenandoah, verifies tier 2 compilation, compares queries with stock Bazel and runs a configurable `genrule` before saving the executable.
 
@@ -80,9 +78,18 @@ bazel-bin/trufflestar_native --package . examples/catalog
 tools/check-jit bazel-bin/trufflestar_native
 ```
 
-[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.9 release](https://github.com/elide-dev/graal/actions/runs/50392679994), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/93a9ce631739020de37bc9bf58e52d53ca2b5c98). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
+For a profile-guided standalone executable, run the following with the pinned EE builder. The build instruments a temporary CLI, evaluates a [training package](tools/pgo/train.star) and checks the optimized output byte for byte. The final binary contains the Truffle JIT. The sample profile is local to this build.
 
-Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. The native Bazel server asks Truffle to compile a selected BUILD file on its first call because Bazel generally evaluates it once. See the [native guide](integration/native/README.md) for tracing, [EE, PGO and ThinLTO builds](integration/native/README.md#optimized-build) and the [static Linux x86-64 distribution with Elide musl](integration/native/README.md#static-linux-x86-64-distribution). The [Linux and macOS measurements](integration/native/results/README.md) compare cold and warm builds with stock Bazel.
+```sh
+tools/compare --pgo
+tools/check-jit bazel-bin/trufflestar_native_pgo
+```
+
+For an unprofiled EE control, build `//:trufflestar_native_ee`. To measure all four launchers, including the JVM and CE, use the [CLI benchmark instructions](integration/native/results/release.md#standalone-cli). The benchmark includes process startup and checks each result.
+
+[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.16 release](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.16), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/23ef5824c8fed29d91145a3caf0f7aa77905685d). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
+
+Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. Native Bazel uses hotness thresholds in workspace mode. Exact-package mode asks Truffle to compile the selected BUILD file on its first call. See the [native guide](integration/native/README.md) for tracing, [EE, PGO and ThinLTO builds](integration/native/README.md#optimized-build) and the [static Linux x86-64 distribution with Elide musl](integration/native/README.md#static-linux-x86-64-distribution). The [Linux and macOS measurements](integration/native/results/README.md) compare cold and warm builds with stock Bazel.
 
 ## Embed the engine
 
@@ -94,6 +101,12 @@ local_path_override(module_name = "trufflestar", path = "/absolute/path/to/truff
 ```
 
 The [example consumer](integration/consumer/Consumer.java) calls `StarlarkEngine.execute(file, source, host)`. Each call enters a fresh Truffle context. The [host](src/main/java/dev/trufflestar/StarlarkEngine.java) declares names, receives positional and keyword arguments with source locations and can supply either module source or previously loaded symbols. Host functions run synchronously on the caller's thread. Calls receive read-only argument lists and keyword maps. Successful callbacks can mutate guest-created lists and dictionaries inside them. Ordinary Java results are read-only snapshots by default. A host that shares its containers must enforce their mutability. Implement `Host.setIterating` to prevent mutations during guest iteration. The Bazel adapter does this. The default Java hook does nothing. The host owns all side effects and should discard incomplete results on failure. Evaluation errors carry locations and preserve host causes. Interruption propagates to the caller.
+
+## BuildBuddy
+
+With the organization's `common --remote_header=x-buildbuddy-api-key=…` in `~/.bazelrc`, Bazelisk automatically uses BuildBuddy's default Linux x86-64 compute, remote cache and build events across worktrees. Unconfigured checkouts build locally. For plain Bazel or a worktree-specific profile, see [BuildBuddy setup](tools/VERIFY.md#buildbuddy).
+
+Use `bazel test //...` for remote tests. Use `--config=download` when you need the top-level artifacts or `--config=host` to build a launcher for this computer. `bazel run` selects the host launcher automatically. Native Image builds need the local compiler.
 
 ## Compatibility checks
 
@@ -135,3 +148,7 @@ Indexing and slicing strings use Bazel's UTF-16 code units. The [Go language spe
 * The standalone host implements a small set of rules for local packages. The [exact-package adapter](integration/bazel/BazelBuildEvaluator.java) delegates native attributes, selectors and frozen values to Bazel. Both paths have gaps in syntax, builtin coverage and diagnostics.
 * Workspace mode uses Bazel's own parser, resolver and module loader. Truffle runs the resolved control flow and expressions, sharing primitive operations and the call binder with Bazel. The [workspace tests](integration/bazel/check-workspace) cover selected repositories, transitions, aspects and rules. They do not establish compatibility with every workspace or toolchain.
 * Use trusted inputs. The standalone engine bounds call and load depth at 100 and counts host transfers across an evaluation. Hosts can override the default one-million-element budget with `maxHostElements()`. The [local package check](tools/check-packages) covers aliases, exclusions, cycles, subpackages and links inside the workspace. It has no general memory quota. The published timings cover small fixtures. See the [project checks](integration/native/README.md#project-and-command-checks) for broader coverage.
+
+## License
+
+Choose [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) for original work in this repository. See [third-party notices](THIRD_PARTY.md) for upstream components and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.

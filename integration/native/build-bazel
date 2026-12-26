@@ -268,10 +268,20 @@ def collect_profile(work, binary, *, heap=False):
     # Train in a disposable workspace. The final server has no dependency on
     # the workspace, output base or instrumented executable.
     sys.path.insert(0, str(ROOT / "tools"))
-    from bench_sample import SELECT, build_options, sample
+    from bench_sample import build_options, sample
 
     workspace = work / "pgo-workspace"
     sample(workspace)
+    # Train the shipping workspace evaluator, including loaded macro invalidation.
+    source = workspace / "app/BUILD.bazel"
+    module = workspace / "app/defs.bzl"
+    module.write_text('def greeting_sources():\n    return ["greeting.cc"]\n')
+    source.write_text(
+        'load(":defs.bzl", "greeting_sources")\n'
+        + source.read_text().replace(
+            'srcs = ["greeting.cc"]', "srcs = greeting_sources()"
+        )
+    )
     env, flags = build_options()
     profile = work / ("blobs.txt" if heap else "server.iprof")
     runtime_option = "RecordHeapBlobProfile" if heap else "ProfilesDumpFile"
@@ -279,7 +289,6 @@ def collect_profile(work, binary, *, heap=False):
         binary,
         "--ignore_all_rc_files",
         f"--output_user_root={work}/pgo-root",
-        SELECT,
         f"--host_jvm_args=-XX:{runtime_option}={profile}",
     ]
 
@@ -291,8 +300,11 @@ def collect_profile(work, binary, *, heap=False):
         invoke(*flags)
         invoke("query", "//app:all")
         invoke("info", "output_base")
-        source = workspace / "app/BUILD.bazel"
         source.write_text(source.read_text() + '\nfilegroup(name = "extra")\n')
+        invoke(*flags)
+        module.write_text(
+            'def greeting_sources():\n    return sorted(["greeting.cc"])\n'
+        )
         invoke(*flags)
         if (
             subprocess.check_output([workspace / "bazel-bin/app/hello"])

@@ -265,11 +265,30 @@ native_cli(
     tags = ["manual"],
 )
 
+native_cli(
+    name = "trufflestar_native_ee",
+    cli = ":trufflestar",
+    jdk = ":elide_ee_jdk",
+    tags = ["manual"],
+)
+
+native_cli(
+    name = "trufflestar_native_pgo",
+    cli = ":trufflestar",
+    jdk = ":elide_ee_jdk",
+    tags = ["manual"],
+    training_build = "tools/pgo/train.star",
+    training_module = "tools/pgo/train.bzl",
+)
+
 # The resolved Bazel backend is compiled in net.starlark.java.eval for access to
 # the interpreter's package-private frame, export hooks and argument binder.
 java_library(
     name = "resolved_runtime",
     visibility = ["//visibility:public"],
-    exports = [":starlark", "@maven//:org_graalvm_truffle_truffle_api"],
+    exports = [
+        ":starlark",
+        "@maven//:org_graalvm_truffle_truffle_api",
+    ],
     runtime_deps = ["@maven//:org_graalvm_truffle_truffle_runtime"],
 )

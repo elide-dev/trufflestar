@@ -18,6 +18,38 @@ from bench_metrics import _Task, _linux_total, server_log_timing
 READ = runpy.run_path(str(Path(__file__).with_name("report-bench")))["read"]
 
 
+class ReleaseChecks(unittest.TestCase):
+    def test_defaults_and_controls(self):
+        runner = runpy.run_path(str(Path(__file__).with_name("bench-build")))
+        binaries = {"stock": Path("/stock"), "native": Path("/banda")}
+        variants = runner["release_variants"](binaries, [Path("/previous")])
+        self.assertEqual(
+            variants,
+            {
+                "Stock, daemon": [Path("/stock")],
+                "Banda, daemon": [Path("/banda")],
+                "Banda built-in, daemon": [Path("/banda"), runner["BUILTIN"]],
+                "Baseline 1, daemon": [Path("/previous")],
+            },
+        )
+        self.assertEqual(binaries["baseline-1"], Path("/previous"))
+
+    def test_conflicting_modes(self):
+        for option in ("--native-only", "--diagnose", "--daemons", "--held-out=x"):
+            result = subprocess.run(
+                [
+                    Path(__file__).with_name("bench-build"),
+                    "--stock=/stock",
+                    "--release",
+                    option,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("--release requires", result.stderr)
+
+
 class CounterChecks(unittest.TestCase):
     def test_perf_events(self):
         for count, enabled, running, reason in (
@@ -44,6 +76,23 @@ class CounterChecks(unittest.TestCase):
             self.assertEqual(result["dispatch_to_close_ms"], 600)
             self.assertEqual(result["longest_gap_ms"], 600)
             self.assertNotIn("secret", str(result))
+
+    def test_range_retains_outliers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.json"
+            data = {
+                "columns": ["cold_s", "warm_s"],
+                "samples": {"test": [[3, 0.1], [1, 0.2], [2, 4]]},
+            }
+            path.write_text(json.dumps(data))
+            row = READ(path)[2]["test"]
+            self.assertEqual(row["cold_min_s"], 1)
+            self.assertEqual(row["warm_s"], 0.2)
+            self.assertEqual(row["warm_max_s"], 4)
+            data["samples"]["test"][0][0] = 0
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "Invalid wall time"):
+                READ(path)
 
     def test_reject_non_baselines(self):
         with tempfile.TemporaryDirectory() as tmp:

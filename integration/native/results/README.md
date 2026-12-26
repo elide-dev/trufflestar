@@ -1,5 +1,7 @@
 # Native Bazel build measurements
 
+See the [Bazel 9.4.0 release comparison](release.md) for default workspace builds, incremental edits and standalone CLI launches. The historical runs below used earlier binaries and evaluator settings. To reproduce a historical run, use its source revision and pinned Bazel version.
+
 ## Static Elide musl on `linux-amd64-hwbench`, 2026-12-13
 
 The [static build](../README.md#static-linux-x86-64-distribution) at [1c11c8c](https://github.com/elide-dev/trufflestar/commit/1c11c8cd4b8ee9465aecfded2fabb9395ff51efc) ran **3.49× faster cold and 2.22× faster warm** than the stock daemon. The 91 MiB distribution includes the launcher, server and six helpers. All eight executables passed the static ELF checks. In a scratch container the binary printed its version offline and evaluated a BUILD file with access to the Bazel Central Registry.

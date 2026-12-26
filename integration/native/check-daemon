@@ -40,8 +40,9 @@ def check(binary, work):
             raise SystemExit(result.stderr + result.stdout)
         return result
 
-    def build(value, *, changed):
-        result = run("build", "--subcommands", "--disk_cache=", "//sample:emit")
+    def build(value, *, changed, async_execution=False):
+        extra = ["--experimental_async_execution"] if async_execution else []
+        result = run("build", "--subcommands", "--disk_cache=", *extra, "//sample:emit")
         log = result.stderr + result.stdout
         executed = any(line.startswith("SUBCOMMAND:") for line in log.splitlines())
         if executed != changed:
@@ -78,7 +79,9 @@ def check(binary, work):
         source.write_text(
             source.read_text().replace(" + MESSAGE + ", ' + "edited-" + MESSAGE + ')
         )
-        build("edited-updated", changed=True)
+        # Run a real action on Bazel's virtual-thread execution path after JIT warmup.
+        build("edited-updated", changed=True, async_execution=True)
+        build("edited-updated", changed=False, async_execution=True)
     finally:
         run("shutdown")
     if (output / "server/server.pid.txt").exists():
@@ -98,7 +101,7 @@ def check(binary, work):
     ):
         raise SystemExit(f"Expected one compilation per BUILD revision\n{log}")
     print(
-        f"Native server {pid} reused, reloaded a module, recompiled an edited BUILD and shut down"
+        f"Native server {pid} reused, reloaded a module, rebuilt with async execution and shut down"
     )
 
 

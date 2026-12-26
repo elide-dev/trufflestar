@@ -10,8 +10,14 @@ def _native_cli_impl(ctx):
     args.add(ctx.file.jdk)
     args.add(out)
     args.add_joined(jars, join_with = ":")
+    training = []
+    if ctx.file.training_build or ctx.file.training_module:
+        if not (ctx.file.training_build and ctx.file.training_module):
+            fail("provide both the training BUILD and its module")
+        training = [ctx.file.training_build, ctx.file.training_module]
+        args.add_all(training)
     ctx.actions.run_shell(
-        inputs = depset([ctx.file.jdk], transitive = [jars]),
+        inputs = depset([ctx.file.jdk] + training, transitive = [jars]),
         outputs = [out],
         arguments = [args],
         mnemonic = "TruffleStarNativeImage",
@@ -26,11 +32,30 @@ trap 'rm -rf "$work"' EXIT
 tar -xzf "$1" -C "$work" --strip-components=1
 home=$work
 if test -d "$work/Contents/Home"; then home=$work/Contents/Home; fi
-"$home/bin/native-image" --gc=shenandoah --color=never \
-    --parallelism=8 -J--sun-misc-unsafe-memory-access=allow \
-    --initialize-at-build-time=dev.trufflestar \
-    -H:+UnlockExperimentalVMOptions -H:-SupportCompileInIsolates -H:-UnlockExperimentalVMOptions \
-    -cp "$3" -o "$PWD/$2" dev.trufflestar.Main
+classpath=$3
+compile_cli() {
+    "$home/bin/native-image" --gc=shenandoah --color=never \
+        --parallelism=8 -J-Xmx12g -J--sun-misc-unsafe-memory-access=allow \
+        --initialize-at-build-time=dev.trufflestar \
+        -H:+UnlockExperimentalVMOptions -H:-SupportCompileInIsolates \
+        -H:+VMContinuations -H:+VMContinuationsWithRuntimeCompilation -H:+LazyDeoptimization \
+        "$@" -H:-UnlockExperimentalVMOptions -cp "$classpath" dev.trufflestar.Main
+}
+if test "$#" -eq 5; then
+    compile_cli --pgo-instrument -o "$work/trainer"
+    mkdir -p "$work/ws/app"
+    cp "$4" "$work/ws/app/BUILD.bazel"
+    cp "$5" "$work/ws/app/train.bzl"
+    touch "$work/ws/app/skip.md" "$work/ws/app/a.txt" "$work/ws/app/b.txt"
+    "$work/trainer" "-XX:ProfilesDumpFile=$work/cli.iprof" --package "$work/ws" app > "$work/expected"
+    test -s "$work/cli.iprof"
+    grep -Fqx 'filegroup(name = "docs", srcs = [":docs_0", ":docs_1"])' "$work/expected"
+    compile_cli "--pgo=$work/cli.iprof" -H:+PGOPrintProfileQuality -o "$PWD/$2"
+    "$PWD/$2" --package "$work/ws" app > "$work/actual"
+    cmp "$work/expected" "$work/actual"
+else
+    compile_cli -O2 -o "$PWD/$2"
+fi
 """,
     )
     return [DefaultInfo(executable = out)]
@@ -41,5 +66,7 @@ native_cli = rule(
     attrs = {
         "cli": attr.label(providers = [java_common.JavaRuntimeClasspathInfo], mandatory = True),
         "jdk": attr.label(allow_single_file = True, mandatory = True),
+        "training_build": attr.label(allow_single_file = True),
+        "training_module": attr.label(allow_single_file = True),
     },
 )

@@ -14,7 +14,7 @@ The [documentation check](check-doc-extract) reproduces [Banda #2](https://githu
 
 ## Build and run
 
-Use the [Bazel 9.4.0 source archive and checksum](../../README.md#try-it-inside-bazel). Build on a machine with Bazelisk or Bazel 9.4.0, Python 3.9+, `curl`, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`.
+Use the [Bazel 9.4.0 source archive and checksum](../../README.md#build-banda-from-source). Build on a machine with Bazelisk or Bazel 9.4.0, Python 3.9+, `curl`, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`.
 
 ```sh
 integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz --output dist/bazel-native
@@ -124,16 +124,16 @@ integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \
   --ee --pgo --optimize-client --output dist/bazel-native-opt
 ```
 
-* The server baseline is `-O2`. A user-supplied PGO profile enables level 3 in the EE builder. Native Image targets `apple-m1` on Apple silicon and `haswell` on Linux x86-64. Older x86 CPUs may lack required instructions. Linux arm64 uses the builder's default target.
-* Bazel uses virtual threads for work including repository operations and certain execution paths. The [Elide continuation support](https://github.com/elide-dev/graal/blob/58bfc842312a83f0c61a5cc82fc9e7a1db39281d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L118) permits Shenandoah with lazy deoptimization and runtime compilation. The build requests continuations explicitly, so incompatible combinations fail during image generation. Bazel still controls scheduling and parallelism.
+* The server baseline is `-O2`. The EE builder applies level 3 when consuming the generated PGO profile. Native Image targets `apple-m1` on Apple silicon and `haswell` on Linux x86-64. Older x86 CPUs may lack required instructions. Linux arm64 uses the builder's default target.
+* Bazel uses virtual threads for work including repository operations and certain execution paths. The [Elide continuation support](https://github.com/elide-dev/graal/blob/58bfc842312a83f0c61a5cc82fc9e7a1db39281d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L118) permits Shenandoah with lazy deoptimization and runtime compilation. The build requests continuations explicitly, so incompatible combinations fail during image generation. Bazel still controls scheduling and parallelism. Bazel 9.4.0 offers virtual-thread action execution with `bazel build --experimental_async_execution //...`. The [daemon test](check-daemon) exercises an edited genrule and a repeat build with that flag after JIT warmup. Release timings preserve upstream scheduling defaults.
 * `--ee` selects `//:elide_ee_jdk` and enables [advanced symbol obfuscation](https://www.graalvm.org/jdk25/security-guide/native-image/obfuscation/) and constant blinding. Netty 4.2 checks for a literal `<clinit>` stack frame during HTTP/2 setup. [Reflection metadata](metadata.py) preserves the initializer names for `Http2CodecUtil` and `DefaultHttp2FrameWriter` on Bemo builds. The symbol map stays in the temporary build directory. Use `--no-obfuscate` for debugging or to isolate the cost.
-* `--pgo` implies EE. It builds a temporary instrumented server, runs a [C++ project](../../tools/bench_sample.py) through cold, unchanged and edited builds plus query and info, and waits for shutdown to write the [profile](https://www.graalvm.org/jdk25/reference-manual/native-image/optimizations-and-performance/PGO/). The final build uses the profile for ahead-of-time compilation. Neither the profile nor the sample workspace ships in the executable. The timing workload uses the same project shape as training, so treat the result as an in-workload measurement.
-* `--profile-heap` adds one image build. An optimized daemon records which compressed resources and heap chunks the sample touches. [Elide GraalVM](https://github.com/elide-dev/graal/blob/58bfc842312a83f0c61a5cc82fc9e7a1db39281d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/compress/HeapBlobProfile.java) stores matching chunks uncompressed to save startup work. The builder ignores changed chunks whose hashes differ. This can increase installed size.
-* `--optimize-client` builds the C++ client with Clang, `-O3`, ThinLTO and the matching CPU target. Set `ELIDE_TOOLCHAIN` or pass `--toolchain` pointing at an extracted [Elide LLVM](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.3) prefix containing `bin/clang`. The fallback is Xcode on macOS or Clang with LLD and llvm-ar on Linux. ThinLTO applies to C++ compilation and linking. Graal compiles the server and the Truffle JIT handles guest code.
+* `--pgo` implies EE. It builds a temporary instrumented server, runs a [C++ project](../../tools/bench_sample.py) in default workspace mode through a first build, an unchanged build, query, info, a BUILD edit and a loaded .bzl edit, and waits for shutdown to write the [profile](https://www.graalvm.org/jdk25/reference-manual/native-image/optimizations-and-performance/PGO/). The final build uses the profile for ahead-of-time compilation. Neither the profile nor the sample workspace ships in the executable. The timing workload uses the same project shape as training, so treat the result as an in-workload measurement.
+* `--profile-heap` adds one image build. An optimized daemon records which compressed resources and heap chunks the sample touches. [Elide GraalVM](https://github.com/elide-dev/graal/blob/58bfc842312a83f0c61a5cc82fc9e7a1db39281d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/compress/HeapBlobProfile.java) stores matching chunks uncompressed to save startup work. The builder ignores changed chunks whose hashes differ. This can increase installed size. The [earlier macOS experiment](results/README.md) found no clear speedup, so release builds use code PGO alone.
+* `--optimize-client` builds the C++ client with Clang, `-O3`, ThinLTO and the matching CPU target. Set `ELIDE_TOOLCHAIN` or pass `--toolchain` pointing at an extracted [Elide LLVM](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.5) prefix containing `bin/clang`. The fallback is Xcode on macOS or Clang with LLD and llvm-ar on Linux. ThinLTO applies to C++ compilation and linking. Graal compiles the server and the Truffle JIT handles guest code.
 
 ## Static Linux x86-64 distribution
 
-On a Linux x86-64 builder, use the [Elide LLVM Linux amd64 bundle](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.3). The build uses its [optimized musl sysroot and Clang drivers](https://github.com/elide-dev/toolchain/blob/v2026.12.3/docs/reference.md#use) for the server, launcher and embedded executables. Install `curl` and `readelf` from binutils on the builder.
+On a Linux x86-64 builder, use the [Elide LLVM Linux amd64 bundle](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.5). The build uses its [optimized musl sysroot and Clang drivers](https://github.com/elide-dev/toolchain/blob/v2026.12.5/docs/reference.md#use) for the server, launcher and embedded executables. Install `curl` and `readelf` from binutils on the builder.
 
 ```sh
 export ELIDE_TOOLCHAIN=/path/to/elide-toolchain
@@ -150,7 +150,14 @@ The build checks the client, server and all six embedded ELF tools for a program
 
 ## Compare cold and warm builds
 
-See the [recorded measurements](results/README.md) for client and server comparisons.
+For public comparisons, measure the distribution as installed. `--release` runs stock Bazel, Banda defaults and the same native binary with TruffleStar disabled. The untimed preflight checks the workspace evaluator trace and opt-out. Add `--baseline-native /path/to/previous` for an earlier distribution with its defaults. Choose a multiple of the number of configurations to balance the rotation.
+
+```sh
+tools/bench-build --release --native dist/bazel-native-opt --runs 9 --require-metrics --json dist/release.json
+tools/report-bench dist/release.json
+```
+
+See the [release measurements](results/release.md) for a held-out incremental workload and [earlier experiments](results/README.md) for other platforms. For a separate exact-package experiment with explicit interpreter and JIT controls, run the following.
 
 ```sh
 tools/bench-build --native dist/bazel-native-opt \
@@ -158,13 +165,13 @@ tools/bench-build --native dist/bazel-native-opt \
 tools/report-bench dist/perf.json
 ```
 
-The [benchmark](../../tools/bench-build) creates a fresh standalone `rules_cc` project with a C++ library and a binary. Each trial rotates configuration order. Cold starts a new server with an empty output base. Installation, repository downloads and OS caches are primed. Warm repeats the unchanged build on the same PID. Each pair must compile and link on cold, run no actions on warm and produce the right executable output both times. The untimed preflight also requires a Tier 2 compilation for the sample BUILD. An unchanged Skyframe cache hit can skip evaluation.
+The [benchmark](../../tools/bench-build) creates a fresh standalone `rules_cc` project with a C++ library and a binary. Each trial rotates configuration order. Cold starts a new server with an empty output base. Installation, repository downloads and OS caches are primed. Warm repeats the unchanged build on the same PID. Each pair must compile and link on cold, run no actions on warm and produce the right executable output both times. The exact-package preflight also requires a Tier 2 compilation for the sample BUILD. An unchanged Skyframe cache hit can skip evaluation.
 
 Repeat `--baseline-native` to compare multiple TruffleStar distributions in the same rotation. Omit it for one native distribution. Omit `--daemons` to include batch processes, which reuse on-disk state only. Use `--native-only` to skip the stock JVM controls. The script resolves Bazelisk's pinned binary or accepts a direct executable via `--stock`. A wrapper that forks can invalidate process measurements.
 
 Wall time covers client launch through exit, including build actions. [Counters](../../tools/bench_metrics.py) cover the client and daemon separately, excluding compiler subprocesses. Batch reports the single process in the server column. RSS is sampled about every 10 ms, so short peaks can be missed. macOS uses task instruction deltas. Linux counts user instructions via `perf_event_open` from attachment, which can miss early startup. The Linux runner needs kernel 5.13+ and permission to read hardware counters. Unavailable measurements are null with diagnostic notes. Use `--require-metrics` to fail on missing counters. Avoid comparing instructions across operating systems.
 
-The [Actions workflow](../../.github/workflows/benchmarks.yml) uses the Linux CI pool for compilation and verification. It downloads [Elide LLVM 2026.12.3](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.3) unless the repository variable `ELIDE_TOOLCHAIN` points to a local installation. The benchmark job verifies checksums of both executables before timing them on a separate host.
+The [Actions workflow](../../.github/workflows/benchmarks.yml) uses the Linux CI pool for compilation and verification. It downloads [Elide LLVM 2026.12.5](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.5) and checks the platform-specific archive digest before compiling. The benchmark job verifies checksums of both executables before timing them on a separate host.
 
 Measurements run only on `linux-amd64-hwbench` in the `Components hardware benchmarks` group. The guest needs a C++ compiler, permission to count user instructions and a host pre-job hook that admits this repository's `measure` job on main. The workflow requires instruction counts and RSS for every process. The build runs on main pushes with code changes, the weekly schedule and manual dispatch. To repeat measurements without rebuilding, supply the run ID of a successful main push in `verified_run_id` on manual dispatch. The workflow verifies the source repository, branch and workflow before downloading the artifacts.
 

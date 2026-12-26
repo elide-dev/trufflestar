@@ -25,7 +25,7 @@ def labels(trace, prefix):
         yield prefix + args["name"], srcs
 
 
-def check_native_gc():
+def check_native_gc(native):
     # Exercise allocation and a live accumulator across collections. Do not depend on GC timing.
     with tempfile.TemporaryDirectory() as directory:
         package = Path(directory) / "pressure"
@@ -44,7 +44,7 @@ def check_native_gc():
         )
         log = subprocess.check_output(
             [
-                "bazel-bin/trufflestar_native",
+                native,
                 "-Xmx64m",
                 "-XX:+PrintGC",
                 "--package",
@@ -65,7 +65,7 @@ def check_native_gc():
 def compare(package, native):
     args = ["--package", ROOT, package]
     trace = run("bazel-bin/trufflestar", *args)
-    if native and run("bazel-bin/trufflestar_native", *args) != trace:
+    if native and run(native, *args) != trace:
         raise SystemExit(f"Native Image and JVM calls differ in {package}")
     oracle = run("go", "-C", "tools/oracle", "run", ".", *args)
     if trace != oracle:
@@ -95,15 +95,25 @@ def compare(package, native):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument(
         "--native",
-        action="store_true",
+        action="store_const",
+        const="trufflestar_native",
         help="also compare the Shenandoah Native Image CLI",
     )
+    choice.add_argument(
+        "--pgo",
+        dest="native",
+        action="store_const",
+        const="trufflestar_native_pgo",
+        help="also compare the profile-guided EE Native Image CLI",
+    )
     options = parser.parse_args()
+    binary = ROOT / "bazel-bin" / options.native if options.native else None
     targets = ["//:trufflestar"]
     if options.native:
-        targets.append("//:trufflestar_native")
+        targets.append(f"//:{options.native}")
     run(
         "bazel",
         "build",
@@ -111,6 +121,6 @@ if __name__ == "__main__":
         *targets,
     )
     if options.native:
-        check_native_gc()
+        check_native_gc(binary)
     for fixture in ("examples/package", "examples/catalog"):
-        compare(fixture, options.native)
+        compare(fixture, binary)

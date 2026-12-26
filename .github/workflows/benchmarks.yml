@@ -126,22 +126,18 @@ jobs:
 
       - name: Select Elide LLVM for the native client
         shell: bash
-        env:
-          LLVM_PREFIX: ${{ vars.ELIDE_TOOLCHAIN }}
         run: |
           cd "$RUNNER_TEMP"
-          if [[ -z "$LLVM_PREFIX" || "$ARCH" == arm64 ]]; then
-            if [[ "$ARCH" == arm64 ]]; then
-              sha=0764a8cbead7155b59b46a54f9f1d9012ad538c4d12df0d6638e5c11ed97d3f0
-            else
-              sha=3dd2e9193d28a5dd826adf10ee2c13d502599d781cdb465d0dfef5a425f3f30a
-            fi
-            curl --fail --location --retry 3 --output llvm.tar.xz \
-              "https://github.com/elide-dev/toolchain/releases/download/v2026.12.3/elide-toolchain-2026.12.3-linux-$ARCH.tar.xz"
-            echo "$sha  llvm.tar.xz" | sha256sum --check
-            tar -xJf llvm.tar.xz
-            LLVM_PREFIX="$RUNNER_TEMP/elide-toolchain"
+          if [[ "$ARCH" == arm64 ]]; then
+            sha=d594c0642f24b561cc74c845c697fba3aa70ac5b3b0b05d7d686fa00a33a3867
+          else
+            sha=cac208b1788bb0e77a313214fdb68b9407f6f3a2664527239f44bce313618ed9
           fi
+          curl --fail --location --retry 3 --output llvm.tar.xz \
+            "https://github.com/elide-dev/toolchain/releases/download/v2026.12.5/elide-toolchain-2026.12.5-linux-$ARCH.tar.xz"
+          echo "$sha  llvm.tar.xz" | sha256sum --check
+          tar -xJf llvm.tar.xz
+          LLVM_PREFIX="$RUNNER_TEMP/elide-toolchain"
           "$LLVM_PREFIX/bin/clang" --version
           echo "ELIDE_TOOLCHAIN=$LLVM_PREFIX" >> "$GITHUB_ENV"
 
@@ -260,11 +256,21 @@ jobs:
           tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
             "${options[@]}" --require-metrics --json "$RUNNER_TEMP/build.json"
 
+      - name: Compare shipping defaults with the native evaluator control
+        if: ${{ !inputs.held_out && !inputs.diagnose }}
+        run: |
+          tools/bench-build --release --runs 9 --require-metrics \
+            --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
+            --json "$RUNNER_TEMP/release.json"
+          tools/report-bench "$RUNNER_TEMP/release.json" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || (failure() && inputs.diagnose)
         with:
           name: ${{ inputs.held_out && 'held-out-project' || inputs.diagnose && 'warm-rpc-diagnostics' || 'bazel-ee-pgo-linux-amd64-hwbench' }}
-          path: ${{ runner.temp }}/build.json
+          path: |
+            ${{ runner.temp }}/build.json
+            ${{ runner.temp }}/release.json
           if-no-files-found: error
           overwrite: true
           retention-days: 90

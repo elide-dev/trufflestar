@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Compare end-to-end TruffleStar launches, including VM and launcher startup."""
+
+import argparse
+import json
+from pathlib import Path
+import platform
+from statistics import median
+import subprocess
+import tempfile
+import time
+
+from bench_host import cpu_name, digest
+from bench_sample import ROOT
+
+
+def run(binary, workspace, package):
+    start = time.perf_counter_ns()
+    output = subprocess.check_output(
+        [binary, "--package", workspace, package], cwd=ROOT, timeout=60
+    )
+    return output, (time.perf_counter_ns() - start) / 1_000_000
+
+
+def benchmark(binaries, runs, workspace, package, expected):
+    # Prime files and verify every runtime before collecting samples.
+    for binary in binaries:
+        if run(binary, workspace, package)[0] != expected:
+            raise SystemExit(
+                f"Incorrect preflight output from {binary.name} on {package}"
+            )
+    samples = {b.name: [] for b in binaries}
+    for _ in range(runs):
+        for binary in binaries:
+            output, elapsed = run(binary, workspace, package)
+            if output != expected:
+                raise SystemExit(f"Incorrect output from {binary.name} on {package}")
+            samples[binary.name].append(elapsed)
+        binaries = binaries[1:] + binaries[:1]
+    for name, times in samples.items():
+        print(
+            f"{package} {name} {median(times):.2f} ms ({min(times):.2f}–{max(times):.2f})"
+        )
+    return samples
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", type=int, default=12)
+    parser.add_argument("--json", type=Path, required=True)
+    parser.add_argument("--pgo", action="store_true", help="include EE without and with PGO")
+    args = parser.parse_args()
+    binaries = [
+        ROOT / "bazel-bin" / name for name in ("trufflestar", "trufflestar_native")
+    ]
+    if args.pgo:
+        binaries.extend(
+            ROOT / "bazel-bin" / name
+            for name in ("trufflestar_native_ee", "trufflestar_native_pgo")
+        )
+    if args.runs <= 0 or args.runs % len(binaries):
+        parser.error(
+            "use a positive multiple of the number of launchers for balanced order"
+        )
+    report = {
+        "os": platform.system(),
+        "kernel": platform.release(),
+        "arch": platform.machine(),
+        "cpu": cpu_name(),
+        "launcher_sha256": {b.name: digest(b) for b in binaries},
+        "samples_ms": {},
+    }
+    catalog = subprocess.check_output(
+        ["go", "-C", "tools/oracle", "run", ".", "--package", ROOT, "examples/catalog"],
+        cwd=ROOT,
+    )
+    samples = report["samples_ms"]
+    samples["catalog"] = benchmark(
+        binaries, args.runs, ROOT, "examples/catalog", catalog
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        package = Path(tmp) / "loop"
+        package.mkdir()
+        (package / "BUILD.bazel").write_text('load(":loop.bzl", "emit")\nemit()\n')
+        (package / "loop.bzl").write_text(
+            "def emit():\n"
+            "    total = 0\n"
+            "    for i in range(4000):\n"
+            "        values = [i + j for j in range(100)]\n"
+            "        total += values[99]\n"
+            '    native.filegroup(name = "loop", srcs = [str(total)])\n'
+        )
+        total = sum(i + 99 for i in range(4000))
+        expected = f'filegroup(name = "loop", srcs = ["{total}"])\n'.encode()
+        samples["loop"] = benchmark(binaries, args.runs, tmp, "loop", expected)
+    args.json.parent.mkdir(parents=True, exist_ok=True)
+    args.json.write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

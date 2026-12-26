@@ -1,0 +1,15 @@
+# Release notes
+
+## Bazel 9.4.0 Preview 7 candidate
+
+This candidate is under evaluation. [Preview 6](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6) remains the published version.
+
+- Updated the GraalVM SDK and Java libraries to Elide 25.7.0-elide.16, the GraalPy parser to 25.7.0-elide.16.2 and Elide LLVM to 2026.12.5.
+- Trained Banda's PGO build on the default workspace evaluator with both BUILD and module edits. The server retains Shenandoah, continuations, runtime compilation and lazy deoptimization. The daemon check now rebuilds with virtual-thread action execution.
+- Added standalone EE and EE with PGO targets alongside CE. See the [CLI comparison](integration/native/results/release.md#standalone-cli) before selecting one.
+- Added benchmark controls for distribution defaults, previous releases and the built-in evaluator. On macOS arm64 the candidate used less server memory than Preview 6 and finished the held-out edits sooner. The unchanged C++ build took 23% longer. [Full results and limitations](integration/native/results/release.md).
+- Added the [Apache-2.0 OR MIT license choice](LICENSE) for original project work. Dependencies keep their own terms.
+
+## Bazel 9.4.0 Preview 6
+
+Fixed the [macOS memory pressure crash](https://github.com/elide-dev/banda/issues/3). See the [source](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6) and [public distribution](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6).

@@ -2,7 +2,6 @@
 """Measure cold and unchanged builds of a disposable C++ library and executable."""
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,29 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+from bench_host import cpu_name, digest
 from bench_metrics import measure, server_log_timing
 from bench_sample import BUILTIN, ROOT, SELECT, VERSION, build_options, sample
-
-
-def digest(path):
-    checksum = hashlib.sha256()
-    with path.open("rb") as src:
-        for chunk in iter(lambda: src.read(1024 * 1024), b""):
-            checksum.update(chunk)
-    return checksum.hexdigest()
-
-
-def cpu_name():
-    if sys.platform == "darwin":
-        return subprocess.check_output(
-            ["sysctl", "-n", "machdep.cpu.brand_string"], text=True
-        ).strip()
-    if sys.platform == "linux":
-        for line in Path("/proc/cpuinfo").read_text().splitlines():
-            key, _, value = line.partition(":")
-            if key.strip() == "model name":
-                return value.strip()
-    return platform.processor()
 
 
 def stock_binary(path, workspace, env):
@@ -79,6 +58,19 @@ def row(cold, warm):
     return values
 
 
+def release_variants(binaries, baselines):
+    # Measure distribution defaults without forcing immediate JIT compilation.
+    variants = {
+        "Stock, daemon": [binaries["stock"]],
+        "Banda, daemon": [binaries["native"]],
+        "Banda built-in, daemon": [binaries["native"], BUILTIN],
+    }
+    for index, path in enumerate(baselines, 1):
+        binaries[f"baseline-{index}"] = path.resolve()
+        variants[f"Baseline {index}, daemon"] = [path.resolve()]
+    return variants
+
+
 def benchmark(work, args):
     workspace = work / "sample"
     sample(workspace)
@@ -109,24 +101,29 @@ def benchmark(work, args):
         variants["Stock, daemon"] = [stock]
         if not args.daemons:
             variants["Stock, batch"] = [stock, "--batch"]
-    for index, path in enumerate(args.baseline_native, 1):
-        previous = path.resolve()
-        binaries[f"baseline-{index}"] = previous
-        label = (
-            "Baseline" if len(args.baseline_native) == 1 else f"{index}. {path.name}"
-        )
-        variants[f"{label} TruffleStar JIT, daemon"] = [previous, SELECT]
-    if not args.daemons:
-        variants["Native built-in, batch"] = [native, "--batch", BUILTIN]
-        variants["Native TruffleStar JIT, batch"] = [native, "--batch", SELECT]
-    variants["Native built-in, daemon"] = [native, BUILTIN]
-    variants["Native TruffleStar interp., daemon"] = [
-        native,
-        SELECT,
-        "--host_jvm_args=-Dpolyglot.engine.Compilation=false",
-        "--host_jvm_args=-Dpolyglot.engine.CompileImmediately=false",
-    ]
-    variants["Native TruffleStar JIT, daemon"] = [native, SELECT]
+    if args.release:
+        variants = release_variants(binaries, args.baseline_native)
+    else:
+        for index, path in enumerate(args.baseline_native, 1):
+            previous = path.resolve()
+            binaries[f"baseline-{index}"] = previous
+            label = (
+                "Baseline"
+                if len(args.baseline_native) == 1
+                else f"{index}. {path.name}"
+            )
+            variants[f"{label} TruffleStar JIT, daemon"] = [previous, SELECT]
+        if not args.daemons:
+            variants["Native built-in, batch"] = [native, "--batch", BUILTIN]
+            variants["Native TruffleStar JIT, batch"] = [native, "--batch", SELECT]
+        variants["Native built-in, daemon"] = [native, BUILTIN]
+        variants["Native TruffleStar interp., daemon"] = [
+            native,
+            SELECT,
+            "--host_jvm_args=-Dpolyglot.engine.Compilation=false",
+            "--host_jvm_args=-Dpolyglot.engine.CompileImmediately=false",
+        ]
+        variants["Native TruffleStar JIT, daemon"] = [native, SELECT]
 
     def build(startup, cold, output=None):
         command = [*startup, *flags]
@@ -186,6 +183,14 @@ def benchmark(work, args):
             != b"Hello, Bazel!\n"
         ):
             sys.exit("Incorrect program output")
+        if "--host_jvm_args=-Dtrufflestar.trace=true" in startup:
+            active = any(
+                line.startswith("TruffleStar ")
+                and line.endswith("/app/BUILD.bazel%<toplevel>")
+                for line in log.splitlines()
+            )
+            if active != (BUILTIN not in startup):
+                sys.exit(f"Unexpected workspace evaluator\n{log[-2000:]}")
         return metrics
 
     # Prime installations and downloads. Prove Tier 2 compilation outside the timer.
@@ -194,6 +199,20 @@ def benchmark(work, args):
         build([stock, "--batch", common, f"--output_base={work}/stock"], True)
     for label, binary in binaries.items():
         if label == "stock":
+            continue
+        if args.release:
+            for mode, extra in (("default", []), ("builtin", [BUILTIN])):
+                build(
+                    [
+                        binary,
+                        "--batch",
+                        *extra,
+                        common,
+                        f"--output_base={work}/{label}-{mode}",
+                        "--host_jvm_args=-Dtrufflestar.trace=true",
+                    ],
+                    True,
+                )
             continue
         trace = work / f"{label}.log"
         build(
@@ -227,8 +246,16 @@ def benchmark(work, args):
         "kernel": platform.release(),
         "diagnostic": args.diagnose,
         "bazel": VERSION,
+        "native_version": run([native, "--version"]).strip(),
+        "matrix": "release" if args.release else "exact-package",
         "sha256": {label: digest(path) for label, path in binaries.items()},
     }
+    if args.release:
+        metadata["baseline_versions"] = {
+            key: run([binary, "--version"]).strip()
+            for key, binary in binaries.items()
+            if key.startswith("baseline-")
+        }
     measurements = {name: [] for name in variants}
     observations = {name: [] for name in variants}
     notes = set()
@@ -312,7 +339,7 @@ if __name__ == "__main__":
         type=Path,
         action="append",
         default=[],
-        help="also measure this TruffleStar JIT daemon (repeatable)",
+        help="compare an additional native daemon (defaults with --release, exact package otherwise)",
     )
     parser.add_argument("--daemons", action="store_true", help="skip batch variants")
     parser.add_argument(
@@ -326,6 +353,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--held-out", type=Path, help="pinned TruffleCEL source archive"
     )
+    parser.add_argument(
+        "--release",
+        action="store_true",
+        help="compare stock, default Banda and Banda with workspace evaluation disabled",
+    )
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--json", type=Path)
     options = parser.parse_args()
@@ -333,6 +365,10 @@ if __name__ == "__main__":
         parser.error(
             "provide a stock Bazel binary or --native-only and at least one run"
         )
+    if options.release and (
+        options.native_only or options.held_out or options.diagnose or options.daemons
+    ):
+        parser.error("--release requires its own fixed daemon matrix")
     with tempfile.TemporaryDirectory(prefix="ts-bench-") as temp:
         if options.held_out:
             if (
@@ -340,13 +376,13 @@ if __name__ == "__main__":
                 or options.native_only
                 or options.diagnose
                 or options.daemons
-                or options.baseline_native
+                or len(options.baseline_native) > 1
             ):
                 parser.error(
-                    "--held-out requires --json and its own fixed daemon matrix"
+                    "--held-out requires --json and permits one native baseline"
                 )
             import bench_project
 
-            bench_project.benchmark(Path(temp), options, stock_binary, digest, cpu_name)
+            bench_project.benchmark(Path(temp), options, stock_binary)
         else:
             benchmark(Path(temp), options)
