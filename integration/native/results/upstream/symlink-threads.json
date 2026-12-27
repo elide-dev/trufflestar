@@ -1,0 +1,185 @@
+{
+  "host": "macOS ARM64, Apple M5 Max",
+  "codspeed": "5.8.3",
+  "counts": "Observed bazel-server thread starts by matching the planter name suffix in each client interval.",
+  "runs": [
+    {
+      "sha256": "05e5eeef84999a71b89e2014b4d8dbc799cb54b370bcfd600f29440816d9ddd3",
+      "projects": {
+        "dagger": {
+          "cold": {
+            "planters": 200,
+            "server_threads": 801
+          },
+          "warm": {
+            "planters": 200,
+            "server_threads": 232
+          },
+          "hot": {
+            "planters": 200,
+            "server_threads": 233
+          }
+        },
+        "flogger": {
+          "cold": {
+            "planters": 200,
+            "server_threads": 805
+          },
+          "warm": {
+            "planters": 200,
+            "server_threads": 245
+          },
+          "hot": {
+            "planters": 199,
+            "server_threads": 246
+          }
+        },
+        "guice": {
+          "cold": {
+            "planters": 200,
+            "server_threads": 758
+          },
+          "warm": {
+            "planters": 200,
+            "server_threads": 234
+          },
+          "hot": {
+            "planters": 200,
+            "server_threads": 219
+          }
+        },
+        "trufflecel": {
+          "cold": {
+            "planters": 200,
+            "server_threads": 586
+          },
+          "warm": {
+            "planters": 200,
+            "server_threads": 241
+          },
+          "hot": {
+            "planters": 200,
+            "server_threads": 248
+          }
+        },
+        "closure-compiler": {
+          "cold": {
+            "planters": 200,
+            "server_threads": 597
+          },
+          "warm": {
+            "planters": 200,
+            "server_threads": 275
+          },
+          "hot": {
+            "planters": 200,
+            "server_threads": 269
+          }
+        },
+        "flogger-checks": {
+          "cold": {
+            "planters": 181,
+            "server_threads": 765
+          },
+          "warm": {
+            "planters": 183,
+            "server_threads": 209
+          },
+          "hot": {
+            "planters": 183,
+            "server_threads": 200
+          }
+        }
+      }
+    },
+    {
+      "sha256": "4edcfefa8388f1668460b9e5e30a0a0e4e08d9cb0abf596cb611b252ee48a26e",
+      "projects": {
+        "dagger": {
+          "cold": {
+            "planters": 8,
+            "server_threads": 596
+          },
+          "warm": {
+            "planters": 2,
+            "server_threads": 32
+          },
+          "hot": {
+            "planters": 8,
+            "server_threads": 27
+          }
+        },
+        "flogger": {
+          "cold": {
+            "planters": 8,
+            "server_threads": 580
+          },
+          "warm": {
+            "planters": 7,
+            "server_threads": 36
+          },
+          "hot": {
+            "planters": 8,
+            "server_threads": 61
+          }
+        },
+        "guice": {
+          "cold": {
+            "planters": 8,
+            "server_threads": 617
+          },
+          "warm": {
+            "planters": 6,
+            "server_threads": 43
+          },
+          "hot": {
+            "planters": 8,
+            "server_threads": 44
+          }
+        },
+        "trufflecel": {
+          "cold": {
+            "planters": 8,
+            "server_threads": 411
+          },
+          "warm": {
+            "planters": 7,
+            "server_threads": 57
+          },
+          "hot": {
+            "planters": 8,
+            "server_threads": 55
+          }
+        },
+        "closure-compiler": {
+          "cold": {
+            "planters": 8,
+            "server_threads": 386
+          },
+          "warm": {
+            "planters": 8,
+            "server_threads": 83
+          },
+          "hot": {
+            "planters": 8,
+            "server_threads": 76
+          }
+        },
+        "flogger-checks": {
+          "cold": {
+            "planters": 8,
+            "server_threads": 594
+          },
+          "warm": {
+            "planters": 8,
+            "server_threads": 31
+          },
+          "hot": {
+            "planters": 8,
+            "server_threads": 25
+          }
+        }
+      }
+    }
+  ]
+}

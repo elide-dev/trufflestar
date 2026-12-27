@@ -2,6 +2,21 @@
 
 The results below come from an Apple M5 Max running macOS ARM64. We kept the benchmark code, project inputs and compiler settings fixed. We used [CodSpeed 5.8.3 with profiling](launcher.json) locally and measured instructions separately with Darwin process counters. The profiled wall times include profiler overhead.
 
+## Latest TruffleCEL comparison
+
+The [package at `322b847`](planter-stock.json) finished first in all 180 matched commands against stock Bazel 9.4.0. Median time fell 56%, median retired instructions fell 64% and median server RSS fell 54%. This held-out target exercises a small action and repeated BUILD and module edits. The [full upstream builds](../upstream) include much larger compilations and worker processes.
+
+| Stock → Banda | Median, ms | p95, ms | Median instructions, millions | Median server RSS, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged | 38.00 → 17.41 | 49.14 → 20.92 | 547.53 → 214.08 | 477.51 → 218.56 |
+| BUILD edit | 43.25 → 18.86 | 55.71 → 22.83 | 690.40 → 243.07 | 477.06 → 218.59 |
+| Module edit | 42.50 → 18.92 | 56.75 → 21.98 | 753.93 → 242.38 | 478.82 → 218.56 |
+| All | 42.00 → 18.32 | 55.71 → 22.23 | 673.70 → 241.73 | 477.96 → 218.56 |
+
+We compared the same package with the previous Preview 7 build in [both](planter-a.json) [orders](planter-b.json). Median elapsed time fell from 18.96 to 18.39 ms and p95 fell from 23.42 to 22.85 ms. The new binary won 244 of 360 pairs. Client instructions fell from 73.88 to 67.44 million while server instructions stayed near 174.5 million. Median server RSS moved from 219.14 to 218.52 MiB. Unchanged and BUILD edit p95 rose by 0.77 and 0.71 ms.
+
+One stock command in the first comparison took 1.07 s. One Banda command in the reversed comparison took 1.08 s. Both are included. See [timestamp diagnostics](#rebuilding-trufflecel) below. To repeat with the latest package, use `322b847` in the [reproduction steps](#reproduce).
+
 ## Starting and reconnecting to Banda
 
 A client profile showed the Abseil logger resolving the local time zone on quiet commands. We kept its normal initialization for debug and gRPC diagnostics. New servers also often became ready between the client's 100 ms polls. We tried a shorter interval for the first 400 ms. Each experiment below changed one part of the launcher and kept all 329 embedded files byte-identical, including the server. We ran both orders.
@@ -17,7 +32,7 @@ The [profile summary](launcher.json) records the old client as `base`, the polli
 
 ## Rebuilding TruffleCEL
 
-The new [Banda image](../../README.md#optimized-build) includes the [launcher](../../launcher.patch), [clean journal flush](../../action_cache.patch) and [resolved string lists](../../../bazel/TruffleEvaluator.java). BUILD lists and tuples of string literals use one node with a private template. Each evaluation gets fresh storage and charges the same steps. [Parity tests](../../../bazel/ResolvedLiteralTest.java) compare execution with stock at every step limit, including mutation between calls.
+The initial [Banda image at `22080f8`](../../README.md#optimized-build) includes the [launcher](../../launcher.patch), [clean journal flush](../../action_cache.patch) and [resolved string lists](../../../bazel/TruffleEvaluator.java). BUILD lists and tuples of string literals use one node with a private template. Each evaluation gets fresh storage and charges the same steps. [Parity tests](../../../bazel/ResolvedLiteralTest.java) compare execution with stock at every step limit, including mutation between calls.
 
 Both images used Bazel 9.4.0, Elide GraalVM 25.7.0-elide.17 EE, Shenandoah, virtual threads, static JNI, Elide LLVM 2026.12.5 with ThinLTO, Bemo and TruffleData 0.30.0. We reused the existing C++ training profile for the level 3 server build. The compiler reported 15.61% profile applicability and 99.57% relevance. The held-out TruffleCEL target was outside training.
 

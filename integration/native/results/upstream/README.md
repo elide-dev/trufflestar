@@ -4,6 +4,41 @@
 
 These comparisons use the same upstream Java and Kotlin compilers on both sides. The [suite](../../../../tools/upstream) creates a fresh output base and server per trial. The cold phase follows a dependency fetch. The warm phase recompiles one edited source. The hot phase repeats the build with no further changes. CodSpeed profiling is on throughout. The harness records the versions of the optional Elide compiler overlay even when only the `stock` and `banda` lanes run.
 
+### Latest six-target comparison
+
+The [Banda build at `322b847`](symlink-workers.md) ([raw observations](symlink-workers.json)) completed 17 of 18 phases faster than stock Bazel 9.4.0. The median of the six stock-to-Banda time ratios was **1.22× cold, 1.18× after an edit and 2.35× unchanged**. The class bytes in all six requested JARs matched. These are single observations per phase on one Apple M5 Max.
+
+| Stock → Banda | Cold, s | Edit, ms | Unchanged, ms | Change in hot tree RSS, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Dagger | 9.73 → 7.38 | 674 → 599 | 93 → 39 | −100 |
+| Flogger | 8.23 → 6.61 | 225 → 142 | 96 → 53 | −44 |
+| Guice | 8.88 → 7.49 | 1,133 → 916 | 94 → 40 | −82 |
+| TruffleCEL | 11.02 → 9.68 | 952 → 864 | 129 → 39 | +156 |
+| Closure Compiler | 15.00 → 14.42 | 4,546 → 5,325 | 133 → 47 | −178 |
+| Flogger Checks | 6.94 → 5.08 | 153 → 90 | 92 → 40 | −164 |
+
+Peak process-tree RSS was lower in 14 of 18 phases. TruffleCEL used more in all three phases. Its unchanged build recorded 26 MiB more server RSS and 128 MiB more Javac worker memory. The Closure Compiler edit was slower. Its reported critical path grew from 4.420 to 5.241 seconds while analysis fell from 6 to 1 ms.
+
+### Repeating Closure Compiler
+
+We ran [two more pairs](closure-repeat.md) ([raw observations](closure-repeat.json)) with the same executable and rotated which lane ran first. Each pair matched all 2,172 classes. Combining these with the six-target run gives the following results.
+
+| Phase | Stock median | Banda median | Banda finished first |
+| --- | ---: | ---: | ---: |
+| Cold | 15.37 s | 15.54 s | 1 / 3 |
+| Edit | 4.64 s | 4.58 s | 2 / 3 |
+| Unchanged | 107 ms | 47 ms | 3 / 3 |
+
+The [Javac action](closure-javac.json) for `//:compiler_lib_no_runtime_libs` took longer on every cold Banda build. Stock recorded 5.04, 5.23 and 5.36 seconds. Banda recorded 6.01, 7.31 and 7.62 seconds. The edit difference changed sign across trials. The events locate the largest cold cost in the target compilation, but do not explain why the same compiler took longer. Treat the cold and edited results as mixed.
+
+To reproduce the additional pairs, use the command below with only `--project closure-compiler`, set `--rounds 2` and choose a fresh output directory. To inspect target compilation time in each trial, subtract the `startTime` from the `endTime` of the matching `Javac` action in `local/<case>/cold.bep` or `warm.bep`.
+
+### Why limit symlink workers?
+
+The profiles showed Bazel creating a fixed pool of up to 200 threads on each build to populate the execution root. For all six unchanged builds together, CodSpeed observed 1,182 of these workers among 1,415 server threads starting during the commands. [The new pool](../../symlink_threads.patch) uses the smaller of eight and the running server's processor count. The [worker test](../../SymlinkThreadsTest.java) checks actual thread reuse and shutdown.
+
+The [second set of profiles](symlink-threads.json) recorded 48 symlink workers among 288 new server threads across the same six unchanged builds. We counted `bazel-server` threads with names ending in ` planter <number>` registered during each client interval. Sampling can miss short-lived threads. The two runs used the same client, PGO training profile, project order, compiler routing and build parameters. The second image also included the standalone call changes. In the second run all six unchanged builds improved over the first Banda run, by a median of 5.1 ms. Cold and edited results varied. These two rounds cannot isolate an RSS effect from the pool alone.
+
 ### Before limiting symlink workers
 
 In the [first round](launcher.md) ([raw observations](launcher.json)), Banda was faster than stock Bazel 9.4.0 on all six targets in all three phases. The median of the six speedups was 1.23× cold, 1.10× after an edit and 2.05× unchanged. Every requested JAR had identical class bytes. Each time represents a single build, so small gaps such as Closure Compiler's 1.04× edit need repetition.

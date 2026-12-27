@@ -4,6 +4,9 @@
 
 This candidate is under evaluation. [Preview 6](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6) remains the published version.
 
+- Reduced the [Banda launcher](integration/native/results/instructions/launcher.md) delay when a new server becomes ready. Quiet commands skip time zone setup for logging. Debug and gRPC diagnostic modes keep their existing setup.
+- Limited [symlink workers](integration/native/README.md#incremental-builds) to eight per build, skipped clean action-cache journal writes and grouped string-only lists and tuples in resolved Starlark. The [Java and Kotlin comparisons](integration/native/results/upstream) check class bytes against stock.
+- Reduced standalone TruffleStar allocations in [range comprehensions and function calls](integration/native/results/instructions/launcher.md#standalone-trufflestar). The evaluator keeps per-iteration step and interruption checks, recursion errors and instrumented returns.
 - Added [constrained BUILD evaluation](integration/bazel/sandbox.md) for one explicitly selected package and Truffle statement probes for the standalone language. A new check verifies the Bazel sandbox used to run an action.
 - Tuned [Netty release settings](integration/native/README.md#netty-release-settings) and added a native memory comparison for the Bemo preview. Diagnostic daemons can override leak tracking at startup.
 - Disabled assertions in optimized native builds, dropped two direct macOS client dependencies and added [optional fixed-address linking](integration/native/README.md#executable-startup) for Linux.

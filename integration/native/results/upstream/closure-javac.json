@@ -1,0 +1,49 @@
+{
+  "method": "Elapsed Javac action time from endTime minus startTime in the Bazel build event protocol, in ms.",
+  "project": "closure-compiler",
+  "target": "//:compiler_lib_no_runtime_libs",
+  "trials": [
+    {
+      "results": "symlink-workers.json",
+      "round": 1,
+      "lane": "stock",
+      "cold_javac_ms": 5044.0,
+      "warm_javac_ms": 4409.0
+    },
+    {
+      "results": "symlink-workers.json",
+      "round": 1,
+      "lane": "banda",
+      "cold_javac_ms": 6014.0,
+      "warm_javac_ms": 5234.0
+    },
+    {
+      "results": "closure-repeat.json",
+      "round": 1,
+      "lane": "stock",
+      "cold_javac_ms": 5231.0,
+      "warm_javac_ms": 4488.0
+    },
+    {
+      "results": "closure-repeat.json",
+      "round": 1,
+      "lane": "banda",
+      "cold_javac_ms": 7307.0,
+      "warm_javac_ms": 4377.0
+    },
+    {
+      "results": "closure-repeat.json",
+      "round": 2,
+      "lane": "banda",
+      "cold_javac_ms": 7618.0,
+      "warm_javac_ms": 4501.0
+    },
+    {
+      "results": "closure-repeat.json",
+      "round": 2,
+      "lane": "stock",
+      "cold_javac_ms": 5358.0,
+      "warm_javac_ms": 4556.0
+    }
+  ]
+}
