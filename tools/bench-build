@@ -365,6 +365,17 @@ if __name__ == "__main__":
         action="store_true",
         help="alternate Banda with stock Bazel or a native baseline on each held-out cycle",
     )
+    parser.add_argument(
+        "--trace-gc",
+        action="store_true",
+        help="count Shenandoah GC events during paired native builds from the daemon log",
+    )
+    for side in ("native", "baseline"):
+        parser.add_argument(
+            f"--{side}-tlab-kib",
+            type=int,
+            help=f"initial Shenandoah allocation buffer in KiB for the {side} binary in a paired run",
+        )
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--json", type=Path)
     options = parser.parse_args()
@@ -378,6 +389,15 @@ if __name__ == "__main__":
         parser.error(
             "--paired requires --held-out, at most one --baseline-native and even --runs"
         )
+    if options.trace_gc and not (options.paired and options.baseline_native):
+        parser.error("--trace-gc requires --paired with --baseline-native")
+    for size in (options.native_tlab_kib, options.baseline_tlab_kib):
+        if size is not None and (
+            size <= 0 or not options.paired or not options.baseline_native
+        ):
+            parser.error(
+                "TLAB sizes must be positive and require --paired and --baseline-native"
+            )
     if options.paired and options.diagnose and not options.baseline_native:
         parser.error("--paired --diagnose requires --baseline-native")
     if options.release and (

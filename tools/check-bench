@@ -14,7 +14,13 @@ import unittest
 from unittest import mock
 
 from bench_metrics import _Task, _linux_total, server_log_timing, server_log_timings
-from bench_project import HEAP_KEYS, heap_diagnostics, replace_targets, summary
+from bench_project import (
+    HEAP_KEYS,
+    gc_events,
+    heap_diagnostics,
+    replace_targets,
+    summary,
+)
 
 REPORT = runpy.run_path(str(Path(__file__).with_name("report-bench")))
 READ = REPORT["read"]
@@ -31,6 +37,20 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(
             targets, [f'filegroup(name="{line[3:]}")' for line in reversed(lines)]
         )
+
+    def test_transport_stats(self):
+        stats = runpy.run_path(str(Path(__file__).with_name("bench-rpc")))[
+            "transport_stats"
+        ]
+        self.assertEqual(stats("ignored"), {"native_data": False})
+        log = (
+            "Bemo decoded HTTP/2 DATA header\nBemo mimalloc version=30702 "
+            "allocations=3 total_bytes=20 peak_bytes=12 live_bytes="
+        )
+        self.assertEqual(stats(log + "0")["mimalloc"]["allocations"], 3)
+        self.assertTrue(stats(log + "0")["native_data"])
+        with self.assertRaisesRegex(RuntimeError, "shutdown counters"):
+            stats(log + "12")
 
     def test_defaults_and_controls(self):
         runner = runpy.run_path(str(Path(__file__).with_name("bench-build")))
@@ -84,6 +104,49 @@ class ReleaseChecks(unittest.TestCase):
 
 
 class CounterChecks(unittest.TestCase):
+    def test_paired_instruction_tails(self):
+        def samples(scale):
+            # Opposite tails. Every command totals 120 million times its scale.
+            return [
+                {
+                    "seconds": 0.01,
+                    "server": {
+                        "peak_rss_bytes": 2**20,
+                        "instructions": (120 - i) * scale * 10**6,
+                    },
+                    "client": {"instructions": i * scale * 10**6},
+                }
+                for i in range(1, 21)
+            ]
+
+        phases = ("unchanged", "build_edit", "module_edit")
+        trial = {
+            "schedule": "alternating cycles, default first on odd cycles",
+            "sha256": {"stock": "ref", "native": "candidate"},
+            "observations": {
+                "stock": {phase: samples(2) for phase in phases},
+                "default": {phase: samples(i) for i, phase in enumerate(phases, 1)},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "paired.json"
+            path.write_text(json.dumps(trial))
+            output = subprocess.check_output(
+                [Path(__file__).with_name("report-bench"), "--paired", path], text=True
+            )
+            self.assertIn(
+                "| unchanged | 21.00 → 10.50 | 38.00 → 19.00 | 219.00 → 109.50 "
+                "| 236.00 → 118.00 | 240.00 → 120.00 |",
+                output,
+            )
+            self.assertIn("| module edit | 21.00 → 31.50 | 38.00 → 57.00 |", output)
+            self.assertIn("| all | 21.00 → 17.50 | 38.00 → 51.00 |", output)
+            row = trial["observations"]["default"]["build_edit"][0]
+            row["client"]["instructions"] = None
+            path.write_text(json.dumps(trial))
+            with self.assertRaisesRegex(ValueError, "instruction"):
+                REPORT["read_pairs"](path)
+
     def test_paired_report_uses_executable_identity(self):
         phases = ("unchanged", "build_edit", "module_edit")
 
@@ -127,6 +190,15 @@ class CounterChecks(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "swapped"):
                 read(a, a)
+            a.write_text(
+                json.dumps(dict(trial(1, 1), tlab_kib={"native": 8, "baseline": None}))
+            )
+            with self.assertRaisesRegex(ValueError, "TLAB"):
+                read(a, a)
+            b.write_text(
+                json.dumps(dict(trial(1, 1), tlab_kib={"native": None, "baseline": 8}))
+            )
+            self.assertEqual(len(read(a, b)["build_edit"]), 4)
             control = trial(1, 2)
             control["observations"]["stock"] = control["observations"].pop("baseline")
             del control["sha256"]["baseline"]
@@ -142,6 +214,42 @@ class CounterChecks(unittest.TestCase):
             a.write_text(json.dumps(control))
             with self.assertRaisesRegex(ValueError, "non-diagnostic"):
                 read(a)
+
+    def test_gc_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "jvm.out"
+            before = b"[info][gc] Trigger: previous\n"
+            path.write_bytes(
+                before + b"[info][gc] Trigger: Allocated 62M\n"
+                b"[info][gc] GC(3) Pause Init Mark 0.4ms\n"
+                b"[info][gc] GC(3) Pause Final Update Refs 0.2ms\n"
+            )
+            self.assertEqual(
+                gc_events(path, len(before)),
+                {"triggers": 1, "mark_starts": 1, "final_updates": 1},
+            )
+
+    def test_daemon_window(self):
+        rows = {
+            k: [
+                {
+                    "server": {
+                        "pid": 88,
+                        "instructions": 100,
+                        "instructions_at_exit": 1000 + n * 125,
+                    }
+                }
+            ]
+            for n, k in enumerate(("unchanged", "build_edit", "module_edit"))
+        }
+        window = REPORT["daemon_window"]
+        self.assertEqual(window(rows), (300, 50, 3))
+        rows["module_edit"][0]["server"]["instructions_at_exit"] = 1126
+        with self.assertRaisesRegex(ValueError, "reset"):
+            window(rows)
+        rows["module_edit"][0]["server"]["pid"] = 89
+        with self.assertRaisesRegex(ValueError, "restarted"):
+            window(rows)
 
     def test_rss_peak_and_last_are_distinct(self):
         rows = [

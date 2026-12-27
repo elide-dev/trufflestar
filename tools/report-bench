@@ -117,15 +117,23 @@ def read_pairs(current, reverse=None):
         other = json.loads(reverse.read_text())
         keys = ("revision", "bazel", "os", "arch", "cpu", "kernel", "schedule")
         hashes = first["sha256"]
+        sizes = first.get("tlab_kib")
+        swapped_sizes = (
+            {"native": sizes["baseline"], "baseline": sizes["native"]}
+            if sizes
+            else None
+        )
         if (
             peer != "baseline"
             or other.get("diagnostic")
+            or other.get("trace_gc") != first.get("trace_gc")
+            or other.get("tlab_kib") != swapped_sizes
             or any(first[key] != other[key] for key in keys)
             or other["sha256"]
             != {**hashes, "baseline": hashes["native"], "native": hashes["baseline"]}
         ):
             raise ValueError(
-                "Expected the same host and fixture with swapped native binaries"
+                "Expected the same host and fixture with swapped native binaries and TLAB settings"
             )
         trials.append(other)
     counts = set()
@@ -161,6 +169,100 @@ def read_pairs(current, reverse=None):
     return pairs
 
 
+def instruction_counts(rows):
+    """Per-process medians and nearest-rank p95s, including the per-command total."""
+    client = [row["client"]["instructions"] for row in rows]
+    daemon = [row["server"]["instructions"] for row in rows]
+    total = [a + b for a, b in zip(client, daemon)]
+    rank = math.ceil(0.95 * len(rows)) - 1
+    return (
+        median(client),
+        sorted(client)[rank],
+        median(daemon),
+        sorted(daemon)[rank],
+        sorted(total)[rank],
+    )
+
+
+def daemon_window(observations):
+    """Separate GC and other work between commands from work during an RPC."""
+    phases = ("unchanged", "build_edit", "module_edit")
+    ordered = [
+        row["server"]
+        for cycle in zip(*(observations[k] for k in phases), strict=True)
+        for row in cycle
+    ]
+    if not any("instructions_at_exit" in x for x in ordered):
+        return None
+    if any(
+        "instructions_at_exit" not in x or x["pid"] != ordered[0]["pid"]
+        for x in ordered
+    ):
+        raise ValueError("Incomplete counters or daemon restarted")
+    between = 0
+    for previous, current in zip(ordered, ordered[1:]):
+        gap = (
+            current["instructions_at_exit"]
+            - current["instructions"]
+            - previous["instructions_at_exit"]
+        )
+        if gap < 0:
+            raise ValueError("Overlapping commands or reset daemon counter")
+        between += gap
+    during = sum(x["instructions"] for x in ordered)
+    return during, between, len(ordered)
+
+
+def window_report(current, reverse):
+    runs = []
+    for i, path in enumerate([current, reverse] if reverse else [current]):
+        obs = json.loads(path.read_text())["observations"]
+        peer = "baseline" if "baseline" in obs else "stock"
+        order = ("default", peer) if i else (peer, "default")
+        run = [daemon_window(obs[mode]) for mode in order]
+        if None in run:
+            return
+        runs.append(run)
+    print("\n### Mean daemon instructions per command (millions)\n")
+    print(
+        "The window starts with the first measured command and ends at the last client exit. It includes work while the peer ran.\n"
+    )
+    print("| Phase | During commands | Between commands | Whole window |")
+    print("| --- | ---: | ---: | ---: |")
+    for name, side in zip(("Baseline", "Candidate"), zip(*runs)):
+        during, between, count = map(sum, zip(*side))
+        scale = 1e-6 / count
+        print(
+            f"| {name} | {during * scale:.2f} | {between * scale:.2f} | {(during + between) * scale:.2f} |"
+        )
+
+
+def gc_report(rows):
+    if not any("gc" in row for pair in rows for row in pair):
+        return
+    print("\n### Shenandoah events observed during commands\n")
+    print(
+        "Compare daemon instructions with and without a logged trigger, initial mark or final update. A collection can span multiple commands.\n"
+    )
+    print(
+        "| Build | Commands with event | Median with event (M) | Median without event (M) |"
+    )
+    print("| --- | ---: | ---: | ---: |")
+    for name, side in zip(("Baseline", "Candidate"), zip(*rows)):
+        groups = {True: [], False: []}
+        for row in side:
+            if "gc" not in row:
+                raise ValueError("Missing GC observation")
+            groups[any(row["gc"].values())].append(row["server"]["instructions"])
+        cells = [
+            f"{median(values) / 1e6:.2f}" if values else "—"
+            for values in groups.values()
+        ]
+        print(
+            f"| {name} | {len(groups[True])} / {len(side)} | {cells[0]} | {cells[1]} |"
+        )
+
+
 def paired_report(current, reverse):
     from bench_project import summary
 
@@ -185,6 +287,23 @@ def paired_report(current, reverse):
             [f"{median(delta):+.2f}", f"{sum(d < 0 for d in delta)} / {len(rows)}"]
         )
         print("| " + " | ".join(cells) + " |")
+
+    print("\n### Instructions by process (millions)\n")
+    print(
+        "Daemon counts include concurrent GC work. Totals use each command's "
+        "client and daemon counts before computing percentiles.\n"
+    )
+    print(
+        "| Phase | Client median | Client p95 | Daemon median | Daemon p95 | Total p95 |"
+    )
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
+    for phase, rows in pairs.items():
+        left, right = (instruction_counts(side) for side in zip(*rows))
+        cells = [phase.replace("_", " ")]
+        cells.extend(f"{a / 1e6:.2f} → {b / 1e6:.2f}" for a, b in zip(left, right))
+        print("| " + " | ".join(cells) + " |")
+    window_report(current, reverse)
+    gc_report(pairs["all"])
 
 
 if __name__ == "__main__":

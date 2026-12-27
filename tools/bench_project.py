@@ -105,6 +105,18 @@ def summary(rows):
     return totals
 
 
+def gc_events(path, offset):
+    """Count events emitted within the RPC interval, without storing log text."""
+    with path.open("rb") as stream:
+        stream.seek(offset)
+        chunk = stream.read()
+    return {
+        "triggers": chunk.count(b"[gc] Trigger:"),
+        "mark_starts": chunk.count(b") Pause Init Mark "),
+        "final_updates": chunk.count(b") Pause Final Update Refs "),
+    }
+
+
 def benchmark(work, args, stock_binary):
     archive = args.held_out.resolve()
     if digest(archive) != SHA:
@@ -174,6 +186,22 @@ def benchmark(work, args, stock_binary):
             report["heap"] = {}
             variants["baseline_builtin"] = [previous, BUILTIN]
             workspaces["baseline_builtin"] = workspaces["baseline"]
+
+    if args.trace_gc:
+        report["trace_gc"] = True
+        for mode, startup in variants.items():
+            if mode != "stock":
+                startup.append("--host_jvm_args=-XX:+PrintGC")
+    if args.native_tlab_kib or args.baseline_tlab_kib:
+        report["tlab_kib"] = {
+            "native": args.native_tlab_kib,
+            "baseline": args.baseline_tlab_kib,
+        }
+        for mode, startup in variants.items():
+            side = "baseline" if mode.startswith("baseline") else "native"
+            size = report["tlab_kib"][side]
+            if mode != "stock" and size:
+                startup.append(f"--host_jvm_args=-XX:TLABSize={size}k")
 
     @contextmanager
     def server(mode, preflight):
@@ -249,6 +277,9 @@ def benchmark(work, args, stock_binary):
                         )
                     else:
                         output = [] if args.diagnose else None
+                        if args.trace_gc:
+                            gc_log = out / "server/jvm.out"
+                            offset = gc_log.stat().st_size
                         result, metrics = measure(
                             [*startup, *flags],
                             cwd=cwd,
@@ -257,6 +288,8 @@ def benchmark(work, args, stock_binary):
                             daemon=True,
                             trace=output,
                         )
+                        if args.trace_gc:
+                            metrics["gc"] = gc_events(gc_log, offset)
                         if result.returncode:
                             raise RuntimeError(result.stdout[-1800:])
                         if any(
@@ -274,6 +307,14 @@ def benchmark(work, args, stock_binary):
                         raise RuntimeError("Daemon restarted")
                     validate(n - (phase == "unchanged"), n - (phase != "module_edit"))
 
+            if (
+                args.trace_gc
+                and not preflight
+                and b"Using Shenandoah" not in (out / "server/jvm.out").read_bytes()
+            ):
+                raise RuntimeError(
+                    "Expected a Shenandoah GC log on both native daemons"
+                )
             yield cycle, rows
             if args.diagnose and not preflight:
                 report["heap"][mode] = heap_diagnostics(invoke, pid)

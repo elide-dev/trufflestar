@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import platform
+import re
 from statistics import median
 import subprocess
 import sys
@@ -38,6 +39,62 @@ def command(cwd, argv):
     return proc.stdout, elapsed
 
 
+def measured_command(cwd, argv, output_base, server_pid):
+    from bench_metrics import measure
+
+    # Give both clients the same file sink. Check raw bytes only after sampling.
+    with tempfile.TemporaryFile(dir=cwd.parent) as stdout:
+        proc, metrics = measure(
+            argv,
+            cwd=cwd,
+            env=None,
+            output_base=output_base,
+            daemon=True,
+            stdout_file=stdout,
+        )
+        if proc.returncode:
+            raise RuntimeError(
+                f"{cwd.name} exited {proc.returncode}: {proc.stderr[-2500:]}"
+            )
+        if metrics["server"]["pid"] != server_pid:
+            raise RuntimeError(f"{cwd.name} changed servers before measurement")
+        if (
+            not metrics["client"]["instructions"]
+            or not metrics["server"]["instructions"]
+            or not metrics["server"]["peak_rss_bytes"]
+        ):
+            raise RuntimeError(f"{cwd.name} incomplete metrics {metrics['notes']}")
+        stdout.seek(0)
+        return stdout.read(), round(metrics.pop("seconds") * 1e9), metrics
+
+
+def jvm_options(args, variant):
+    options = []
+    if args.grpc_baseline and variant == "baseline":
+        options.append("-Dio.grpc.netty.useCustomAllocator=true")
+    if variant in args.no_mimalloc or "both" in args.no_mimalloc:
+        options.append("-Dtrufflestar.rpc.mimalloc=false")
+    if variant in args.no_native_data or "both" in args.no_native_data:
+        options.append("-Dtrufflestar.rpc.nativeData=false")
+    return options
+
+
+def transport_stats(log):
+    """Return only counters and selection markers, never the daemon log."""
+    data = {"native_data": "Bemo decoded HTTP/2 DATA header" in log}
+    match = re.search(
+        r"Bemo mimalloc version=(\d+) allocations=(\d+) total_bytes=(\d+) peak_bytes=(\d+) live_bytes=(-?\d+)",
+        log,
+    )
+    if match:
+        keys = ("version", "allocations", "total_bytes", "peak_bytes", "live_bytes")
+        stats = dict(zip(keys, map(int, match.groups()), strict=True))
+        if stats["live_bytes"] or not (stats["total_bytes"] >= stats["peak_bytes"] > 0):
+            raise RuntimeError(f"Invalid shutdown counters: {stats}")
+        data["mimalloc"] = stats
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
@@ -47,10 +104,26 @@ def main():
     parser.add_argument("--rounds", type=int, default=20)
     parser.add_argument("--reverse", action="store_true", help="start with candidate")
     parser.add_argument(
+        "--require-metrics",
+        action="store_true",
+        help="capture stdout to disk and require client/daemon instructions and daemon peak RSS",
+    )
+    parser.add_argument(
         "--grpc-baseline",
         action="store_true",
         help="use gRPC's allocator on the baseline command channel",
     )
+    for flag, feature in (
+        ("--no-mimalloc", "mimalloc for direct buffers"),
+        ("--no-native-data", "native HTTP/2 DATA header decoding"),
+    ):
+        parser.add_argument(
+            flag,
+            choices=("baseline", "candidate", "both"),
+            action="append",
+            default=[],
+            help=f"disable {feature} on the selected daemon(s)",
+        )
     args = parser.parse_args()
     if args.rounds < 2 or args.rounds % 2 or args.warmups < 1:
         parser.error(
@@ -65,14 +138,20 @@ def main():
     variants = ["baseline", "candidate"]
     if args.reverse:
         variants.reverse()
+    shared_options = ["-Dtrufflestar.rpc.trace=true"]
     results = {
         "host": [platform.system(), platform.release(), platform.machine()],
         "cpu": cpu_name(),
-        "scope": "warm query from client spawn through exit including stdout capture",
+        "scope": (
+            "warm query from client spawn through exit with stdout redirected to disk"
+            if args.require_metrics
+            else "warm query from client spawn through exit including stdout capture"
+        ),
         "expected_bytes": len(expected),
         "expected_sha256": hashlib.sha256(expected).hexdigest(),
         "warmups_per_binary": args.warmups,
         "rounds": args.rounds,
+        "shared_jvm_options": shared_options,
         "binaries": {},
         "samples": [],
         "summary": {},
@@ -111,11 +190,7 @@ def main():
         try:
             for name in variants:
                 binary = getattr(args, name).resolve(strict=True)
-                options = (
-                    ["-Dio.grpc.netty.useCustomAllocator=true"]
-                    if args.grpc_baseline and name == "baseline"
-                    else []
-                )
+                options = jvm_options(args, name)
                 workspace = root / name
                 workspace.mkdir()
                 (workspace / "MODULE.bazel").touch()
@@ -126,8 +201,7 @@ def main():
                     "--ignore_all_rc_files",
                     f"--output_base={out}",
                     "--max_idle_secs=600",
-                    *(f"--host_jvm_args={s}" for s in options),
-                    "--host_jvm_args=-Dtrufflestar.rpc.trace=true",
+                    *(f"--host_jvm_args={s}" for s in [*options, *shared_options]),
                 ]
                 # Only untimed setup may prime Bazel registry metadata.
                 check(name, run(name, *query, "--lockfile_mode=update")[0])
@@ -151,9 +225,19 @@ def main():
             for index in range(-args.warmups, args.rounds):
                 order = variants if index % 2 == 0 else variants[::-1]
                 for position, name in enumerate(order):
-                    data, ns = run(name, *offline)
+                    server = results["binaries"][name]["server_pid"]
+                    if args.require_metrics:
+                        data, ns, metrics = measured_command(
+                            root / name,
+                            [*commands[name], *offline],
+                            root / f"out-{name}",
+                            server,
+                        )
+                    else:
+                        data, ns = run(name, *offline)
+                        metrics = {}
                     check(name, data)
-                    if pid(name) != results["binaries"][name]["server_pid"]:
+                    if pid(name) != server:
                         raise RuntimeError(f"{name} restarted")
                     if index >= 0:
                         results["samples"].append(
@@ -163,6 +247,7 @@ def main():
                                 "variant": name,
                                 "elapsed_ns": ns,
                                 "mib_per_s": mib * 1e9 / ns,
+                                **metrics,
                             }
                         )
         finally:
@@ -170,12 +255,33 @@ def main():
             for name in commands:
                 try:
                     run(name, "shutdown")
+                    if name in results["binaries"]:
+                        log = (root / f"out-{name}/java.log").read_text(
+                            errors="replace"
+                        )
+                        results["binaries"][name]["transport"] = transport_stats(log)
                 except Exception as exc:
                     failures.append(str(exc))
             if failures:
                 if sys.exc_info()[0] is None:
                     raise RuntimeError(failures)
                 print(f"Shutdown errors: {failures}", file=sys.stderr)
+
+    for flag, key, disabled in (
+        ("--no-mimalloc", "mimalloc", args.no_mimalloc),
+        ("--no-native-data", "native_data", args.no_native_data),
+    ):
+        if disabled:
+            for name in variants:
+                active = bool(results["binaries"][name]["transport"].get(key))
+                explicit_pool = (
+                    key == "mimalloc" and args.grpc_baseline and name == "baseline"
+                )
+                expected = not (explicit_pool or name in disabled or "both" in disabled)
+                if active != expected:
+                    raise RuntimeError(
+                        f"{name} {flag} expected {key} active={expected}"
+                    )
 
     for name in variants:
         samples = [s for s in results["samples"] if s["variant"] == name]
@@ -185,6 +291,22 @@ def main():
             "p95_ms": times[math.ceil(len(times) * 0.95) - 1],
             "median_mib_per_s": median(s["mib_per_s"] for s in samples),
         }
+        if args.require_metrics:
+            results["summary"][name].update(
+                median_client_instructions=median(
+                    s["client"]["instructions"] for s in samples
+                ),
+                median_server_instructions=median(
+                    s["server"]["instructions"] for s in samples
+                ),
+                median_total_instructions=median(
+                    s["client"]["instructions"] + s["server"]["instructions"]
+                    for s in samples
+                ),
+                median_server_peak_rss_bytes=median(
+                    s["server"]["peak_rss_bytes"] for s in samples
+                ),
+            )
     with args.json.open("x") as f:
         json.dump(results, f, indent=2)
         f.write("\n")

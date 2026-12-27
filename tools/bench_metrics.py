@@ -152,6 +152,12 @@ class _Task:
         return dict(
             pid=self.pid,
             instructions=self.instructions,
+            # On Darwin we can also account for daemon work between RPCs.
+            **(
+                {"instructions_at_exit": self.count}
+                if self.reused and self.count is not None and self.instructions
+                else {}
+            ),
             peak_rss_bytes=self.peak,
             rss_start_bytes=self.start,
             rss_end_bytes=self.end,
@@ -235,9 +241,11 @@ def _pid(path):
         return None
 
 
-def measure(command, *, cwd, env, output_base, daemon, trace=None):
-    """Return (CompletedProcess with merged text output, JSON-ready metrics).
+def measure(command, *, cwd, env, output_base, daemon, trace=None, stdout_file=None):
+    """Return (CompletedProcess, JSON-ready metrics).
 
+    By default stdout contains merged text output. Supply an open binary file
+    to redirect stdout unchanged and collect only stderr as text.
     Use a fresh output_base for cold, then reuse it without restarting the
     daemon for warm. Missing observations are None, including a batch client
     row and endpoint RSS for processes that no longer exist.
@@ -255,9 +263,14 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
             server.attach(pid, reused=True)
         started = time.perf_counter()
         with subprocess.Popen(
-            command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+            command,
+            cwd=cwd,
+            env=env,
+            stdout=subprocess.PIPE if stdout_file is None else stdout_file,
+            stderr=subprocess.STDOUT if stdout_file is None else subprocess.PIPE,
         ) as proc:
             client.attach(proc.pid)
+            pipe = proc.stdout if stdout_file is None else proc.stderr
             # Drain output while waiting for the command. Sample in this thread
             # so there is no helper process or sampler thread startup per build.
             next_sample = started
@@ -290,8 +303,8 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
                     # Linux, where the hardware counter has to be attached live.
                     discovering = not server.pid and sys.platform == "linux"
                     next_sample = now + (0.001 if discovering else _INTERVAL)
-                if select.select([proc.stdout], [], [], max(0, next_sample - now))[0]:
-                    chunk = os.read(proc.stdout.fileno(), 65536)
+                if select.select([pipe], [], [], max(0, next_sample - now))[0]:
+                    chunk = os.read(pipe.fileno(), 65536)
                     if not chunk:
                         break
                     if trace is not None:
@@ -333,7 +346,13 @@ def measure(command, *, cwd, env, output_base, daemon, trace=None):
                 end = start + len(marker)
                 elapsed = next(t for offset, t in reversed(chunks) if offset < end)
                 trace.append((marker.decode(), round(elapsed * 1000, 3)))
-    result = subprocess.CompletedProcess(command, status, data.decode(errors="replace"))
+    text = data.decode(errors="replace")
+    result = subprocess.CompletedProcess(
+        command,
+        status,
+        stdout=text if stdout_file is None else None,
+        stderr=text if stdout_file is not None else None,
+    )
     return result, dict(
         **({"client_waits_ms": waits} if trace is not None else {}),
         seconds=seconds,
