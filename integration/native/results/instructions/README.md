@@ -1,5 +1,7 @@
 # Banda Preview 7 instruction counts
 
+The [launcher and evaluator comparison](launcher.md) covers client startup, TruffleCEL edits, range comprehensions and function calls. The [upstream builds](../upstream) include Java and Kotlin compilers in the measured process tree.
+
 The [startup and provider profiles](profile-guided.md) cover static JNI, TruffleStar range storage, trace compression, SHA-256 and loopback TLS.
 
 The [incremental build experiments](daemon.md) cover the subsequent worker default, allocation buffers, module cache and new CodSpeed cases. The comparisons below used the earlier worker limit of 200.

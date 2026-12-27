@@ -1,5 +1,31 @@
 # Upstream builds on Apple silicon
 
+## Profiling the Bazel client and server
+
+These comparisons use the same upstream Java and Kotlin compilers on both sides. The [suite](../../../../tools/upstream) creates a fresh output base and server per trial. The cold phase follows a dependency fetch. The warm phase recompiles one edited source. The hot phase repeats the build with no further changes. CodSpeed profiling is on throughout. The harness records the versions of the optional Elide compiler overlay even when only the `stock` and `banda` lanes run.
+
+### Before limiting symlink workers
+
+In the [first round](launcher.md) ([raw observations](launcher.json)), Banda was faster than stock Bazel 9.4.0 on all six targets in all three phases. The median of the six speedups was 1.23× cold, 1.10× after an edit and 2.05× unchanged. Every requested JAR had identical class bytes. Each time represents a single build, so small gaps such as Closure Compiler's 1.04× edit need repetition.
+
+Peak process-tree RSS was lower in 11 of 18 comparisons. On Flogger's unchanged build, the server used 86 MiB more and Javac reported 51 MiB more. On Closure Compiler the server used 13 MiB less but Javac reported 403 MiB more. The tree's measured peak increased by 390 MiB. Worker reports and sampled peaks refer to different instants and need not add up.
+
+The harness recorded checkout `d2a3fa0`. We built the Banda binary at `22080f8`, before the standalone evaluator's direct return change. The executable hash in the JSON identifies the measured artifact.
+
+### Reproduce
+
+Use the [pinned JDK and CodSpeed runner](../../../../tools/upstream#run-locally). Keep the project order fixed so the same lane runs first for a given project.
+
+```sh
+tools/upstream/bench --stock dist/bazel --banda dist/bazel-native \
+  --jdk "$JAVA_HOME" --jobs 4 --rounds 1 --candidate banda \
+  --project dagger --project flogger --project guice \
+  --project trufflecel --project closure-compiler --project flogger-checks \
+  --output dist/upstream-launcher
+```
+
+To compare builds, use a new output directory and add `--previous dist/upstream-launcher/results.json`. For a longer comparison, use the same number of rounds in both runs.
+
 ## Native worker tuning
 
 The worker comparisons hold Banda Preview 7, Elide 1.7.0-rc.3, rules_elide `b597d600`, OpenJDK 25.0.2+10 and four Bazel jobs fixed. Both sides use resident compilers. The [tuned settings](../../../../tools/upstream#compare-native-workers) cap the resident pool and heaps, adjust JIT compilation, enable javac's classpath cache and use a verified protobuf runtime to build the compiler tools. These results measure that combination. Each pair must match the dispatch counts in each phase and every class byte in the requested JAR.

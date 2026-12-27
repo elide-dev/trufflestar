@@ -1,0 +1,1958 @@
+{
+  "os": "Darwin",
+  "kernel": "25.6.0",
+  "arch": "arm64",
+  "cpu": "Apple M5 Max",
+  "sha256": {
+    "baseline": "b3c13dafc7c66a7dd10fefe071c613720f2d63272c2f5d6bdd93681187761d7b",
+    "candidate": "7163b8d6a7ec31beff89997fece71b05d0f4ca89a208b8f186f28105bc2c55c5"
+  },
+  "schedule": "alternating pairs, baseline first on odd pairs",
+  "observations": {
+    "examples/catalog": {
+      "baseline": [
+        {
+          "seconds": 0.008933917037211359,
+          "instructions": 76416628
+        },
+        {
+          "seconds": 0.009122457937337458,
+          "instructions": 76808709
+        },
+        {
+          "seconds": 0.00876879203133285,
+          "instructions": 76555035
+        },
+        {
+          "seconds": 0.00877833308186382,
+          "instructions": 76680870
+        },
+        {
+          "seconds": 0.008729791967198253,
+          "instructions": 76723726
+        },
+        {
+          "seconds": 0.00900808407459408,
+          "instructions": 76439149
+        },
+        {
+          "seconds": 0.008664708002470434,
+          "instructions": 76345486
+        },
+        {
+          "seconds": 0.00890220794826746,
+          "instructions": 76239243
+        },
+        {
+          "seconds": 0.008548750076442957,
+          "instructions": 76394027
+        },
+        {
+          "seconds": 0.008907583076506853,
+          "instructions": 76446322
+        },
+        {
+          "seconds": 0.008774291025474668,
+          "instructions": 76285834
+        },
+        {
+          "seconds": 0.009269458008930087,
+          "instructions": 77365362
+        },
+        {
+          "seconds": 0.008878791006281972,
+          "instructions": 77785500
+        },
+        {
+          "seconds": 0.008994290954433382,
+          "instructions": 76783761
+        },
+        {
+          "seconds": 0.008601792040280998,
+          "instructions": 76385307
+        },
+        {
+          "seconds": 0.008857292006723583,
+          "instructions": 76617643
+        },
+        {
+          "seconds": 0.008831458049826324,
+          "instructions": 76335371
+        },
+        {
+          "seconds": 0.00869925005827099,
+          "instructions": 76301404
+        },
+        {
+          "seconds": 0.008443208993412554,
+          "instructions": 76228521
+        },
+        {
+          "seconds": 0.009880416910164058,
+          "instructions": 76542527
+        },
+        {
+          "seconds": 0.010370415984652936,
+          "instructions": 76387432
+        },
+        {
+          "seconds": 0.010326125076971948,
+          "instructions": 76540658
+        },
+        {
+          "seconds": 0.009470208082348108,
+          "instructions": 76572167
+        },
+        {
+          "seconds": 0.009457499952986836,
+          "instructions": 76309518
+        },
+        {
+          "seconds": 0.009264040971174836,
+          "instructions": 76466572
+        },
+        {
+          "seconds": 0.009427250013686717,
+          "instructions": 76757459
+        },
+        {
+          "seconds": 0.009068834013305604,
+          "instructions": 76530867
+        },
+        {
+          "seconds": 0.00978524994570762,
+          "instructions": 77281830
+        },
+        {
+          "seconds": 0.009032917092554271,
+          "instructions": 76503952
+        },
+        {
+          "seconds": 0.009349083993583918,
+          "instructions": 76474144
+        },
+        {
+          "seconds": 0.008812792017124593,
+          "instructions": 76685655
+        },
+        {
+          "seconds": 0.009967959020286798,
+          "instructions": 76683640
+        },
+        {
+          "seconds": 0.011460041045211256,
+          "instructions": 78126937
+        },
+        {
+          "seconds": 0.009990332997404039,
+          "instructions": 77810577
+        },
+        {
+          "seconds": 0.009616625029593706,
+          "instructions": 76296877
+        },
+        {
+          "seconds": 0.009149708086624742,
+          "instructions": 76464271
+        },
+        {
+          "seconds": 0.008848457946442068,
+          "instructions": 76521036
+        },
+        {
+          "seconds": 0.009759125066921115,
+          "instructions": 76533870
+        },
+        {
+          "seconds": 0.00916633300948888,
+          "instructions": 76693070
+        },
+        {
+          "seconds": 0.009540500002913177,
+          "instructions": 76677980
+        },
+        {
+          "seconds": 0.009297290933318436,
+          "instructions": 76797700
+        },
+        {
+          "seconds": 0.009860457968898118,
+          "instructions": 76918534
+        },
+        {
+          "seconds": 0.009636707953177392,
+          "instructions": 76634908
+        },
+        {
+          "seconds": 0.01092637493275106,
+          "instructions": 76405631
+        },
+        {
+          "seconds": 0.011254040990024805,
+          "instructions": 76783012
+        },
+        {
+          "seconds": 0.011358208023011684,
+          "instructions": 76463026
+        },
+        {
+          "seconds": 0.01092262496240437,
+          "instructions": 76704544
+        },
+        {
+          "seconds": 0.00966304203029722,
+          "instructions": 76572080
+        },
+        {
+          "seconds": 0.008945332956500351,
+          "instructions": 76419683
+        },
+        {
+          "seconds": 0.009408417041413486,
+          "instructions": 76310295
+        },
+        {
+          "seconds": 0.009495166945271194,
+          "instructions": 76795401
+        },
+        {
+          "seconds": 0.009549875045195222,
+          "instructions": 76897713
+        },
+        {
+          "seconds": 0.009619333082810044,
+          "instructions": 76788428
+        },
+        {
+          "seconds": 0.009359583025798202,
+          "instructions": 76342249
+        },
+        {
+          "seconds": 0.008994083967991173,
+          "instructions": 76716476
+        },
+        {
+          "seconds": 0.009288791916333139,
+          "instructions": 76282259
+        },
+        {
+          "seconds": 0.008567750104703009,
+          "instructions": 76790484
+        },
+        {
+          "seconds": 0.00946691702120006,
+          "instructions": 76539576
+        },
+        {
+          "seconds": 0.009099749964661896,
+          "instructions": 76391111
+        },
+        {
+          "seconds": 0.00898283300921321,
+          "instructions": 76297170
+        }
+      ],
+      "candidate": [
+        {
+          "seconds": 0.009109416045248508,
+          "instructions": 76494682
+        },
+        {
+          "seconds": 0.008890290977433324,
+          "instructions": 76485993
+        },
+        {
+          "seconds": 0.009061833028681576,
+          "instructions": 76169322
+        },
+        {
+          "seconds": 0.008793417015112936,
+          "instructions": 76245431
+        },
+        {
+          "seconds": 0.00953387503977865,
+          "instructions": 76366652
+        },
+        {
+          "seconds": 0.009474500082433224,
+          "instructions": 76385939
+        },
+        {
+          "seconds": 0.009051542030647397,
+          "instructions": 76518281
+        },
+        {
+          "seconds": 0.008867957978509367,
+          "instructions": 76426621
+        },
+        {
+          "seconds": 0.009036000003106892,
+          "instructions": 76323401
+        },
+        {
+          "seconds": 0.00890000001527369,
+          "instructions": 76312024
+        },
+        {
+          "seconds": 0.009009582921862602,
+          "instructions": 76177996
+        },
+        {
+          "seconds": 0.008980958024039865,
+          "instructions": 76340622
+        },
+        {
+          "seconds": 0.008887707954272628,
+          "instructions": 76574878
+        },
+        {
+          "seconds": 0.00870012491941452,
+          "instructions": 76319324
+        },
+        {
+          "seconds": 0.008844208088703454,
+          "instructions": 76346275
+        },
+        {
+          "seconds": 0.008456417010165751,
+          "instructions": 76086288
+        },
+        {
+          "seconds": 0.009127792087383568,
+          "instructions": 76272173
+        },
+        {
+          "seconds": 0.008736582938581705,
+          "instructions": 76630470
+        },
+        {
+          "seconds": 0.009090582956559956,
+          "instructions": 76265349
+        },
+        {
+          "seconds": 0.008895416976884007,
+          "instructions": 76674886
+        },
+        {
+          "seconds": 0.009963624994270504,
+          "instructions": 76524794
+        },
+        {
+          "seconds": 0.014737874967977405,
+          "instructions": 76572694
+        },
+        {
+          "seconds": 0.009632749948650599,
+          "instructions": 76497938
+        },
+        {
+          "seconds": 0.009366167010739446,
+          "instructions": 76189004
+        },
+        {
+          "seconds": 0.009182624984532595,
+          "instructions": 76274440
+        },
+        {
+          "seconds": 0.009128166013397276,
+          "instructions": 76493466
+        },
+        {
+          "seconds": 0.009061334072612226,
+          "instructions": 76671763
+        },
+        {
+          "seconds": 0.009203291963785887,
+          "instructions": 76259459
+        },
+        {
+          "seconds": 0.009282957995310426,
+          "instructions": 76566578
+        },
+        {
+          "seconds": 0.009398791939020157,
+          "instructions": 76521187
+        },
+        {
+          "seconds": 0.008927208953537047,
+          "instructions": 76190187
+        },
+        {
+          "seconds": 0.008829208090901375,
+          "instructions": 76201412
+        },
+        {
+          "seconds": 0.009785917005501688,
+          "instructions": 76620452
+        },
+        {
+          "seconds": 0.009511874988675117,
+          "instructions": 77899824
+        },
+        {
+          "seconds": 0.009620750090107322,
+          "instructions": 76437092
+        },
+        {
+          "seconds": 0.008932125056162477,
+          "instructions": 76702071
+        },
+        {
+          "seconds": 0.009261999977752566,
+          "instructions": 76302351
+        },
+        {
+          "seconds": 0.009096916066482663,
+          "instructions": 76519219
+        },
+        {
+          "seconds": 0.009522665990516543,
+          "instructions": 76649877
+        },
+        {
+          "seconds": 0.009120207978412509,
+          "instructions": 76327915
+        },
+        {
+          "seconds": 0.009680959046818316,
+          "instructions": 76403587
+        },
+        {
+          "seconds": 0.009291124995797873,
+          "instructions": 76525800
+        },
+        {
+          "seconds": 0.011099667055532336,
+          "instructions": 76586491
+        },
+        {
+          "seconds": 0.01333750004414469,
+          "instructions": 76646812
+        },
+        {
+          "seconds": 0.011286166962236166,
+          "instructions": 76661987
+        },
+        {
+          "seconds": 0.011588750057853758,
+          "instructions": 76333635
+        },
+        {
+          "seconds": 0.010683708009310067,
+          "instructions": 76370784
+        },
+        {
+          "seconds": 0.010240959003567696,
+          "instructions": 76804187
+        },
+        {
+          "seconds": 0.009450000012293458,
+          "instructions": 76259549
+        },
+        {
+          "seconds": 0.00910300004761666,
+          "instructions": 76518215
+        },
+        {
+          "seconds": 0.009661916992627084,
+          "instructions": 76535749
+        },
+        {
+          "seconds": 0.008842666982673109,
+          "instructions": 76286897
+        },
+        {
+          "seconds": 0.009509291965514421,
+          "instructions": 76203861
+        },
+        {
+          "seconds": 0.00904424989130348,
+          "instructions": 76542669
+        },
+        {
+          "seconds": 0.009097957983613014,
+          "instructions": 76234479
+        },
+        {
+          "seconds": 0.008840832975693047,
+          "instructions": 76173803
+        },
+        {
+          "seconds": 0.009276041993871331,
+          "instructions": 76460732
+        },
+        {
+          "seconds": 0.008971915929578245,
+          "instructions": 76040407
+        },
+        {
+          "seconds": 0.009221959044225514,
+          "instructions": 76278067
+        },
+        {
+          "seconds": 0.008947915979661047,
+          "instructions": 76506845
+        }
+      ]
+    },
+    "loop": {
+      "baseline": [
+        {
+          "seconds": 0.019265208044089377,
+          "instructions": 380326339
+        },
+        {
+          "seconds": 0.018729542032815516,
+          "instructions": 380239106
+        },
+        {
+          "seconds": 0.018711750046350062,
+          "instructions": 380038303
+        },
+        {
+          "seconds": 0.018873375025577843,
+          "instructions": 380465143
+        },
+        {
+          "seconds": 0.01842245797161013,
+          "instructions": 380157399
+        },
+        {
+          "seconds": 0.0181272909976542,
+          "instructions": 380379889
+        },
+        {
+          "seconds": 0.018911167047917843,
+          "instructions": 380309528
+        },
+        {
+          "seconds": 0.019843999994918704,
+          "instructions": 380600399
+        },
+        {
+          "seconds": 0.02020137500949204,
+          "instructions": 380294208
+        },
+        {
+          "seconds": 0.01909199997317046,
+          "instructions": 380043141
+        },
+        {
+          "seconds": 0.019088624976575375,
+          "instructions": 380449450
+        },
+        {
+          "seconds": 0.01906708301976323,
+          "instructions": 380294293
+        },
+        {
+          "seconds": 0.01929212501272559,
+          "instructions": 380085464
+        },
+        {
+          "seconds": 0.01988824992440641,
+          "instructions": 380196522
+        },
+        {
+          "seconds": 0.019296374986879528,
+          "instructions": 379864048
+        },
+        {
+          "seconds": 0.018449709052219987,
+          "instructions": 380041894
+        },
+        {
+          "seconds": 0.018065250013023615,
+          "instructions": 380013899
+        },
+        {
+          "seconds": 0.018284749938175082,
+          "instructions": 380373467
+        },
+        {
+          "seconds": 0.018381417030468583,
+          "instructions": 380124746
+        },
+        {
+          "seconds": 0.019166916026733816,
+          "instructions": 380332045
+        },
+        {
+          "seconds": 0.019117083051241934,
+          "instructions": 380075954
+        },
+        {
+          "seconds": 0.01853758399374783,
+          "instructions": 380213210
+        },
+        {
+          "seconds": 0.01985512499231845,
+          "instructions": 380105413
+        },
+        {
+          "seconds": 0.018432209035381675,
+          "instructions": 380079740
+        },
+        {
+          "seconds": 0.018788999994285405,
+          "instructions": 380433256
+        },
+        {
+          "seconds": 0.018455957993865013,
+          "instructions": 380661646
+        },
+        {
+          "seconds": 0.01777945808134973,
+          "instructions": 380224646
+        },
+        {
+          "seconds": 0.018573125009424984,
+          "instructions": 380109149
+        },
+        {
+          "seconds": 0.018695208011195064,
+          "instructions": 380375960
+        },
+        {
+          "seconds": 0.018207833054475486,
+          "instructions": 380493124
+        },
+        {
+          "seconds": 0.019068875000812113,
+          "instructions": 382943033
+        },
+        {
+          "seconds": 0.018069416983053088,
+          "instructions": 380247968
+        },
+        {
+          "seconds": 0.023332291981205344,
+          "instructions": 380093171
+        },
+        {
+          "seconds": 0.01904137502424419,
+          "instructions": 380157808
+        },
+        {
+          "seconds": 0.01966629095841199,
+          "instructions": 381666633
+        },
+        {
+          "seconds": 0.018694124999456108,
+          "instructions": 380412696
+        },
+        {
+          "seconds": 0.018830375047400594,
+          "instructions": 380429506
+        },
+        {
+          "seconds": 0.018951165955513716,
+          "instructions": 380078912
+        },
+        {
+          "seconds": 0.019076750031672418,
+          "instructions": 380068452
+        },
+        {
+          "seconds": 0.018903832999058068,
+          "instructions": 380081225
+        },
+        {
+          "seconds": 0.018438707920722663,
+          "instructions": 380195339
+        },
+        {
+          "seconds": 0.020952792023308575,
+          "instructions": 380261335
+        },
+        {
+          "seconds": 0.01990608300548047,
+          "instructions": 380296421
+        },
+        {
+          "seconds": 0.019621207960881293,
+          "instructions": 385676067
+        },
+        {
+          "seconds": 0.01847145799547434,
+          "instructions": 381266097
+        },
+        {
+          "seconds": 0.018843083060346544,
+          "instructions": 380895764
+        },
+        {
+          "seconds": 0.019638374913483858,
+          "instructions": 381601097
+        },
+        {
+          "seconds": 0.018946166965179145,
+          "instructions": 380645436
+        },
+        {
+          "seconds": 0.018765166052617133,
+          "instructions": 380613315
+        },
+        {
+          "seconds": 0.021083500003442168,
+          "instructions": 380654280
+        },
+        {
+          "seconds": 0.020924292039126158,
+          "instructions": 381338792
+        },
+        {
+          "seconds": 0.020302165998145938,
+          "instructions": 381212417
+        },
+        {
+          "seconds": 0.019989583059214056,
+          "instructions": 381603606
+        },
+        {
+          "seconds": 0.019118208903819323,
+          "instructions": 381458465
+        },
+        {
+          "seconds": 0.01932008401490748,
+          "instructions": 381321636
+        },
+        {
+          "seconds": 0.02192604204174131,
+          "instructions": 380758785
+        },
+        {
+          "seconds": 0.022190375020727515,
+          "instructions": 380977939
+        },
+        {
+          "seconds": 0.019354791031219065,
+          "instructions": 380751432
+        },
+        {
+          "seconds": 0.01898941700346768,
+          "instructions": 380483895
+        },
+        {
+          "seconds": 0.01839400001335889,
+          "instructions": 380225351
+        }
+      ],
+      "candidate": [
+        {
+          "seconds": 0.012271124986000359,
+          "instructions": 148743210
+        },
+        {
+          "seconds": 0.011147959041409194,
+          "instructions": 148769249
+        },
+        {
+          "seconds": 0.01200870901811868,
+          "instructions": 150352732
+        },
+        {
+          "seconds": 0.011559833073988557,
+          "instructions": 148726903
+        },
+        {
+          "seconds": 0.011326749925501645,
+          "instructions": 148959803
+        },
+        {
+          "seconds": 0.010715499985963106,
+          "instructions": 148996555
+        },
+        {
+          "seconds": 0.012773916008882225,
+          "instructions": 150721077
+        },
+        {
+          "seconds": 0.013513874961063266,
+          "instructions": 149759501
+        },
+        {
+          "seconds": 0.013547165901400149,
+          "instructions": 149259955
+        },
+        {
+          "seconds": 0.011918167001567781,
+          "instructions": 148962858
+        },
+        {
+          "seconds": 0.012010667007416487,
+          "instructions": 148963212
+        },
+        {
+          "seconds": 0.011672249995172024,
+          "instructions": 148841058
+        },
+        {
+          "seconds": 0.012599292094819248,
+          "instructions": 149074305
+        },
+        {
+          "seconds": 0.012189666973426938,
+          "instructions": 149320189
+        },
+        {
+          "seconds": 0.01180391595698893,
+          "instructions": 149171735
+        },
+        {
+          "seconds": 0.011054000002332032,
+          "instructions": 149033960
+        },
+        {
+          "seconds": 0.011206333991140127,
+          "instructions": 148789912
+        },
+        {
+          "seconds": 0.010801416938193142,
+          "instructions": 149107211
+        },
+        {
+          "seconds": 0.011855792021378875,
+          "instructions": 148736816
+        },
+        {
+          "seconds": 0.01114512502681464,
+          "instructions": 148919538
+        },
+        {
+          "seconds": 0.012085124966688454,
+          "instructions": 149131563
+        },
+        {
+          "seconds": 0.011535750003531575,
+          "instructions": 148919238
+        },
+        {
+          "seconds": 0.012871333048678935,
+          "instructions": 149051917
+        },
+        {
+          "seconds": 0.011188665986992419,
+          "instructions": 149221275
+        },
+        {
+          "seconds": 0.011658874922432005,
+          "instructions": 149123109
+        },
+        {
+          "seconds": 0.011143165989778936,
+          "instructions": 149360925
+        },
+        {
+          "seconds": 0.01268174999859184,
+          "instructions": 149159116
+        },
+        {
+          "seconds": 0.011879416066221893,
+          "instructions": 148780722
+        },
+        {
+          "seconds": 0.011318457894958556,
+          "instructions": 148892312
+        },
+        {
+          "seconds": 0.01096025004517287,
+          "instructions": 149052667
+        },
+        {
+          "seconds": 0.01133908296469599,
+          "instructions": 148926239
+        },
+        {
+          "seconds": 0.010651124990545213,
+          "instructions": 148905328
+        },
+        {
+          "seconds": 0.011534166987985373,
+          "instructions": 149232887
+        },
+        {
+          "seconds": 0.01113091700244695,
+          "instructions": 149186209
+        },
+        {
+          "seconds": 0.011817249935120344,
+          "instructions": 149152819
+        },
+        {
+          "seconds": 0.011260583996772766,
+          "instructions": 148816657
+        },
+        {
+          "seconds": 0.011896790936589241,
+          "instructions": 148914951
+        },
+        {
+          "seconds": 0.011541291954927146,
+          "instructions": 149270437
+        },
+        {
+          "seconds": 0.01202158397063613,
+          "instructions": 148862425
+        },
+        {
+          "seconds": 0.011474750004708767,
+          "instructions": 149177253
+        },
+        {
+          "seconds": 0.012481458019465208,
+          "instructions": 149092594
+        },
+        {
+          "seconds": 0.011771166929975152,
+          "instructions": 149025136
+        },
+        {
+          "seconds": 0.012033541919663548,
+          "instructions": 149161318
+        },
+        {
+          "seconds": 0.012594832922331989,
+          "instructions": 150169361
+        },
+        {
+          "seconds": 0.012199084041640162,
+          "instructions": 149280258
+        },
+        {
+          "seconds": 0.010876709013246,
+          "instructions": 149284823
+        },
+        {
+          "seconds": 0.012003208976238966,
+          "instructions": 151084181
+        },
+        {
+          "seconds": 0.012036000029183924,
+          "instructions": 152222186
+        },
+        {
+          "seconds": 0.012395208002999425,
+          "instructions": 149080738
+        },
+        {
+          "seconds": 0.011402834090404212,
+          "instructions": 149028566
+        },
+        {
+          "seconds": 0.01349166699219495,
+          "instructions": 149431101
+        },
+        {
+          "seconds": 0.013444083044305444,
+          "instructions": 149599983
+        },
+        {
+          "seconds": 0.012524708057753742,
+          "instructions": 149502140
+        },
+        {
+          "seconds": 0.012511166976764798,
+          "instructions": 150193524
+        },
+        {
+          "seconds": 0.013094833004288375,
+          "instructions": 148854703
+        },
+        {
+          "seconds": 0.014325459022074938,
+          "instructions": 148826125
+        },
+        {
+          "seconds": 0.01290229195728898,
+          "instructions": 148779640
+        },
+        {
+          "seconds": 0.011826209025457501,
+          "instructions": 149093455
+        },
+        {
+          "seconds": 0.011893542017787695,
+          "instructions": 148664523
+        },
+        {
+          "seconds": 0.011309457942843437,
+          "instructions": 149348306
+        }
+      ]
+    },
+    "manifest": {
+      "baseline": [
+        {
+          "seconds": 0.010330792050808668,
+          "instructions": 102783248
+        },
+        {
+          "seconds": 0.009771000011824071,
+          "instructions": 103043388
+        },
+        {
+          "seconds": 0.009585583000443876,
+          "instructions": 102784328
+        },
+        {
+          "seconds": 0.010016957996413112,
+          "instructions": 102863913
+        },
+        {
+          "seconds": 0.00935645797289908,
+          "instructions": 102608987
+        },
+        {
+          "seconds": 0.009845957974903286,
+          "instructions": 103172173
+        },
+        {
+          "seconds": 0.009892374975606799,
+          "instructions": 102939219
+        },
+        {
+          "seconds": 0.010088291950523853,
+          "instructions": 102818149
+        },
+        {
+          "seconds": 0.010233124950900674,
+          "instructions": 102672759
+        },
+        {
+          "seconds": 0.00976404210086912,
+          "instructions": 102863583
+        },
+        {
+          "seconds": 0.009600499994121492,
+          "instructions": 102840259
+        },
+        {
+          "seconds": 0.00944729195907712,
+          "instructions": 103018825
+        },
+        {
+          "seconds": 0.009360917028971016,
+          "instructions": 102721027
+        },
+        {
+          "seconds": 0.010107749956659973,
+          "instructions": 103014576
+        },
+        {
+          "seconds": 0.009535040939226747,
+          "instructions": 102875913
+        },
+        {
+          "seconds": 0.009943541954271495,
+          "instructions": 102947009
+        },
+        {
+          "seconds": 0.009356042020954192,
+          "instructions": 103122491
+        },
+        {
+          "seconds": 0.009725500014610589,
+          "instructions": 102828518
+        },
+        {
+          "seconds": 0.010622584028169513,
+          "instructions": 102896543
+        },
+        {
+          "seconds": 0.00975650001782924,
+          "instructions": 102798426
+        },
+        {
+          "seconds": 0.009440750000067055,
+          "instructions": 102740851
+        },
+        {
+          "seconds": 0.009514749981462955,
+          "instructions": 103155769
+        },
+        {
+          "seconds": 0.009572417009621859,
+          "instructions": 102510108
+        },
+        {
+          "seconds": 0.009716916014440358,
+          "instructions": 102863509
+        },
+        {
+          "seconds": 0.00960616604425013,
+          "instructions": 102493303
+        },
+        {
+          "seconds": 0.009796833037398756,
+          "instructions": 102745599
+        },
+        {
+          "seconds": 0.009455249994061887,
+          "instructions": 102558739
+        },
+        {
+          "seconds": 0.009941957890987396,
+          "instructions": 103019006
+        },
+        {
+          "seconds": 0.009593541966751218,
+          "instructions": 103092414
+        },
+        {
+          "seconds": 0.009501082939095795,
+          "instructions": 102999364
+        },
+        {
+          "seconds": 0.009314583032391965,
+          "instructions": 102731530
+        },
+        {
+          "seconds": 0.009678415954113007,
+          "instructions": 102701303
+        },
+        {
+          "seconds": 0.009294375078752637,
+          "instructions": 102689710
+        },
+        {
+          "seconds": 0.009914208087138832,
+          "instructions": 102606370
+        },
+        {
+          "seconds": 0.009368665982037783,
+          "instructions": 102547152
+        },
+        {
+          "seconds": 0.010191958979703486,
+          "instructions": 102836448
+        },
+        {
+          "seconds": 0.010867208009585738,
+          "instructions": 103096797
+        },
+        {
+          "seconds": 0.010124958003871143,
+          "instructions": 102844946
+        },
+        {
+          "seconds": 0.010485750040970743,
+          "instructions": 103048481
+        },
+        {
+          "seconds": 0.009771083015948534,
+          "instructions": 103049449
+        },
+        {
+          "seconds": 0.009748209035024047,
+          "instructions": 102745566
+        },
+        {
+          "seconds": 0.009824832901358604,
+          "instructions": 102890949
+        },
+        {
+          "seconds": 0.009553209063597023,
+          "instructions": 102577031
+        },
+        {
+          "seconds": 0.009741457994095981,
+          "instructions": 102734541
+        },
+        {
+          "seconds": 0.009251374984160066,
+          "instructions": 102799213
+        },
+        {
+          "seconds": 0.010253207990899682,
+          "instructions": 102766715
+        },
+        {
+          "seconds": 0.009700334048829973,
+          "instructions": 102720055
+        },
+        {
+          "seconds": 0.009742917027324438,
+          "instructions": 102556914
+        },
+        {
+          "seconds": 0.009255000040866435,
+          "instructions": 102783668
+        },
+        {
+          "seconds": 0.009952457970939577,
+          "instructions": 102660465
+        },
+        {
+          "seconds": 0.009305833955295384,
+          "instructions": 102475295
+        },
+        {
+          "seconds": 0.010686874971725047,
+          "instructions": 102538285
+        },
+        {
+          "seconds": 0.009910791064612567,
+          "instructions": 103052062
+        },
+        {
+          "seconds": 0.010292083024978638,
+          "instructions": 102962497
+        },
+        {
+          "seconds": 0.009807458030991256,
+          "instructions": 102617401
+        },
+        {
+          "seconds": 0.010311541962437332,
+          "instructions": 104292569
+        },
+        {
+          "seconds": 0.009775083046406507,
+          "instructions": 103079170
+        },
+        {
+          "seconds": 0.00997704197652638,
+          "instructions": 102801163
+        },
+        {
+          "seconds": 0.009740500012412667,
+          "instructions": 102777927
+        },
+        {
+          "seconds": 0.009927958017215133,
+          "instructions": 102706715
+        }
+      ],
+      "candidate": [
+        {
+          "seconds": 0.00982224999461323,
+          "instructions": 102955166
+        },
+        {
+          "seconds": 0.00986370793543756,
+          "instructions": 102754048
+        },
+        {
+          "seconds": 0.010038416949100792,
+          "instructions": 102505619
+        },
+        {
+          "seconds": 0.00973699998576194,
+          "instructions": 102984748
+        },
+        {
+          "seconds": 0.01013320789206773,
+          "instructions": 102821496
+        },
+        {
+          "seconds": 0.010035500046797097,
+          "instructions": 102721427
+        },
+        {
+          "seconds": 0.010061333072371781,
+          "instructions": 102650095
+        },
+        {
+          "seconds": 0.00976208399515599,
+          "instructions": 102882755
+        },
+        {
+          "seconds": 0.010281416005454957,
+          "instructions": 102690893
+        },
+        {
+          "seconds": 0.009471457917243242,
+          "instructions": 102349164
+        },
+        {
+          "seconds": 0.00969774997793138,
+          "instructions": 102607094
+        },
+        {
+          "seconds": 0.009433042025193572,
+          "instructions": 102867274
+        },
+        {
+          "seconds": 0.009471458964981139,
+          "instructions": 102708861
+        },
+        {
+          "seconds": 0.009374584071338177,
+          "instructions": 102651800
+        },
+        {
+          "seconds": 0.00966079207137227,
+          "instructions": 102998763
+        },
+        {
+          "seconds": 0.009427665965631604,
+          "instructions": 102901070
+        },
+        {
+          "seconds": 0.009729834040626884,
+          "instructions": 102541607
+        },
+        {
+          "seconds": 0.009390874998643994,
+          "instructions": 102481244
+        },
+        {
+          "seconds": 0.011258000042289495,
+          "instructions": 102875907
+        },
+        {
+          "seconds": 0.010313375038094819,
+          "instructions": 102402941
+        },
+        {
+          "seconds": 0.009861166006885469,
+          "instructions": 102839595
+        },
+        {
+          "seconds": 0.009546125074848533,
+          "instructions": 102616556
+        },
+        {
+          "seconds": 0.009645499987527728,
+          "instructions": 102388335
+        },
+        {
+          "seconds": 0.00964787497650832,
+          "instructions": 102715531
+        },
+        {
+          "seconds": 0.010113041964359581,
+          "instructions": 102588401
+        },
+        {
+          "seconds": 0.009660291951149702,
+          "instructions": 102621743
+        },
+        {
+          "seconds": 0.009410916944034398,
+          "instructions": 102902302
+        },
+        {
+          "seconds": 0.009265540982596576,
+          "instructions": 102791381
+        },
+        {
+          "seconds": 0.00950541696511209,
+          "instructions": 102606817
+        },
+        {
+          "seconds": 0.00933237501885742,
+          "instructions": 102523404
+        },
+        {
+          "seconds": 0.009723790921270847,
+          "instructions": 102923655
+        },
+        {
+          "seconds": 0.009476333041675389,
+          "instructions": 102747613
+        },
+        {
+          "seconds": 0.010442915954627097,
+          "instructions": 103196781
+        },
+        {
+          "seconds": 0.009586209082044661,
+          "instructions": 102679600
+        },
+        {
+          "seconds": 0.00951554102357477,
+          "instructions": 102793107
+        },
+        {
+          "seconds": 0.009370999992825091,
+          "instructions": 102467650
+        },
+        {
+          "seconds": 0.010608457960188389,
+          "instructions": 102520835
+        },
+        {
+          "seconds": 0.010256041074171662,
+          "instructions": 102868044
+        },
+        {
+          "seconds": 0.010058624902740121,
+          "instructions": 102841360
+        },
+        {
+          "seconds": 0.00925533298868686,
+          "instructions": 102807545
+        },
+        {
+          "seconds": 0.010154625051654875,
+          "instructions": 102748488
+        },
+        {
+          "seconds": 0.009338999981991947,
+          "instructions": 102505895
+        },
+        {
+          "seconds": 0.009501792024821043,
+          "instructions": 102308363
+        },
+        {
+          "seconds": 0.009444458060897887,
+          "instructions": 102329345
+        },
+        {
+          "seconds": 0.009348417050205171,
+          "instructions": 102501378
+        },
+        {
+          "seconds": 0.010367208044044673,
+          "instructions": 102783240
+        },
+        {
+          "seconds": 0.00964604108594358,
+          "instructions": 102783734
+        },
+        {
+          "seconds": 0.009256749995984137,
+          "instructions": 102331710
+        },
+        {
+          "seconds": 0.009813874959945679,
+          "instructions": 102857993
+        },
+        {
+          "seconds": 0.009816042031161487,
+          "instructions": 102591318
+        },
+        {
+          "seconds": 0.009542332962155342,
+          "instructions": 102532258
+        },
+        {
+          "seconds": 0.0131707499967888,
+          "instructions": 102794754
+        },
+        {
+          "seconds": 0.010003832983784378,
+          "instructions": 102499493
+        },
+        {
+          "seconds": 0.009736042004078627,
+          "instructions": 102951404
+        },
+        {
+          "seconds": 0.00970520789269358,
+          "instructions": 102902985
+        },
+        {
+          "seconds": 0.00998654100112617,
+          "instructions": 103012780
+        },
+        {
+          "seconds": 0.009889458073303103,
+          "instructions": 102836081
+        },
+        {
+          "seconds": 0.009817208047024906,
+          "instructions": 102966239
+        },
+        {
+          "seconds": 0.010113999946042895,
+          "instructions": 102700483
+        },
+        {
+          "seconds": 0.009688958991318941,
+          "instructions": 102525967
+        }
+      ]
+    },
+    "hot": {
+      "baseline": [
+        {
+          "seconds": 0.020261415978893638,
+          "instructions": 452383842
+        },
+        {
+          "seconds": 0.021013249992392957,
+          "instructions": 443376717
+        },
+        {
+          "seconds": 0.01968512497842312,
+          "instructions": 443427940
+        },
+        {
+          "seconds": 0.02068683400284499,
+          "instructions": 452638782
+        },
+        {
+          "seconds": 0.020005707978270948,
+          "instructions": 443555833
+        },
+        {
+          "seconds": 0.020524625084362924,
+          "instructions": 443226561
+        },
+        {
+          "seconds": 0.020457166945561767,
+          "instructions": 444221526
+        },
+        {
+          "seconds": 0.020534000010229647,
+          "instructions": 445755726
+        },
+        {
+          "seconds": 0.021800665999762714,
+          "instructions": 440526243
+        },
+        {
+          "seconds": 0.02051020902581513,
+          "instructions": 444985154
+        },
+        {
+          "seconds": 0.02175816602539271,
+          "instructions": 444051430
+        },
+        {
+          "seconds": 0.0213168750051409,
+          "instructions": 434071531
+        },
+        {
+          "seconds": 0.020798665937036276,
+          "instructions": 450704022
+        },
+        {
+          "seconds": 0.021268000011332333,
+          "instructions": 445100281
+        },
+        {
+          "seconds": 0.021515917032957077,
+          "instructions": 425146505
+        },
+        {
+          "seconds": 0.02111316693481058,
+          "instructions": 445320690
+        },
+        {
+          "seconds": 0.020964125054888427,
+          "instructions": 445933527
+        },
+        {
+          "seconds": 0.0209393750410527,
+          "instructions": 445822864
+        },
+        {
+          "seconds": 0.02064004202838987,
+          "instructions": 445898509
+        },
+        {
+          "seconds": 0.020501708961091936,
+          "instructions": 445872141
+        },
+        {
+          "seconds": 0.020782334031537175,
+          "instructions": 446474987
+        },
+        {
+          "seconds": 0.02428704092744738,
+          "instructions": 430482694
+        },
+        {
+          "seconds": 0.021571208024397492,
+          "instructions": 432424364
+        },
+        {
+          "seconds": 0.0206073330482468,
+          "instructions": 445522822
+        },
+        {
+          "seconds": 0.019949333975091577,
+          "instructions": 445427060
+        },
+        {
+          "seconds": 0.02058433403726667,
+          "instructions": 445319663
+        },
+        {
+          "seconds": 0.020909665967337787,
+          "instructions": 452699699
+        },
+        {
+          "seconds": 0.020282375044189394,
+          "instructions": 453146959
+        },
+        {
+          "seconds": 0.020339125068858266,
+          "instructions": 444950214
+        },
+        {
+          "seconds": 0.02001183305401355,
+          "instructions": 445405983
+        },
+        {
+          "seconds": 0.020962375099770725,
+          "instructions": 446640717
+        },
+        {
+          "seconds": 0.020364874973893166,
+          "instructions": 450553115
+        },
+        {
+          "seconds": 0.019969874992966652,
+          "instructions": 451103353
+        },
+        {
+          "seconds": 0.020095249987207353,
+          "instructions": 443517983
+        },
+        {
+          "seconds": 0.01980212493799627,
+          "instructions": 444772559
+        },
+        {
+          "seconds": 0.020346708013676107,
+          "instructions": 450489910
+        },
+        {
+          "seconds": 0.0199780419934541,
+          "instructions": 443647629
+        },
+        {
+          "seconds": 0.019682625075802207,
+          "instructions": 450527058
+        },
+        {
+          "seconds": 0.01980491599533707,
+          "instructions": 450596243
+        },
+        {
+          "seconds": 0.02051729103550315,
+          "instructions": 443686229
+        },
+        {
+          "seconds": 0.020818292046897113,
+          "instructions": 443536131
+        },
+        {
+          "seconds": 0.020320459036156535,
+          "instructions": 450793036
+        },
+        {
+          "seconds": 0.020658624940551817,
+          "instructions": 450808264
+        },
+        {
+          "seconds": 0.01989416591823101,
+          "instructions": 448153667
+        },
+        {
+          "seconds": 0.01960641599725932,
+          "instructions": 445149294
+        },
+        {
+          "seconds": 0.019547416944988072,
+          "instructions": 444845634
+        },
+        {
+          "seconds": 0.019378833007067442,
+          "instructions": 450704555
+        },
+        {
+          "seconds": 0.01938491698820144,
+          "instructions": 443289053
+        },
+        {
+          "seconds": 0.01985479099676013,
+          "instructions": 443406345
+        },
+        {
+          "seconds": 0.020373292034491897,
+          "instructions": 443234230
+        },
+        {
+          "seconds": 0.01961862505413592,
+          "instructions": 443249273
+        },
+        {
+          "seconds": 0.019944958039559424,
+          "instructions": 443782065
+        },
+        {
+          "seconds": 0.02019745798315853,
+          "instructions": 450909332
+        },
+        {
+          "seconds": 0.021242834045551717,
+          "instructions": 450505370
+        },
+        {
+          "seconds": 0.02077820897102356,
+          "instructions": 444999127
+        },
+        {
+          "seconds": 0.02030791703145951,
+          "instructions": 444485565
+        },
+        {
+          "seconds": 0.020579208969138563,
+          "instructions": 443942546
+        },
+        {
+          "seconds": 0.02102487499359995,
+          "instructions": 445139389
+        },
+        {
+          "seconds": 0.021391292102634907,
+          "instructions": 443900106
+        },
+        {
+          "seconds": 0.020565709099173546,
+          "instructions": 443595312
+        }
+      ],
+      "candidate": [
+        {
+          "seconds": 0.015657666022889316,
+          "instructions": 313918730
+        },
+        {
+          "seconds": 0.016357999993488193,
+          "instructions": 313779931
+        },
+        {
+          "seconds": 0.015912582981400192,
+          "instructions": 313688968
+        },
+        {
+          "seconds": 0.015531249926425517,
+          "instructions": 314004879
+        },
+        {
+          "seconds": 0.016235874965786934,
+          "instructions": 313566326
+        },
+        {
+          "seconds": 0.016159042017534375,
+          "instructions": 313517260
+        },
+        {
+          "seconds": 0.016656709020026028,
+          "instructions": 315341462
+        },
+        {
+          "seconds": 0.01720629190094769,
+          "instructions": 315513381
+        },
+        {
+          "seconds": 0.016776125063188374,
+          "instructions": 315222134
+        },
+        {
+          "seconds": 0.01646620803512633,
+          "instructions": 313631476
+        },
+        {
+          "seconds": 0.01759904099162668,
+          "instructions": 314129088
+        },
+        {
+          "seconds": 0.01724020903930068,
+          "instructions": 313640725
+        },
+        {
+          "seconds": 0.017120916047133505,
+          "instructions": 314112187
+        },
+        {
+          "seconds": 0.016469167079776525,
+          "instructions": 315170119
+        },
+        {
+          "seconds": 0.01751629204954952,
+          "instructions": 316300011
+        },
+        {
+          "seconds": 0.01637154200579971,
+          "instructions": 315276496
+        },
+        {
+          "seconds": 0.016831916058436036,
+          "instructions": 315444777
+        },
+        {
+          "seconds": 0.01656458294019103,
+          "instructions": 314769332
+        },
+        {
+          "seconds": 0.016723499982617795,
+          "instructions": 314909979
+        },
+        {
+          "seconds": 0.016387499985285103,
+          "instructions": 315264800
+        },
+        {
+          "seconds": 0.020446666982024908,
+          "instructions": 315305345
+        },
+        {
+          "seconds": 0.019801791990175843,
+          "instructions": 314934479
+        },
+        {
+          "seconds": 0.016912082908675075,
+          "instructions": 315609274
+        },
+        {
+          "seconds": 0.016288125072605908,
+          "instructions": 315420712
+        },
+        {
+          "seconds": 0.01637083396781236,
+          "instructions": 315628674
+        },
+        {
+          "seconds": 0.015647999942302704,
+          "instructions": 315396275
+        },
+        {
+          "seconds": 0.016310042003169656,
+          "instructions": 315199202
+        },
+        {
+          "seconds": 0.01560612500179559,
+          "instructions": 315544854
+        },
+        {
+          "seconds": 0.016219499986618757,
+          "instructions": 315321494
+        },
+        {
+          "seconds": 0.01573445799294859,
+          "instructions": 315165361
+        },
+        {
+          "seconds": 0.01644087501335889,
+          "instructions": 313836071
+        },
+        {
+          "seconds": 0.015730832936242223,
+          "instructions": 313508465
+        },
+        {
+          "seconds": 0.016396333929151297,
+          "instructions": 313705204
+        },
+        {
+          "seconds": 0.015615624957717955,
+          "instructions": 313399640
+        },
+        {
+          "seconds": 0.016153375036083162,
+          "instructions": 313770407
+        },
+        {
+          "seconds": 0.01554166607093066,
+          "instructions": 313757015
+        },
+        {
+          "seconds": 0.015928707900457084,
+          "instructions": 313814249
+        },
+        {
+          "seconds": 0.015363292070105672,
+          "instructions": 313664320
+        },
+        {
+          "seconds": 0.016061333008110523,
+          "instructions": 313844537
+        },
+        {
+          "seconds": 0.015350874979048967,
+          "instructions": 313607304
+        },
+        {
+          "seconds": 0.016767416964285076,
+          "instructions": 313818681
+        },
+        {
+          "seconds": 0.015572165953926742,
+          "instructions": 313370862
+        },
+        {
+          "seconds": 0.016459833015687764,
+          "instructions": 313476582
+        },
+        {
+          "seconds": 0.01632462500128895,
+          "instructions": 313770011
+        },
+        {
+          "seconds": 0.01567279198206961,
+          "instructions": 313981120
+        },
+        {
+          "seconds": 0.015222250018268824,
+          "instructions": 314054401
+        },
+        {
+          "seconds": 0.01594575005583465,
+          "instructions": 313683291
+        },
+        {
+          "seconds": 0.01504141604527831,
+          "instructions": 313964704
+        },
+        {
+          "seconds": 0.015841167070902884,
+          "instructions": 313687682
+        },
+        {
+          "seconds": 0.01569158397614956,
+          "instructions": 313963786
+        },
+        {
+          "seconds": 0.016178124933503568,
+          "instructions": 313749924
+        },
+        {
+          "seconds": 0.015875875018537045,
+          "instructions": 313985488
+        },
+        {
+          "seconds": 0.016250167042016983,
+          "instructions": 314030509
+        },
+        {
+          "seconds": 0.01889629103243351,
+          "instructions": 313799797
+        },
+        {
+          "seconds": 0.016928959055803716,
+          "instructions": 313767490
+        },
+        {
+          "seconds": 0.01676433300599456,
+          "instructions": 314966154
+        },
+        {
+          "seconds": 0.016577790956944227,
+          "instructions": 313856902
+        },
+        {
+          "seconds": 0.016298084054142237,
+          "instructions": 313665371
+        },
+        {
+          "seconds": 0.01703470794018358,
+          "instructions": 313799619
+        },
+        {
+          "seconds": 0.01581470889504999,
+          "instructions": 313997230
+        }
+      ]
+    }
+  },
+  "instruction_source": "proc_pid_rusage.v4"
+}

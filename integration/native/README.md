@@ -35,6 +35,8 @@ Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, macO
 
 ### Incremental builds
 
+On Bazel 9.4.0, the [package root worker pool](symlink_threads.patch) uses up to eight processors reported by the running server. This pool creates missing symlinks in the execution root. It is separate from the filesystem value checker. [The worker test](SymlinkThreadsTest.java) checks reuse and shutdown.
+
 Use the same output base and startup options for successive commands. Bazel keeps the Skyframe graph, action cache and resolved functions in its normal server. A cold walk of the module registry can create hundreds of distinct top-level programs. TruffleStar still executes each `MODULE.bazel` root but leaves it out of the shared 512-entry target cache so it cannot displace a frequently used function.
 
 On Bazel 9.4.0, Preview 7 changes the [filesystem value checker](filesystem.patch) default from `200` to `auto`. For builds, the checker uses one worker per host CPU, with a minimum of one and a maximum of eight. Output checking and paths without build options keep Bazel’s own worker counts. This also changes an explicit `auto` and the base of expressions such as `auto*2`. The checker still uses Bazel's per-scan executor, interruption handling and timestamp guard. Action parallelism (`--jobs`) is independent.
@@ -74,6 +76,10 @@ For startup diagnostics use `--host_jvm_args=-XX:+PrintFlagsFinal` and inspect `
 On macOS, run `integration/native/check-memory-pressure dist/bazel-native` to reproduce [Banda #3](https://github.com/elide-dev/banda/issues/3). The check uses Clang to give the test server a private notification name. It sends warning and normal events through Bazel's Darwin JNI callback and checks that the same server builds a new target. Preview 6 registers `SystemMemoryPressureMonitor.memoryPressureCallback(int)` explicitly because the Native Image training run can finish without a pressure event.
 
 ### Native lookup paths
+
+On Bazel 9.4.0 the [launcher](launcher.patch) polls for a new server every 10 ms for the first 400 ms, then every 100 ms. The existing startup timeout and server checks still apply. Quiet clients skip the logging sink's local time zone lookup. Use `--client_debug` for diagnostics. Setting `GRPC_TRACE` or `GRPC_VERBOSITY` also keeps the original logging initialization.
+
+The [persistent action cache](action_cache.patch) skips an empty journal write on a clean flush. Existing journal entries still participate in compaction. A failed append or clear keeps the original write path until a full save succeeds. The [recovery test](ActionCacheJournalTest.java) exercises both stock and patched caches. See the [launcher and incremental results](results/instructions/launcher.md) for timing, instruction counts and RSS.
 
 Run `integration/native/check-installation dist/bazel-native` to exercise installation reuse and corruption recovery with a temporary archive. [Directory-relative lookups](results/instructions/daemon.md#launcher) produced mixed timing results, so Banda keeps Bazel’s original member checks.
 

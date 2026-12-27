@@ -1,0 +1,118 @@
+{
+  "revision": "b2d861b04420fa6640a98fe9a3390358fb4d76a7",
+  "bazel": "9.4.0",
+  "native_version": "bazel 9.4.0-trufflestar.7",
+  "os": "Darwin",
+  "arch": "arm64",
+  "cpu": "Apple M5 Max",
+  "kernel": "25.6.0",
+  "sha256": {
+    "stock": "e5c965578ee480a1f1ada75f8679db1e32a1b1a6740a5c11100b8f9cbc803266",
+    "native": "05e5eeef84999a71b89e2014b4d8dbc799cb54b370bcfd600f29440816d9ddd3",
+    "baseline": "f7b475cad84cbdce2ae70481571fd93b81163ca87a96af81050bf6bc6782a3d6"
+  },
+  "schedule": "alternating cycles, default first on odd cycles",
+  "scope": "Separate diagnostic pass during native compilation. Include every command above 100 ms.",
+  "lanes": {
+    "default": {
+      "count": 180,
+      "over_100_ms": [
+        {
+          "phase": "module_edit",
+          "cycle": 25,
+          "elapsed_ms": 1064.8995420197025,
+          "client_output_ms": {
+            "INFO: Analyzed target": 18.283,
+            "INFO: Build completed successfully": 20.413
+          },
+          "server_log_ms": {
+            "timestamp_wait_ms": 1043,
+            "dispatch_to_close_ms": 1054,
+            "longest_gap_ms": 1043,
+            "before": "runtime.CacheFileDigestsModule.logStats",
+            "after": "util.io.TimestampGranularityMonitor.waitForTimestampGranularity"
+          },
+          "client_main_thread": [
+            "BlazeServer::Communicate",
+            "grpc::ClientReader<command_server::RunResponse>::Read",
+            "grpc::CompletionQueue::Pluck",
+            "cq_pluck",
+            "pollset_work",
+            "poll"
+          ]
+        }
+      ]
+    },
+    "baseline": {
+      "count": 180,
+      "over_100_ms": [
+        {
+          "phase": "build_edit",
+          "cycle": 2,
+          "elapsed_ms": 1088.6094170855358,
+          "client_output_ms": {
+            "INFO: Analyzed target": 21.234,
+            "INFO: Build completed successfully": 24.152
+          },
+          "server_log_ms": {
+            "timestamp_wait_ms": 1045,
+            "dispatch_to_close_ms": 1058,
+            "longest_gap_ms": 1045,
+            "before": "runtime.CacheFileDigestsModule.logStats",
+            "after": "util.io.TimestampGranularityMonitor.waitForTimestampGranularity"
+          }
+        }
+      ]
+    },
+    "builtin": {
+      "count": 180,
+      "over_100_ms": [
+        {
+          "phase": "unchanged",
+          "cycle": 42,
+          "elapsed_ms": 921.2480830028653,
+          "client_output_ms": {
+            "INFO: Analyzed target": 20.525,
+            "INFO: Build completed successfully": 23.485
+          },
+          "server_log_ms": {
+            "timestamp_wait_ms": 891,
+            "dispatch_to_close_ms": 904,
+            "longest_gap_ms": 891,
+            "before": "runtime.CacheFileDigestsModule.logStats",
+            "after": "util.io.TimestampGranularityMonitor.waitForTimestampGranularity"
+          },
+          "client_main_thread": [
+            "BlazeServer::Communicate",
+            "grpc::ClientReader<command_server::RunResponse>::Read",
+            "grpc::CompletionQueue::Pluck",
+            "cq_pluck",
+            "pollset_work",
+            "poll"
+          ]
+        }
+      ]
+    },
+    "baseline_builtin": {
+      "count": 180,
+      "over_100_ms": [
+        {
+          "phase": "module_edit",
+          "cycle": 58,
+          "elapsed_ms": 1090.262833982706,
+          "client_output_ms": {
+            "INFO: Analyzed target": 29.362,
+            "INFO: Build completed successfully": 35.169
+          },
+          "server_log_ms": {
+            "timestamp_wait_ms": 1053,
+            "dispatch_to_close_ms": 1075,
+            "longest_gap_ms": 1053,
+            "before": "runtime.CacheFileDigestsModule.logStats",
+            "after": "util.io.TimestampGranularityMonitor.waitForTimestampGranularity"
+          }
+        }
+      ]
+    }
+  }
+}
