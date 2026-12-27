@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Reject incorrect workload outputs or missing Native Image function names."""
 
-from pathlib import Path
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[2]
+from cli_cases import CASES, ROOT
+
 CLI = ROOT / "bazel-bin/trufflestar_profile"
-WORKSPACE = ROOT / "tools/codspeed/workspace"
 
 
 def check(workspace, package, expected):
@@ -25,16 +24,6 @@ if __name__ == "__main__":
         if len(fields := line.split()) >= 3
     ):
         raise SystemExit("Missing index assignment symbols in the profiling image")
-    check(
-        ROOT,
-        "examples/catalog",
-        """filegroup(name = "manual_0", srcs = ["docs/README.md"])
-filegroup(name = "manual_1", srcs = ["docs/guide/start.md"])
-filegroup(name = "manual", srcs = [":manual_0", ":manual_1"])
-filegroup(name = "index", srcs = ["docs/README.md"])
-""",
-    )
-    check(WORKSPACE, "loop", 'filegroup(name = "loop_8394000", srcs = [])\n')
-    check(WORKSPACE, "manifest", 'filegroup(name = "manifest_3000_999", srcs = [])\n')
-    check(WORKSPACE, "hot", 'filegroup(name = "hot_1250025000", srcs = [])\n')
+    for case in CASES:
+        check(*case)
     subprocess.run([ROOT / "tools/check-jit", CLI], cwd=ROOT, check=True)

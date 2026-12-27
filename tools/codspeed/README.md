@@ -36,6 +36,16 @@ sample includes startup, reading files, parsing, evaluation and printing.
 | function calls | 50,000 calls to a single guest function | Sum is 1,250,025,000 |
 | artifact index | 3,000 dictionary writes, key sort and lookup | 3,000 paths and final value 999 |
 
+### Standalone instruction counts
+
+Save a copy of `bazel-bin/trufflestar_profile` before rebuilding. Use the actual executables on macOS or a Linux host with performance counter access. For example, with the earlier build saved in `dist/before`, run
+
+```sh
+tools/bench-cli --compare-profiles dist/before bazel-bin/trufflestar_profile --runs 60 --json dist/cli-pairs.json
+```
+
+The [local harness](../bench-cli) runs the same four workloads as CodSpeed and validates the [exact output](cli_cases.py) before timing and after each launch. Every pair uses fresh processes. The earlier executable goes first in odd pairs and second in even pairs. The JSON records SHA-256 hashes, elapsed seconds and retired instructions per launch. The harness rejects missing counts. Darwin includes startup from process creation. Linux counts user instructions after attaching to each process. Compare runs on the same host with the same builder settings.
+
 The [call node](../../src/main/java/dev/trufflestar/FunctionCallNode.java) caches up to three call targets by identity. It passes the current closure frame and fresh argument slots on every invocation. Other targets use indirect dispatch. The [caller](../../src/main/java/dev/trufflestar/Expression.java) exposes immutable argument names through `@CompilationFinal` and skips general binding when every parameter is supplied positionally. A polyglot `@HostAccess.Optimized` interface would apply to repeated Java calls through `Value.as(Interface.class)`. This workload calls guest functions directly.
 
 On macOS ARM64 the [paired CodSpeed runs](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b3043c6a31980a71c7188ea..6b3044124d874160c9dd156e)

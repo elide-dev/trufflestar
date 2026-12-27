@@ -86,6 +86,10 @@ class ReleaseChecks(unittest.TestCase):
         for extra, message in (
             (["--runs=3"], "even --runs"),
             (["--runs=2", "--diagnose"], "requires --baseline-native"),
+            (
+                ["--runs=2", "--replant-symlinks=native"],
+                "requires --paired with --baseline-native",
+            ),
         ):
             result = subprocess.run(
                 [
@@ -104,6 +108,43 @@ class ReleaseChecks(unittest.TestCase):
 
 
 class CounterChecks(unittest.TestCase):
+    def test_native_cli_pair_order_and_counters(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("bench-cli")))[
+            "compare_profiles"
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            base, new = (Path(tmp) / name for name in ("base", "new"))
+            base.touch()
+            new.touch()
+            metrics = {
+                "seconds": 0.01,
+                "instruction_source": "fixture",
+                "server": {"instructions": 42},
+                "notes": [],
+            }
+            result = subprocess.CompletedProcess([], 0, stdout="verified\n")
+            with (
+                mock.patch("codspeed.cli_cases.CASES", [(tmp, "hot", result.stdout)]),
+                mock.patch(
+                    "subprocess.check_output", return_value=result.stdout.encode()
+                ),
+                mock.patch(
+                    "bench_metrics.measure", return_value=(result, metrics)
+                ) as measure,
+                mock.patch("builtins.print"),
+            ):
+                report = compare([base, new], 2)
+                self.assertEqual(
+                    [call.args[0][0].name for call in measure.call_args_list],
+                    ["base", "new", "new", "base"],
+                )
+                self.assertEqual(
+                    report["observations"]["hot"]["candidate"][0]["instructions"], 42
+                )
+                metrics["server"]["instructions"] = None
+                with self.assertRaisesRegex(SystemExit, "Missing instruction count"):
+                    compare([base, new], 2)
+
     def test_paired_instruction_tails(self):
         def samples(scale):
             # Opposite tails. Every command totals 120 million times its scale.
@@ -199,6 +240,11 @@ class CounterChecks(unittest.TestCase):
                 json.dumps(dict(trial(1, 1), tlab_kib={"native": None, "baseline": 8}))
             )
             self.assertEqual(len(read(a, b)["build_edit"]), 4)
+            a.write_text(json.dumps(dict(trial(1, 1), replant_symlinks="baseline")))
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                read(a, a)
+            b.write_text(json.dumps(dict(trial(1, 1), replant_symlinks="native")))
+            self.assertEqual(len(read(a, b)["module_edit"]), 4)
             control = trial(1, 2)
             control["observations"]["stock"] = control["observations"].pop("baseline")
             del control["sha256"]["baseline"]

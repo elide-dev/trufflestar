@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 from statistics import median
@@ -44,12 +45,85 @@ def benchmark(binaries, runs, workspace, package, expected):
     return samples
 
 
+def compare_profiles(binaries, runs):
+    """Run native executables directly so the counters cover exactly one process."""
+    from bench_metrics import measure
+    from codspeed.cli_cases import CASES
+
+    paths = dict(zip(("baseline", "candidate"), binaries, strict=True))
+    measurements = {}
+    report = {
+        "os": platform.system(),
+        "kernel": platform.release(),
+        "arch": platform.machine(),
+        "cpu": cpu_name(),
+        "sha256": {key: digest(path) for key, path in paths.items()},
+        "schedule": "alternating pairs, baseline first on odd pairs",
+        "observations": measurements,
+    }
+    for workspace, package, expected in CASES:
+        commands = {
+            key: [path.resolve(strict=True), "--package", workspace, package]
+            for key, path in paths.items()
+        }
+        for command in commands.values():
+            if (
+                subprocess.check_output(command, cwd=ROOT, timeout=60)
+                != expected.encode()
+            ):
+                raise SystemExit(
+                    f"Incorrect preflight output from {command[0]} on {package}"
+                )
+        rows = measurements[package] = {key: [] for key in paths}
+        for index in range(runs):
+            for key in reversed(paths) if index % 2 else paths:
+                result, metrics = measure(
+                    commands[key],
+                    cwd=ROOT,
+                    env=os.environ,
+                    output_base=ROOT,
+                    daemon=False,
+                )
+                result.check_returncode()
+                if result.stdout != expected:
+                    raise SystemExit(f"Incorrect output from {key} on {package}")
+                count = metrics["server"]["instructions"]
+                if not count or count < 0:
+                    raise SystemExit(
+                        f"Missing instruction count for {key} on {package}: {metrics['notes']}"
+                    )
+                report["instruction_source"] = metrics["instruction_source"]
+                rows[key].append({"seconds": metrics["seconds"], "instructions": count})
+        for key, samples in rows.items():
+            ms = median(row["seconds"] for row in samples) * 1000
+            instructions = median(row["instructions"] for row in samples) / 1e6
+            print(f"{package} {key} {ms:.2f} ms, {instructions:.2f} M instructions")
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=12)
     parser.add_argument("--json", type=Path, required=True)
-    parser.add_argument("--pgo", action="store_true", help="include EE without and with PGO")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--pgo", action="store_true", help="include EE without and with PGO"
+    )
+    mode.add_argument(
+        "--compare-profiles",
+        nargs=2,
+        type=Path,
+        metavar=("BASELINE", "CANDIDATE"),
+        help="measure instructions and elapsed time for two native CLIs on the CodSpeed cases",
+    )
     args = parser.parse_args()
+    if args.compare_profiles:
+        if args.runs <= 0 or args.runs % 2:
+            parser.error("--compare-profiles requires a positive even --runs")
+        report = compare_profiles(args.compare_profiles, args.runs)
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(json.dumps(report, indent=2) + "\n")
+        return
     binaries = [
         ROOT / "bazel-bin" / name for name in ("trufflestar", "trufflestar_native")
     ]
