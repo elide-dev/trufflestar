@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 from statistics import median
 import subprocess
@@ -71,6 +72,33 @@ def release_variants(binaries, baselines):
         binaries[f"baseline-{index}"] = path.resolve()
         variants[f"Baseline {index}, daemon"] = [path.resolve()]
     return variants
+
+
+def check_build_compilation(log, build_file):
+    # Immediate compilation also compiles rules loaded by Bazel. A speculative
+    # specialization in an unrelated .bzl file may be invalidated during analysis.
+    # An id belongs to one engine, and deopt lines may have no source location.
+    compiled = set()
+    invalidated = set()
+    source = f"|Src {build_file.resolve()}:1 "
+    for line in log.splitlines():
+        if "opt failed" in line:
+            sys.exit(f"Truffle compilation failed\n{line}")
+        event = re.search(r"\bopt (done|deopt|inval\.)\s+engine=(\d+)\s+id=(\d+)\b", line)
+        if not event:
+            continue
+        kind, engine, target = event.groups()
+        if kind != "done":
+            invalidated.add((engine, target))
+        elif (
+            "Statement.FileRoot" in line
+            and source in line
+            and "|Tier 2|" in line
+            and re.search(r"\|CodeSize\s+[1-9]\d*\b", line)
+        ):
+            compiled.add((engine, target))
+    if not compiled or compiled & invalidated:
+        sys.exit(f"Expected stable Tier 2 code for {build_file}\n{log}")
 
 
 def benchmark(work, args):
@@ -229,16 +257,7 @@ def benchmark(work, args):
             ],
             True,
         )
-        log = trace.read_text()
-        if (
-            not any(
-                "opt done" in line and "|Tier 2|" in line and "/app/BUILD.bazel" in line
-                for line in log.splitlines()
-            )
-            or "opt deopt" in log
-            or "opt failed" in log
-        ):
-            sys.exit(f"Expected compiled BUILD file\n{log}")
+        check_build_compilation(trace.read_text(), workspace / "app/BUILD.bazel")
     flags.extend(["--repository_disable_download", "--lockfile_mode=error"])
 
     metadata = {

@@ -30,6 +30,31 @@ READ = REPORT["read"]
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_compilation_tracks_only_the_measured_file_root(self):
+        runner = runpy.run_path(str(Path(__file__).with_name("bench-build")))
+        check = runner["check_build_compilation"]
+        source = Path("sample/app/BUILD.bazel").resolve()
+        done = (
+            "[engine] opt done   engine=1  id=341  Statement.FileRoot@28ee9921 "
+            f"|Tier 2|Time 23ms|CodeSize 16407|Src {source}:1 0x6f835450\n"
+        )
+        # An unrelated rule can deopt with no source or even reuse the numeric
+        # target id in the engine that evaluates loaded modules.
+        deopt = "[engine] opt deopt  engine=2  id=341  TruffleStar helper.bzl%fn |Src n/a\n"
+        check(done + deopt + deopt.replace("engine=2  id=341", "engine=1  id=342"), source)
+        for trace in (
+            "",
+            done.replace("Tier 2", "Tier 1"),
+            done.replace("16407", "0"),
+            done.replace("Statement.FileRoot", "Statement.FunctionRoot"),
+            done.replace("sample/app", "elsewhere/app"),
+            done + deopt.replace("engine=2", "engine=1"),
+            done + deopt.replace("deopt  engine=2", "inval. engine=1"),
+            done + deopt.replace("deopt", "failed"),
+        ):
+            with self.subTest(trace=trace), self.assertRaises(SystemExit):
+                check(trace, source)
+
     def test_warm_daemon_counters(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
