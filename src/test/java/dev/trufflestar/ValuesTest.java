@@ -46,6 +46,18 @@ public final class ValuesTest {
   }
 
   @Test
+  public void rangesCrossCachedAndUncachedValuesWithoutNarrowing() {
+    var range = call("range", BigInteger.valueOf(257), BigInteger.valueOf(-3), TWO.negate());
+    assertEquals(BigInteger.valueOf(257), Values.index(range, ZERO, AT));
+    assertEquals(BigInteger.valueOf(255), Values.index(range, ONE, AT));
+    assertEquals(ONE.negate(), Values.index(range, ONE.negate(), AT));
+    var min = BigInteger.valueOf(Integer.MIN_VALUE);
+    var max = BigInteger.valueOf(Integer.MAX_VALUE);
+    var wide = call("range", min, max, max);
+    assertEquals(List.of(min, ONE.negate(), max.subtract(ONE)), call("list", wide));
+  }
+
+  @Test
   public void rangesPreserveTypeAndCheckBounds() {
     Object range = call("range", TWO, ZERO, ONE.negate());
     assertEquals("range", call("type", range));

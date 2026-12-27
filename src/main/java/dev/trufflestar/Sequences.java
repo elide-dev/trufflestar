@@ -7,6 +7,7 @@ import static dev.trufflestar.Values.key;
 import static dev.trufflestar.Values.type;
 
 import com.oracle.graal.python.pegparser.sst.OperatorTy;
+import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.StarlarkEngine.Tuple;
@@ -159,9 +160,22 @@ final class Sequences {
       return new Range(start, stop, step, (int) size);
     }
 
-    @TruffleBoundary
+    // Nested loops often iterate the same small indices. Never retain guest inputs.
+    @CompilationFinal(dimensions = 1)
+    private static final BigInteger[] SMALL = new BigInteger[256];
+
+    static {
+      for (int i = 0; i < SMALL.length; i++) SMALL[i] = BigInteger.valueOf(i);
+    }
+
     BigInteger element(int i) {
-      return BigInteger.valueOf(start + (long) i * step);
+      long value = start + (long) i * step;
+      return value >= 0 && value < SMALL.length ? SMALL[(int) value] : box(value);
+    }
+
+    @TruffleBoundary
+    private static BigInteger box(long value) {
+      return BigInteger.valueOf(value);
     }
 
     List<BigInteger> elements() {
