@@ -43,6 +43,22 @@ cat dist/upstream-01/summary.md
 
 Select `--suite native` for C and C++, `--suite jvm` for Java and Kotlin or omit the selector to run all ten targets. Install `ar` from the host toolchain for the native comparison. For a quick check add `--project flogger-checks --rounds 1`. Repeat `--project` to select a subset. Choose `--candidate banda` or `--candidate elide` for only that comparison with stock. Pass `--previous dist/upstream-01/results.json` and use a fresh output directory for a trend report. Use `--cache` for verified project tarballs and `--repository-cache` for Bazel's shared download cache.
 
+## Compare the Cosmo launcher
+
+Use a [verified Preview 7 bundle](../banda/cosmo) and the native release for the host. The example uses macOS ARM64. On Linux AMD64 use the `linux-x86_64` payload.
+
+```sh
+work="$PWD/dist/cosmo-preview-7"
+native="$work/payloads/bazel-9.4.0-trufflestar-native-darwin-arm64"
+chmod +x "$native"
+tools/upstream/bench --banda "$native" --compare-cosmo "$work/banda.com" \
+  --cosmo-sha256 "$(shasum -a 256 "$work/banda.com" | cut -d ' ' -f 1)" \
+  --checksums "$work/SHA256SUMS" --jdk "$JAVA_HOME" \
+  --rounds 3 --jobs 4 --output dist/cosmo-projects
+```
+
+The harness checks the bundle digest and the selected member against the release manifest. It rotates direct native execution and `/bin/sh banda.com` for each target. A speedup below 1× means the bundle took longer. Every timed Cosmo command includes the loader and payload extraction. The separate [launcher test](../banda/cosmo/bench.py) measures one-time installation and the installed copy.
+
 ## Compare native workers
 
 Use the same Banda executable on both sides. This example reproduces the [three-round worker comparison](../../integration/native/results/upstream/workers.md) for Java with Flogger and Kotlin with Dagger.

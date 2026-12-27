@@ -3,26 +3,67 @@
 Build one local `banda.com` with the native Banda client and server for each
 available platform. The Cosmopolitan [Actually Portable Executable](https://justine.lol/ape.html)
 launcher selects an embedded executable offline. The payloads come unchanged
-from [Banda Preview 6](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6).
+from [Banda Preview 7](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.7).
 They retain that release's Native Image options, runtime libraries and platform
 requirements. This experiment produces no new PGO profiles. There is no public
 Cosmo release.
 
+**Use the bundle as an offline installer.** The Cosmopolitan code selects,
+verifies and extracts a native application. Only the launcher is portable.
+Bazel’s C++ client and Native Image server still need a build for each
+supported OS and CPU. The native download remains the smaller option.
+
 | Host | ARM64 | x86-64 |
 | --- | --- | --- |
-| macOS | Verified locally | Missing native payload |
-| Linux with glibc | Verified in an ARM64 container | Verified under emulation |
+| macOS | Embedded | Missing native payload |
+| Linux with glibc | Embedded | Embedded |
 | Windows | Missing native payload | Missing native payload |
 
-Preview 6 declares a minimum of macOS 11.0 for the ARM64 client and macOS
-26.0 for the embedded server in their Mach-O `LC_BUILD_VERSION` records.
-Use macOS 26 or later to run both.
+The Preview 7 Apple silicon client and server both declare macOS 11.0 in
+their Mach-O `LC_BUILD_VERSION` records. Each bundle also contains a
+separately compiled Apple silicon loader. Test it on the oldest OS you
+deploy to.
 
 The prototype has a PE entry for Windows x64, with native CPU detection for
 Windows on ARM under x64 emulation. Neither Windows path has been exercised.
 An unbundled target fails without downloading anything or running stock Bazel.
 The Linux selection requires glibc. For musl, use the separate x86-64 musl
 binary directly.
+
+## Launch results
+
+[Six paired rounds on each hosted runner](https://github.com/elide-dev/trufflestar/actions/runs/52147429780)
+used the same Preview 7 bundle on December 27, 2026. Each row gives median
+milliseconds for the entire command. The final column gives the median
+sampled peak in MiB of the Bazel server alone on a repeat query. The first
+query uses a fresh installation root and output base. Its repeat must
+reuse the same daemon. Host links open the raw samples.
+
+| Runner | Launch | `--version` | First query | Repeat | Repeat RSS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [macOS ARM64](results/darwin-arm64.json) | Native | 12.9 | 1,258.9 | 31.0 | 113.7 |
+| [macOS ARM64](results/darwin-arm64.json) | Direct APE | 390.0 | 1,765.5 | 508.2 | 116.4 |
+| [macOS ARM64](results/darwin-arm64.json) | Installed | 18.7 | 1,340.5 | 38.0 | 113.7 |
+| [Linux AMD64](results/linux-x86_64.json) | Native | 2.5 | 1,741.1 | 11.9 | 127.0 |
+| [Linux AMD64](results/linux-x86_64.json) | Direct APE | 219.7 | 2,009.4 | 226.9 | 128.3 |
+| [Linux AMD64](results/linux-x86_64.json) | Installed | 2.2 | 1,593.5 | 12.8 | 127.5 |
+| [Linux ARM64](results/linux-arm64.json) | Native | 2.4 | 1,485.2 | 15.0 | 129.6 |
+| [Linux ARM64](results/linux-arm64.json) | Direct APE | 331.2 | 1,831.7 | 325.1 | 130.3 |
+| [Linux ARM64](results/linux-arm64.json) | Installed | 2.1 | 1,474.0 | 13.9 | 129.6 |
+
+The one-time `--banda-install` command took 446 ms on macOS,
+211 ms on Linux AMD64 and 325 ms on Linux ARM64. Each installed file
+matched the native release SHA-256. Running the APE directly kept that
+extraction cost in every command, including queries with a warm server.
+Small differences between the two byte-identical executables should be
+treated as run-to-run variation.
+
+These tests use a single offline filegroup on GitHub-hosted virtual
+machines. They measure launcher costs. The Apple runner reported an
+Apple M1 (Virtual), the Linux x86-64 runner an AMD EPYC 9V45 and the
+Linux ARM64 runner reported only its architecture. These are different
+hosts from the upstream benchmark pool. The Linux payloads use glibc.
+The standalone musl build is outside this experiment.
 
 ## Build from verified release assets
 
@@ -34,39 +75,22 @@ loader at packaging time. Allow about 3 GiB of scratch space.
 
 ```sh
 set -eu
-tag=v9.4.0-trufflestar.6
-work="$PWD/dist/banda-cosmo"
-mkdir -p "$work/payloads"
-curl -fL --retry 3 -o "$work/addon.tar.xz" \
-  https://github.com/elide-dev/toolchain/releases/download/v2026.12.5/elide-toolchain-2026.12.5-linux-amd64-cosmo.tar.xz
-printf '%s  %s\n' dd61497aae3e7e4477f61c2db57a3d5ca91fb4af2300a459b23fa208ba7ac6aa \
-  "$work/addon.tar.xz" | shasum -a 256 -c -
-tar -xf "$work/addon.tar.xz" -C "$work"
-
-url="https://github.com/elide-dev/banda/releases/download/$tag"
-curl -fL --retry 3 -o "$work/SHA256SUMS" "$url/SHA256SUMS"
-printf '%s  %s\n' d0827f3c7196c6f6edf8db4fe13d725f34243913c00b94caa9e617b97c73ee48 \
-  "$work/SHA256SUMS" | shasum -a 256 -c -
-for asset in BAZEL-LICENSES.txt \
-  bazel-9.4.0-trufflestar-native-darwin-arm64 \
-  bazel-9.4.0-trufflestar-native-linux-arm64 \
-  bazel-9.4.0-trufflestar-native-linux-x86_64
-do
-  curl -fL --retry 3 -o "$work/payloads/$asset" "$url/$asset"
-done
-
+tag=v9.4.0-trufflestar.7
+work="$PWD/dist/cosmo-preview-7"
+python3 tools/banda/cosmo/prepare.py "$work" --tag "$tag"
 python3 tools/banda/cosmo/build.py --tag "$tag" \
   --payloads "$work/payloads" --checksums "$work/SHA256SUMS" \
   --cosmocc "$work/elide-toolchain/libexec/cosmocc/bin/cosmocc" \
   --output "$work/banda.com"
 ```
 
+[prepare.py](prepare.py) pins the upstream toolchain archive and release manifest.
 With a trusted Banda checkout at `banda/`, omit `--checksums` to use
 `banda/releases/<tag>/SHA256SUMS`. The builder verifies each included file's
 SHA-256, checks the client and server OS and CPU, confirms the build label and
 embeds `BAZEL-LICENSES.txt`. A missing file named by a supported target's
 checksum fails the build. Add `--require-all` to reject a manifest missing any
-of the six targets. Preview 6 fails that stricter check.
+of the six targets. Preview 7 fails that stricter check.
 
 ## Run and install
 
@@ -76,21 +100,22 @@ Use an executable, root-owned sticky `/tmp` for the Unix bootstrap. It uses
 Explicit shell invocation also works without an APE kernel handler.
 
 ```sh
-chmod +x dist/banda-cosmo/banda.com
-/bin/sh dist/banda-cosmo/banda.com --version
+chmod +x dist/cosmo-preview-7/banda.com
+/bin/sh dist/cosmo-preview-7/banda.com --version
 mkdir -p "$HOME/.local/bin"
-/bin/sh dist/banda-cosmo/banda.com --banda-install "$HOME/.local/bin/banda"
-"$HOME/.local/bin/banda" --version
+/bin/sh dist/cosmo-preview-7/banda.com --banda-install "$HOME/.local/bin/bazel"
+"$HOME/.local/bin/bazel" --version
 ```
 
-The three-platform bundle is about 273 MiB. Direct invocation extracts about
+The three-platform bundle is about 267 MiB. Direct invocation extracts about
 90 MiB each time into a private directory and removes the copy after the
 client exits. Forced termination can leave a directory behind. No executable
 cache is shared or reused. For everyday builds, use `--banda-install PATH` once
 to avoid repeated extraction. Choose a trusted existing parent directory on
 a filesystem supporting hard links. Installation publishes an owner-only
 executable atomically and refuses to replace any existing destination. Choose
-a new filename when upgrading.
+a new filename when upgrading. The installed copy runs as `bazel` without
+invoking the APE again. It uses the usual Bazel installation and server caches.
 
 The launcher verifies the extracted bytes against a compiled BLAKE2b-256
 digest before executing or installing them. This catches damaged payloads.
@@ -101,7 +126,7 @@ another machine. The loader and its embedded digests travel together.
 
 ```sh
 python3 -m unittest discover -s tools/banda/cosmo
-python3 tools/banda/cosmo/check.py --tag v9.4.0-trufflestar.6 dist/banda-cosmo/banda.com
+python3 tools/banda/cosmo/check.py --tag v9.4.0-trufflestar.7 dist/cosmo-preview-7/banda.com
 ```
 
 The offline tests cover mismatched client and server targets, server filenames,
@@ -112,3 +137,34 @@ installed bytes and version, checks that installation preserves existing files,
 and rejects a corrupted copy.
 `--loader PATH` lets an emulator invoke an explicit APE loader. That mode
 bypasses the Unix shell bootstrap.
+
+
+## Measure the launch cost
+
+The [manual comparison](../../../.github/workflows/cosmo.yml) builds one APE,
+then checks its SHA-256 on a hosted Apple silicon Mac and two hosted Linux
+runners, AMD64 and ARM64. Each runner verifies that the embedded host
+payload, the installed copy and the native release have identical bytes.
+Six rounds cover the six possible orders of the three launch methods.
+
+The [launch benchmark](bench.py) measures `--version`, a query with a fresh
+Bazel installation and output base, then a repeat on the same daemon.
+Time includes the entire command. The one-time install is timed separately.
+RSS covers only the Bazel server and excludes both launchers. A missing
+RSS sample stays empty. Use a trusted hash of the bundle you just built.
+
+```sh
+chmod +x "$work/payloads/bazel-9.4.0-trufflestar-native-darwin-arm64"
+sha=$(shasum -a 256 "$work/banda.com" | cut -d " " -f 1)
+python3 tools/banda/cosmo/bench.py --tag "$tag" --rounds 6 \
+  --native "$work/payloads/bazel-9.4.0-trufflestar-native-darwin-arm64" \
+  --cosmo "$work/banda.com" --cosmo-sha256 "$sha" \
+  --checksums "$work/SHA256SUMS" --output "$work/launch.json"
+```
+
+Set `upstream=true` in the workflow to profile all ten [project
+targets](../../upstream) on the Mac CI pool and the Linux AMD64 benchmark
+runner. Each CodSpeed time includes the selected launcher. The control
+is the host release executable. Both use the same compilers and must
+produce matching class or object bytes. An installed copy of the same
+digest is already covered by the native control.
