@@ -102,6 +102,30 @@ With Node.js 22+ and the [Bazel plugin](integration/native/tern#set-up-once) ins
 
 ### Compare builds
 
+**198 MiB of post-GC server memory versus 526 MiB for stock Bazel 9.4.0.** On the dedicated Linux x86-64 benchmark runner, [Preview 7 with the first-tier threshold set to 5,000](https://github.com/elide-dev/banda#reducing-server-memory) retained less memory on all ten targets. It finished faster in all 30 median timing comparisons. Peak RSS was higher on seven targets.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/3940904a22ebf2f3d9c480b2cad9167ee2adbdf2/benchmarks/preview-7/retained-dark.svg">
+  <img src="https://raw.githubusercontent.com/elide-dev/banda/3940904a22ebf2f3d9c480b2cad9167ee2adbdf2/benchmarks/preview-7/retained-light.svg" width="100%" alt="Server RSS on Linux x86-64 with the 5,000 threshold. Banda used 197.6 versus 526.2 MiB after collection. Peaks were 747.7 versus 543.9 MiB.">
+</picture>
+
+The [Linux report](https://github.com/elide-dev/banda/blob/3940904a22ebf2f3d9c480b2cad9167ee2adbdf2/benchmarks/preview-7/ci/linux-amd64-retained.md) covers Java, Kotlin, C and C++ with identical compilers. Each target ran three times. The bars show medians across the ten target medians. [Post-GC RSS](tools/upstream#post-gc-rss-and-peak-rss) measures the server alone after a confirmed collection and 12 seconds idle.
+
+#### Preview 7 defaults
+
+On one [TruffleCEL rule](https://github.com/elide-dev/banda/tree/3940904a22ebf2f3d9c480b2cad9167ee2adbdf2/benchmarks/preview-7/ci), Banda Preview 7 cut median time after a BUILD edit from **65.76 ms to 22.01 ms** on an Apple M4 Max and **47.73 ms to 11.19 ms** on Linux x86-64. Each configuration used a warmed daemon for 30 cycles. This fixture was held out of profile-guided training.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/3940904a22ebf2f3d9c480b2cad9167ee2adbdf2/benchmarks/preview-7/edits-dark.svg">
+  <img src="https://raw.githubusercontent.com/elide-dev/banda/3940904a22ebf2f3d9c480b2cad9167ee2adbdf2/benchmarks/preview-7/edits-light.svg" width="100%" alt="Banda vs stock Bazel 9.4.0 on TruffleCEL. BUILD and module edits ran about three times as fast on Apple silicon and over four times as fast on Linux. Median peak server RSS fell 48% on macOS and 16% on Linux.">
+</picture>
+
+On [six Java and Kotlin targets](https://github.com/elide-dev/banda#java-and-kotlin-projects), unchanged builds were **2.03–2.67× as fast on macOS** and **2.19–5.29× on Linux** by median paired speedup. Source edits saw smaller gains. On unchanged builds, Bazel server RSS ranged from 3% lower to 26% higher on the Mac and rose 97–126% on Linux. RSS excludes clients, compiler workers and build actions. The [upstream suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler.
+
+On [Brotli, Snappy, RE2 and Abseil Strings](https://github.com/elide-dev/banda#c-and-c-projects), Preview 7 produced matching object bytes and won all 24 median time comparisons across both hosts. Peak RSS on unchanged builds was higher by 13–46% on macOS and 33–76% on Linux. Try the [first-tier setting](https://github.com/elide-dev/banda#reducing-server-memory) to delay compilation during workspace loading.
+
+#### Unreleased source build
+
 **Post-GC RSS fell from 473 MiB to 184 MiB** in a [ten-target comparison](integration/native/results/upstream/post-gc-m5.md) against stock Bazel 9.4.0 on a development M5 Max. This is an **unreleased source build** with a later first Truffle compilation. Numbers are the median of ten target medians across Java, Kotlin, C and C++. Only the Bazel server is counted.
 
 | Server memory | Stock Bazel | Banda candidate | Change |
@@ -110,19 +134,6 @@ With Node.js 22+ and the [Bazel plugin](integration/native/tern#set-up-once) ins
 | Peak RSS during builds | 749.3 MiB | 502.6 MiB | −33% |
 
 Banda used less memory by both measures on all ten targets. It finished faster on 29 of 30 median comparisons in this run. A Closure Compiler edit was close at 0.99×. An [earlier run](integration/native/results/upstream/candidate-m5.md) favored Banda on all 30. Each run used three paired rounds with the same compilers. [How peak and post-GC RSS are measured](tools/upstream#post-gc-rss-and-peak-rss).
-
-#### Published Preview 7
-
-On one [TruffleCEL rule](https://github.com/elide-dev/banda/tree/00dea870e97e932d2cefcd05d03449abd8d45e54/benchmarks/preview-7/ci), Banda Preview 7 cut median time after a BUILD edit from **65.76 ms to 22.01 ms** on an Apple M4 Max and **47.73 ms to 11.19 ms** on Linux x86-64. Each configuration used a warmed daemon for 30 cycles. This fixture was held out of profile-guided training.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/00dea870e97e932d2cefcd05d03449abd8d45e54/benchmarks/preview-7/edits-dark.svg">
-  <img src="https://raw.githubusercontent.com/elide-dev/banda/00dea870e97e932d2cefcd05d03449abd8d45e54/benchmarks/preview-7/edits-light.svg" width="100%" alt="Banda vs stock Bazel 9.4.0 on TruffleCEL. BUILD and module edits ran about three times as fast on Apple silicon and over four times as fast on Linux. Median peak server RSS fell 48% on macOS and 16% on Linux.">
-</picture>
-
-On [six Java and Kotlin targets](https://github.com/elide-dev/banda#java-and-kotlin-projects), unchanged builds were **2.03–2.67× as fast on macOS** and **2.19–5.29× on Linux** by median paired speedup. Source edits saw smaller gains. On unchanged builds, Bazel server RSS ranged from 3% lower to 26% higher on the Mac and rose 97–126% on Linux. RSS excludes clients, compiler workers and build actions. The [upstream suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler.
-
-On [Brotli, Snappy, RE2 and Abseil Strings](https://github.com/elide-dev/banda#c-and-c-projects), Preview 7 produced matching object bytes and won all 24 median time comparisons across both hosts. Peak RSS on unchanged builds was higher by 13–46% on macOS and 33–76% on Linux. Try the [first-tier setting](https://github.com/elide-dev/banda#reducing-server-memory) to delay compilation during workspace loading.
 
 [Run the published binaries](.github/workflows/release-benchmarks.yml) · [C++ startup and RSS](https://github.com/elide-dev/banda#starting-a-server-and-building-twice) · [Memory experiments](integration/native/results/memory) · [Worker settings](integration/native/results/upstream/workers.md) · [Standalone profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar)
 
