@@ -59,13 +59,21 @@ abstract class Statement extends Node implements InstrumentableNode {
       this.body = body;
     }
 
+    void run(VirtualFrame frame, Execution state) {
+      run(frame, state, false);
+    }
+
     // Each safepoint must have a constant AST location during partial evaluation.
     @ExplodeLoop
-    void run(VirtualFrame frame, Execution state) {
+    Object run(VirtualFrame frame, Execution state, boolean functionBody) {
       for (var stmt : body) {
         state.step(stmt);
+        // Direct returns need no control-flow exception. Nested returns still
+        // unwind to the root, and instrumentation wrappers still see execute().
+        if (functionBody && stmt instanceof Return ret) return ret.result.execute(frame);
         stmt.execute(frame, state);
       }
+      return Values.NONE;
     }
   }
 
@@ -357,11 +365,10 @@ abstract class Statement extends Node implements InstrumentableNode {
       var slots = (Object[]) frame.getArguments()[1];
       for (int i = 0; i < slots.length; i++) frame.setObject(i, slots[i]);
       try {
-        body.run(frame, StarLanguage.MODULES.get(this));
+        return body.run(frame, StarLanguage.MODULES.get(this), true);
       } catch (Returned result) {
         return result.value;
       }
-      return Values.NONE;
     }
   }
 }

@@ -350,6 +350,22 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void directAndNestedReturnsStopAtTheSameStatementBudget() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def choose(flag):
+            if flag:
+                return "nested"
+            return "direct"
+            record("unreachable")
+        record(choose(True), choose(False))
+        """);
+    assertEquals(List.of(List.of("nested", "direct")), host.calls);
+    assertEquals(6, host.steps);
+  }
+
+  @Test
   public void callbackArgumentsAreSnapshotsWithSource() throws Exception {
     var mutable = new ArrayList<>(List.of("before"));
     var host =
