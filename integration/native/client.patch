@@ -412,3 +412,104 @@
    // Check to see if we are on a non-local drive.
    CFScopedReleaser<CFURLRef> cf_url(CFURLCreateFromFileSystemRepresentation(
        kCFAllocatorDefault,
+--- a/src/main/cpp/archive_utils.cc
++++ b/src/main/cpp/archive_utils.cc
+@@ -128,16 +128,20 @@
+     } else {
+       blaze_util::Path install_dir(install_base);
+       bool all_files_ok = true;
+-      // Check that all files are present and have timestamps from BlessFiles().
+-      for (const auto &it : archive_contents) {
+-        blaze_util::Path path = install_dir.GetRelative(it);
+-        if (!IsUntampered(path)) {
+-          BAZEL_LOG(USER) << "Corrupt installation: file '"
+-                          << path.AsPrintablePath()
+-                          << "' is missing or modified (this is expected if"
+-                             " the installation is too old).";
+-          all_files_ok = false;
+-          break;
++      // A failed or unavailable fast check falls back to the original path
++      // handling, diagnostics and repair logic.
++      if (!blaze_util::TryVerifyInstall(install_dir, archive_contents)) {
++        // Check that all files are present and have timestamps from BlessFiles().
++        for (const auto &it : archive_contents) {
++          blaze_util::Path path = install_dir.GetRelative(it);
++          if (!IsUntampered(path)) {
++            BAZEL_LOG(USER) << "Corrupt installation: file '"
++                            << path.AsPrintablePath()
++                            << "' is missing or modified (this is expected if"
++                               " the installation is too old).";
++            all_files_ok = false;
++            break;
++          }
+         }
+       }
+
+--- a/src/main/cpp/util/file_platform.h
++++ b/src/main/cpp/util/file_platform.h
+@@ -34,6 +34,15 @@
+ // a file with an mtime in the distant future.
+ // Returns false otherwise, or if querying the information failed.
+ bool IsUntampered(const Path &path);
++
++// Return true only if every installed file passes IsUntampered.
++#if defined(__APPLE__) || defined(__linux__)
++bool TryVerifyInstall(const Path &dir, const std::vector<std::string> &names);
++#else
++inline bool TryVerifyInstall(const Path &, const std::vector<std::string> &) {
++  return false;
++}
++#endif
+
+ // Sets the mtime of file under `path` to the current time.
+ // Returns true if the mtime was changed successfully.
+--- a/src/main/cpp/util/file_posix.cc
++++ b/src/main/cpp/util/file_posix.cc
+@@ -472,17 +472,41 @@
+ static const time_t kNearFuture = GetYearsInFuture(9);
+ static const time_t kDistantFuture = GetYearsInFuture(10);
+
+-bool IsUntampered(const Path &path) {
+-  struct stat buf;
+-  if (stat(path.AsNativePath().c_str(), &buf)) {
+-    return false;
+-  }
+-
++static bool HasBlessedMtime(const struct stat &buf) {
+   // Compare with kNearFuture, not kDistantFuture.
+   // This way we don't need to worry about a potentially unreliable equality
+   // check if precision isn't preserved.
+   return S_ISDIR(buf.st_mode) || (buf.st_mtime > kNearFuture);
+ }
++
++bool IsUntampered(const Path &path) {
++  struct stat buf;
++  return stat(path.AsNativePath().c_str(), &buf) == 0 && HasBlessedMtime(buf);
++}
++
++#if defined(__APPLE__) || defined(__linux__)
++bool TryVerifyInstall(const Path &dir, const std::vector<string> &names) {
++  const string root = dir.AsNativePath();
++  const int fd = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++  if (fd < 0) return false;
++
++  bool ok = true;
++  for (const string &name : names) {
++    // Avoid rebuilding and resolving the absolute prefix for each member.
++    // Leave parent traversal and path length limits to Path::GetRelative
++    // and stat. Like stat, fstatat with flags 0 follows symlinks.
++    struct stat buf;
++    if (name.empty() || name.front() == '/' || name.find("..") != string::npos ||
++        root.size() + 1 + name.size() >= PATH_MAX ||
++        fstatat(fd, name.c_str(), &buf, 0) != 0 || !HasBlessedMtime(buf)) {
++      ok = false;
++      break;
++    }
++  }
++  close(fd);
++  return ok;
++}
++#endif
+
+ bool SetMtimeToNow(const Path &path) {
+   time_t now = GetNow();

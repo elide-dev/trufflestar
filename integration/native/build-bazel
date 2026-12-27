@@ -31,6 +31,9 @@ BRIDGE = HERE.parent / "bazel"
 JAVA = Path("src/main/java/com/google/devtools/build/lib")
 WINDOWS = sys.platform == "win32"
 EXE = ".exe" if WINDOWS else ""
+# Older Bazel lines have different disk-cache integrity and worker options.
+# Keep their upstream behavior until each overlay is qualified there.
+TUNE_SKYFRAME_AND_CACHE = VERSION == "9.4.0"
 
 
 def bootstrap_command():
@@ -60,6 +63,11 @@ def extract(archive, fork, *, bemo=False, strict=False):
         BRIDGE / "resolved.patch",
         HERE / "server.patch",
         HERE / "project-options.patch",
+        *(
+            [HERE / "filesystem.patch", HERE / "disk-cache.patch"]
+            if TUNE_SKYFRAME_AND_CACHE
+            else []
+        ),
         *([] if WINDOWS else [HERE / "symlinks.patch"]),
         HERE / "client.patch",
         *([HERE / "bemo.patch"] if bemo else []),
@@ -253,6 +261,13 @@ def compile_server(
     sources = (
         [HERE / "MuslBazel.java", lib / "jni/JniLoader.java"] if static_musl else []
     )
+    if TUNE_SKYFRAME_AND_CACHE:
+        sources.extend(
+            [
+                lib / "remote/disk/DiskCacheClient.java",
+                lib / "buildtool/BuildRequestOptions.java",
+            ]
+        )
     if not WINDOWS:
         sources.append(lib / "buildtool/SymlinkForest.java")
     if rpc.classifier(static_musl):
@@ -298,7 +313,18 @@ def compile_server(
     )
     if bemo_root:
         bemo_source.check_frame_reader(jdk, work, rpc_jars)
-    tests = work / "rpc-tests"
+    tests = work / "server-tests"
+    checks = {
+        "RunResponseCodecTest.java": "com.google.devtools.build.lib.server.RunResponseCodecTest",
+        "DetailedExitCodeTest.java": "dev.trufflestar.bazel.DetailedExitCodeTest",
+    }
+    if TUNE_SKYFRAME_AND_CACHE:
+        checks["FilesystemThreadsTest.java"] = (
+            "dev.trufflestar.bazel.FilesystemThreadsTest"
+        )
+        checks["disk_cache/DiskCacheTreeTest.java"] = (
+            "dev.trufflestar.bazel.DiskCacheTreeTest"
+        )
     run(
         jdk / ("bin/javac" + EXE),
         "-proc:none",
@@ -306,20 +332,18 @@ def compile_server(
         classpath,
         "-d",
         tests,
-        HERE / "RunResponseCodecTest.java",
-        HERE / "DetailedExitCodeTest.java",
+        *(HERE / source for source in checks),
     )
-    for test in (
-        "com.google.devtools.build.lib.server.RunResponseCodecTest",
-        "dev.trufflestar.bazel.DetailedExitCodeTest",
-    ):
+    java = [jdk / ("bin/java" + EXE), "--sun-misc-unsafe-memory-access=allow", "-cp"]
+    if TUNE_SKYFRAME_AND_CACHE:
         run(
-            jdk / ("bin/java" + EXE),
-            "--sun-misc-unsafe-memory-access=allow",
-            "-cp",
-            str(tests) + os.pathsep + classpath,
-            test,
+            *java,
+            str(tests) + os.pathsep + str(server),
+            checks["disk_cache/DiskCacheTreeTest.java"],
+            "stock",
         )
+    for test in checks.values():
+        run(*java, str(tests) + os.pathsep + classpath, test)
     with ZipFile(server) as jar:
         data = jar.read("build-data.properties").decode("latin-1")
     (classes / "build-data.properties").write_text(
@@ -349,6 +373,10 @@ def compile_server(
         + "net.starlark.java.eval.StarlarkInt$Int64,"
         + "net.starlark.java.eval.StarlarkInt$Big,"
         + "net.starlark.java.eval.StarlarkInt$Overflow,"
+        # Compiled range loops call RangeList.get and StarlarkThread.checkInterrupt.
+        # Range bounds and thread state live on instances created by Bazel at run time.
+        + "net.starlark.java.eval.RangeList,"
+        + "net.starlark.java.eval.StarlarkThread,"
         # Initialize the empty target cache. Frames and selectors stay live.
         + "net.starlark.java.syntax.TokenKind,"
         + "net.starlark.java.eval.TruffleEvaluator,"

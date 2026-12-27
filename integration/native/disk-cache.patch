@@ -1,0 +1,65 @@
+--- a/src/main/java/com/google/devtools/build/lib/remote/disk/DiskCacheClient.java
++++ b/src/main/java/com/google/devtools/build/lib/remote/disk/DiskCacheClient.java
+@@ -48,6 +48,7 @@
+ import java.io.OutputStream;
+ import java.util.UUID;
+ import java.util.concurrent.Executors;
++import javax.annotation.Nullable;
+
+ /**
+  * An on-disk store for the remote action cache.
+@@ -217,11 +218,28 @@
+     return refresh(toPath(digest, Store.CAS));
+   }
+
+-  private boolean refreshOutputDirectory(Directory dir, boolean stopAtFirstMissing)
+-      throws IOException {
++  private boolean refreshTreeFile(Digest digest, @Nullable Digest[] refreshed) throws IOException {
++    if (refreshed == null || digest.getSizeBytes() == 0) {
++      return refreshDigest(digest);
++    }
++    // Bound scratch space even for a tree with millions of distinct files. A collision costs
++    // another refresh, never a false hit. Retry missing blobs in best-effort mode.
++    int slot = digest.getHash().hashCode() & (refreshed.length - 1);
++    if (digest.equals(refreshed[slot])) {
++      return true;
++    }
++    if (!refreshDigest(digest)) {
++      return false;
++    }
++    refreshed[slot] = digest;
++    return true;
++  }
++
++  private boolean refreshOutputDirectory(
++      Directory dir, boolean stopAtFirstMissing, @Nullable Digest[] refreshed) throws IOException {
+     boolean allPresent = true;
+     for (var file : dir.getFilesList()) {
+-      allPresent &= refreshDigest(file.getDigest());
++      allPresent &= refreshTreeFile(file.getDigest(), refreshed);
+       if (!allPresent && stopAtFirstMissing) {
+         return false;
+       }
+@@ -271,12 +289,20 @@
+         allPresent = false;
+         continue;
+       }
+-      allPresent &= refreshOutputDirectory(tree.getRoot(), stopAtFirstMissing);
++      // One successful mtime update per CAS blob suffices for this tree. Never carry a
++      // successful check into another tree or action, where the blob may have been evicted.
++      Digest[] refreshed =
++          (tree.getChildrenCount() != 0 || tree.getRoot().getFilesCount() > 1)
++                  && Boolean.parseBoolean(
++                      System.getProperty("trufflestar.diskCache.deduplicate", "true"))
++              ? new Digest[256]
++              : null;
++      allPresent &= refreshOutputDirectory(tree.getRoot(), stopAtFirstMissing, refreshed);
+       if (!allPresent && stopAtFirstMissing) {
+         return false;
+       }
+       for (var dir : tree.getChildrenList()) {
+-        allPresent &= refreshOutputDirectory(dir, stopAtFirstMissing);
++        allPresent &= refreshOutputDirectory(dir, stopAtFirstMissing, refreshed);
+         if (!allPresent && stopAtFirstMissing) {
+           return false;
+         }

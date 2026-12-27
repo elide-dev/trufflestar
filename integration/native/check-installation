@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Exercise Unix client install reuse and repair with a small embedded archive."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from zipfile import is_zipfile, ZipFile
+
+from version import LABEL
+
+
+def check(binary, root):
+    # Accept either a packaged release or the standalone client. Keep the
+    # production launcher but avoid re-extracting a full server for each test.
+    client = root / "banda"
+    size = binary.stat().st_size
+    if is_zipfile(binary):
+        with ZipFile(binary) as original:
+            size = min(entry.header_offset for entry in original.infolist())
+    with binary.open("rb") as source:
+        client.write_bytes(source.read(size))
+    client.chmod(0o755)
+    key = "ab" * 16
+    name = "embedded_tools/subdir/check.txt"
+    with ZipFile(client, "a") as archive:
+        archive.writestr("bazel-server", "#!/bin/sh\necho installed\n")
+        archive.writestr("build-label.txt", LABEL)
+        archive.writestr(name, "original")
+        archive.writestr("install_base_key", key)
+
+    (root / "MODULE.bazel").touch()
+    install = root / "install"
+    member = install / name
+    marker = install / "install_base_key"
+
+    def launch(*, repair=None):
+        result = subprocess.run(
+            [
+                client,
+                "--batch",
+                "--ignore_all_rc_files",
+                f"--install_base={install}",
+                f"--output_user_root={root / 'user'}",
+                "version",
+            ],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if result.stdout.strip() != "installed" or marker.read_text() != key:
+            raise AssertionError(result)
+        if repair:
+            if repair not in result.stderr or member.read_text() != "original":
+                raise AssertionError(result)
+        elif "Removing previous installation" in result.stderr:
+            raise AssertionError(result)
+
+    launch()
+    # A healthy install must not be replaced, even when a directory cannot
+    # be opened for reading but its entries remain searchable.
+    with member.open() as original:
+        launch()
+        mode = install.stat().st_mode
+        try:
+            install.chmod(0o111)
+            launch()
+        finally:
+            install.chmod(mode)
+        if not os.path.samestat(os.fstat(original.fileno()), member.stat()):
+            raise AssertionError("Healthy installation was replaced")
+
+    member.unlink()
+    launch(repair=name)
+    member.write_text("modified")
+    launch(repair=name)
+    # The original stat follows symlinks and accepts directories.
+    member.unlink()
+    member.symlink_to("../../build-label.txt")
+    launch()
+    if not member.is_symlink():
+        raise AssertionError("Valid symlink was replaced")
+    member.unlink()
+    member.mkdir()
+    launch()
+    member.rmdir()
+    member.symlink_to("missing")
+    launch(repair=name)
+
+    # A blessed timestamp is insufficient when the on-disk key differs.
+    stamp = marker.stat().st_mtime_ns
+    marker.write_text("cd" * 16)
+    os.utime(marker, ns=(stamp, stamp))
+    launch(repair="contains a different")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="banda-install-") as tmp:
+        check(args.binary.resolve(strict=True), Path(tmp).resolve())
+    print("Installation reuse and repair checks passed")

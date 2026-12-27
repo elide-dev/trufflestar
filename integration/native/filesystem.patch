@@ -1,0 +1,30 @@
+--- a/src/main/java/com/google/devtools/build/lib/buildtool/BuildRequestOptions.java
++++ b/src/main/java/com/google/devtools/build/lib/buildtool/BuildRequestOptions.java
+@@ -447,18 +447,24 @@
+   /** Converter for filesystem value checker threads. */
+   public static class ThreadConverter extends ResourceConverter.IntegerConverter {
+     public ThreadConverter() {
+-      super(/* auto= */ HOST_CPUS_SUPPLIER, /* minValue= */ 1, /* maxValue= */ Integer.MAX_VALUE);
++      // Skyframe creates these workers for each scan, including no-op incremental builds.
++      super(
++          /* auto= */ () -> Math.max(1, Math.min(8, HOST_CPUS_SUPPLIER.get())),
++          /* minValue= */ 1,
++          /* maxValue= */ Integer.MAX_VALUE);
+     }
+   }
+
+   @Option(
+       name = "experimental_fsvc_threads",
+-      defaultValue = "200",
++      defaultValue = "auto",
+       converter = ThreadConverter.class,
+       documentationCategory = OptionDocumentationCategory.UNDOCUMENTED,
+       metadataTags = OptionMetadataTag.EXPERIMENTAL,
+       effectTags = {OptionEffectTag.EXECUTION},
+-      help = "The number of threads that are used by the `FileSystemValueChecker`.")
++      help =
++          "Filesystem value checker threads. Banda uses up to eight host CPUs in auto mode."
++              + " Use HOST_CPUS for all host CPUs or 200 for the Bazel 9.4 default.")
+   public int fsvcThreads;
+
+   @Option(

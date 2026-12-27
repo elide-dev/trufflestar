@@ -7,7 +7,6 @@ import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.ResolvedProgram;
 import java.math.BigInteger;
-import java.util.ArrayList;
 import java.util.List;
 import net.starlark.java.eval.StarlarkThread.Frame;
 import net.starlark.java.syntax.*;
@@ -29,11 +28,23 @@ final class TruffleEvaluator extends ResolvedProgram {
 
   static Object execute(Frame fr, Resolver.Function fn) throws EvalException, InterruptedException {
     try {
+      // Skyframe owns module resolution. Cold registry walks create hundreds of
+      // distinct top levels that would evict reusable rule and macro targets.
+      if (fn.isToplevel() && isModuleFile(fn.getLocation().file())) {
+        return new TruffleEvaluator(fn).getCallTarget().call(fr);
+      }
       return TARGETS.target(fn).call(fr);
     } catch (Failure failure) {
       if (failure.error instanceof InterruptedException interrupted) throw interrupted;
       throw (EvalException) failure.error;
     }
+  }
+
+  private static boolean isModuleFile(String file) {
+    return file.equals("MODULE.bazel")
+        || file.endsWith("/MODULE.bazel")
+        || file.endsWith(":MODULE.bazel")
+        || file.endsWith("\\MODULE.bazel");
   }
 
   private static final class Failure extends ControlFlowException {
@@ -83,6 +94,15 @@ final class TruffleEvaluator extends ResolvedProgram {
   @TruffleBoundary
   private static EvalException stepLimit() {
     return new EvalException("Starlark computation cancelled: too many steps");
+  }
+
+  // Only LOCAL bindings are plain frame slots. Cells and globals need Bazel's accessors.
+  private static int localSlot(Expression expression) {
+    if (expression instanceof Identifier id) {
+      Resolver.Binding binding = id.getBinding();
+      if (binding != null && binding.getScope() == Resolver.Scope.LOCAL) return binding.getIndex();
+    }
+    return -1;
   }
 
   private static StarlarkInt add(StarlarkInt x, StarlarkInt y) {
@@ -140,6 +160,7 @@ final class TruffleEvaluator extends ResolvedProgram {
 
   private static final class Step extends Node {
     final Statement statement;
+    private final int local;
     @Child private Expr value;
     @Child private Expr previous;
     @Child private Block first;
@@ -147,15 +168,18 @@ final class TruffleEvaluator extends ResolvedProgram {
 
     Step(Statement statement) {
       this.statement = statement;
+      int slot = -1;
       if (statement instanceof IfStatement branch) {
         value = new Expr(branch.getCondition());
         first = new Block(branch.getThenBlock(), false);
         if (branch.getElseBlock() != null) second = new Block(branch.getElseBlock(), false);
       } else if (statement instanceof ForStatement loop) {
+        slot = localSlot(loop.getVars());
         value = new Expr(loop.getCollection());
         first = new Block(loop.getBody(), false);
       } else if (statement instanceof AssignmentStatement assign
           && (!assign.isAugmented() || assign.getLHS() instanceof Identifier)) {
+        slot = localSlot(assign.getLHS());
         if (assign.isAugmented()) previous = new Expr(assign.getLHS());
         value = new Expr(assign.getRHS());
       } else if (statement instanceof ExpressionStatement expr) {
@@ -163,6 +187,7 @@ final class TruffleEvaluator extends ResolvedProgram {
       } else if (statement instanceof ReturnStatement ret && ret.getResult() != null) {
         value = new Expr(ret.getResult());
       }
+      local = slot;
     }
 
     @TruffleBoundary
@@ -184,7 +209,12 @@ final class TruffleEvaluator extends ResolvedProgram {
         Block chosen = truth(value.run(fr)) ? first : second;
         return chosen == null ? TokenKind.PASS : chosen.run(fr);
       }
-      if (statement instanceof ForStatement loop) return iterate(fr, loop, value.run(fr));
+      if (statement instanceof ForStatement loop) {
+        Object collection = value.run(fr);
+        if (local >= 0 && collection instanceof RangeList range)
+          return iterateRange(fr, loop, range);
+        return iterate(fr, loop, collection);
+      }
       if (statement instanceof AssignmentStatement assign) {
         try {
           Object left = previous == null ? null : previous.run(fr);
@@ -197,7 +227,8 @@ final class TruffleEvaluator extends ResolvedProgram {
                     ? add(x, y)
                     : inPlace(fr, assign, left, right);
           }
-          store(fr, assign, right);
+          if (local >= 0) fr.locals[local] = right;
+          else store(fr, assign, right);
           return TokenKind.PASS;
         } catch (EvalException e) {
           assignmentError(fr, assign);
@@ -227,6 +258,30 @@ final class TruffleEvaluator extends ResolvedProgram {
     private static Object inPlace(Frame fr, AssignmentStatement assign, Object left, Object right)
         throws EvalException {
       return Eval.inplaceBinaryOp(fr, assign.getOperator(), left, right);
+    }
+
+    // RangeList is immutable. Keep the loop body in the compiled graph, and leave
+    // iterator guards, unpacking and indirect bindings on the general path.
+    private TokenKind iterateRange(Frame fr, ForStatement loop, RangeList range)
+        throws EvalException, InterruptedException {
+      try {
+        for (int i = 0; i < range.size(); i++) {
+          fr.locals[local] = range.get(i);
+          TokenKind flow = first.run(fr);
+          if (flow == TokenKind.RETURN) return flow;
+          if (flow == TokenKind.BREAK) break;
+          fr.thread.checkInterrupt();
+        }
+      } catch (EvalException e) {
+        loopError(fr, loop);
+        throw e;
+      }
+      return TokenKind.PASS;
+    }
+
+    @TruffleBoundary
+    private static void loopError(Frame fr, ForStatement loop) {
+      fr.setErrorLocation(loop.getStartLocation());
     }
 
     @TruffleBoundary
@@ -259,6 +314,7 @@ final class TruffleEvaluator extends ResolvedProgram {
   }
 
   private static final class Expr extends Node {
+    private static final Expr[] NO_INPUTS = new Expr[0];
     private final Expression syntax;
     private final int local;
     private final Object literal;
@@ -266,62 +322,83 @@ final class TruffleEvaluator extends ResolvedProgram {
 
     Expr(Expression syntax) {
       this.syntax = syntax;
+      // For a single, unfiltered list comprehension the same slot holds the loop variable.
       local =
-          syntax instanceof Identifier id
-                  && id.getBinding() != null
-                  && id.getBinding().getScope() == Resolver.Scope.LOCAL
-              ? id.getBinding().getIndex()
-              : -1;
+          syntax instanceof Comprehension comp
+                  && !comp.isDict()
+                  && comp.getClauses().size() == 1
+                  && comp.getClauses().get(0) instanceof Comprehension.For loop
+              ? localSlot(loop.getVars())
+              : localSlot(syntax);
       literal = literalValue(syntax);
-      var children = new ArrayList<Expression>();
+      inputs = lowerInputs(syntax);
+    }
+
+    // Build each child array once. Lowering runs on a target cache miss.
+    private static Expr[] lowerInputs(Expression syntax) {
       if (syntax instanceof CallExpression call) {
-        children.add(call.getFunction());
-        for (Argument arg : call.getArguments()) children.add(arg.getValue());
-      } else if (syntax instanceof BinaryOperatorExpression op) {
-        children.add(op.getX());
-        children.add(op.getY());
-      } else if (syntax instanceof UnaryOperatorExpression op) {
-        children.add(op.getX());
-      } else if (syntax instanceof ConditionalExpression cond) {
-        children.add(cond.getCondition());
-        children.add(cond.getThenCase());
-        children.add(cond.getElseCase());
-      } else if (syntax instanceof DotExpression dot) {
-        children.add(dot.getObject());
-      } else if (syntax instanceof IndexExpression index) {
-        children.add(index.getObject());
-        children.add(index.getKey());
-      } else if (syntax instanceof CastExpression cast) {
-        children.add(cast.getValue());
-      } else if (syntax instanceof SliceExpression slice) {
-        children.add(slice.getObject());
-        children.add(slice.getStart());
-        children.add(slice.getStop());
-        children.add(slice.getStep());
-      } else if (syntax instanceof Comprehension comp) {
+        var inputs = new Expr[call.getArguments().size() + 1];
+        inputs[0] = new Expr(call.getFunction());
+        int i = 1;
+        for (Argument arg : call.getArguments()) inputs[i++] = new Expr(arg.getValue());
+        return inputs;
+      }
+      if (syntax instanceof BinaryOperatorExpression op)
+        return new Expr[] {new Expr(op.getX()), new Expr(op.getY())};
+      if (syntax instanceof UnaryOperatorExpression op) return new Expr[] {new Expr(op.getX())};
+      if (syntax instanceof ConditionalExpression cond)
+        return new Expr[] {
+          new Expr(cond.getCondition()), new Expr(cond.getThenCase()), new Expr(cond.getElseCase())
+        };
+      if (syntax instanceof DotExpression dot) return new Expr[] {new Expr(dot.getObject())};
+      if (syntax instanceof IndexExpression index)
+        return new Expr[] {new Expr(index.getObject()), new Expr(index.getKey())};
+      if (syntax instanceof CastExpression cast) return new Expr[] {new Expr(cast.getValue())};
+      if (syntax instanceof SliceExpression slice)
+        return new Expr[] {
+          new Expr(slice.getObject()),
+          optional(slice.getStart()),
+          optional(slice.getStop()),
+          optional(slice.getStep())
+        };
+      if (syntax instanceof Comprehension comp) {
+        var inputs = new Expr[comp.getClauses().size() + (comp.isDict() ? 2 : 1)];
+        int i = 0;
         for (var clause : comp.getClauses()) {
-          children.add(
-              clause instanceof Comprehension.For loop
-                  ? loop.getIterable()
-                  : ((Comprehension.If) clause).getCondition());
+          inputs[i++] =
+              new Expr(
+                  clause instanceof Comprehension.For loop
+                      ? loop.getIterable()
+                      : ((Comprehension.If) clause).getCondition());
         }
         if (comp.getBody() instanceof DictExpression.Entry entry) {
-          children.add(entry.getKey());
-          children.add(entry.getValue());
+          inputs[i++] = new Expr(entry.getKey());
+          inputs[i] = new Expr(entry.getValue());
         } else {
-          children.add((Expression) comp.getBody());
+          inputs[i] = new Expr((Expression) comp.getBody());
         }
-      } else if (syntax instanceof ListExpression list) {
-        children.addAll(list.getElements());
-      } else if (syntax instanceof DictExpression dict) {
-        for (DictExpression.Entry e : dict.getEntries()) {
-          children.add(e.getKey());
-          children.add(e.getValue());
-        }
+        return inputs;
       }
-      inputs = new Expr[children.size()];
-      for (int i = 0; i < inputs.length; i++)
-        if (children.get(i) != null) inputs[i] = new Expr(children.get(i));
+      if (syntax instanceof ListExpression list && !list.getElements().isEmpty()) {
+        var inputs = new Expr[list.getElements().size()];
+        int i = 0;
+        for (var item : list.getElements()) inputs[i++] = new Expr(item);
+        return inputs;
+      }
+      if (syntax instanceof DictExpression dict && !dict.getEntries().isEmpty()) {
+        var inputs = new Expr[dict.getEntries().size() * 2];
+        int i = 0;
+        for (DictExpression.Entry entry : dict.getEntries()) {
+          inputs[i++] = new Expr(entry.getKey());
+          inputs[i++] = new Expr(entry.getValue());
+        }
+        return inputs;
+      }
+      return NO_INPUTS;
+    }
+
+    private static Expr optional(Expression expression) {
+      return expression == null ? null : new Expr(expression);
     }
 
     // Only immutable literals can be shared across Skyframe evaluations.
@@ -339,6 +416,44 @@ final class TruffleEvaluator extends ResolvedProgram {
 
     private Object bound(Frame fr, int index) throws EvalException, InterruptedException {
       return inputs[index] == null ? Starlark.NONE : inputs[index].run(fr);
+    }
+
+    private Object listComprehension(Frame fr, Comprehension comp)
+        throws EvalException, InterruptedException {
+      var list = newList(fr);
+      fr.thread.checkInterrupt();
+      Object collection = inputs[0].run(fr);
+      if (collection instanceof RangeList range) {
+        try {
+          for (int i = 0; i < range.size(); i++) {
+            fr.locals[local] = range.get(i);
+            fr.thread.checkInterrupt();
+            append(list, inputs[1].run(fr));
+          }
+        } catch (EvalException e) {
+          comprehensionError(fr, comp);
+          throw e;
+        }
+      } else {
+        // The iterable expression may have side effects. Reuse its value on fallback.
+        collectClause(fr, comp, 0, null, list, collection);
+      }
+      return list;
+    }
+
+    @TruffleBoundary
+    private static StarlarkList<Object> newList(Frame fr) {
+      return StarlarkList.newList(fr.thread.mutability());
+    }
+
+    @TruffleBoundary
+    private static void append(StarlarkList<Object> list, Object value) throws EvalException {
+      list.addElement(value);
+    }
+
+    @TruffleBoundary
+    private static void comprehensionError(Frame fr, Comprehension comp) {
+      fr.setErrorLocation(comp.getClauses().get(0).getStartLocation());
     }
 
     private void collect(
@@ -364,8 +479,19 @@ final class TruffleEvaluator extends ResolvedProgram {
         }
         return;
       }
+      collectClause(fr, comp, index, dict, list, inputs[index].run(fr));
+    }
+
+    @TruffleBoundary
+    private void collectClause(
+        Frame fr,
+        Comprehension comp,
+        int index,
+        Dict<Object, Object> dict,
+        StarlarkList<Object> list,
+        Object value)
+        throws EvalException, InterruptedException {
       var clause = comp.getClauses().get(index);
-      Object value = inputs[index].run(fr);
       if (clause instanceof Comprehension.For loop) {
         Iterable<?> items;
         try {
@@ -440,6 +566,7 @@ final class TruffleEvaluator extends ResolvedProgram {
       if (syntax instanceof CastExpression) return inputs[0].run(fr);
       if (syntax instanceof IndexExpression index)
         return index(fr, index, inputs[0].run(fr), inputs[1].run(fr));
+      if (local >= 0 && syntax instanceof Comprehension comp) return listComprehension(fr, comp);
       return composite(fr);
     }
 

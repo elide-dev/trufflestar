@@ -22,7 +22,43 @@ def _fresh(x):
     items.append(x)
     return items
 
+def _visit(xs):
+    total = 0
+    for i in xs:
+        if i == 4:
+            continue
+        if i == 2:
+            break
+        total += i
+    return total
+
+def _offset(xs, events):
+    return [i + 1 for i in _record(events, xs)]
+
+def _first(xs):
+    for i in xs:
+        return i
+    return None
+
+def range_error():
+    return [1 // (i - 2) for i in range(4)]
+
+def mutate_iterable(xs):
+    return [xs.append(i) for i in xs]
+
 def check_expressions():
+    # Reuse the same loop and comprehension with both immutable ranges and lists.
+    if [_visit(range(10, -3, -2)), _visit(range(0)), _visit([1, 3, 5])] != [24, 0, 9]:
+        fail("loop control or accumulation changed")
+    if _first(range(2147483647)) != 0 or _first([]) != None:
+        fail("loop failed to return early")
+    events = []
+    if _offset(range(3), events) != [1, 2, 3] or _offset([8], events) != [9]:
+        fail("incorrect comprehension result")
+    if events != [range(3), [8]]:
+        fail("iterable expression evaluated more than once")
+    if [lambda: i for i in range(3)][0]() != 2:
+        fail("captured loop variable lost its cell")
     # A previous invocation's operand types must not determine the next result.
     for x, y, expected in [
         (2147483647, 1, 2147483648),

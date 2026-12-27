@@ -830,6 +830,46 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void rangeLoopsVisitOnlyTheRequiredPrefix() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def visit():
+            for i in range(2, 1):
+                record("empty")
+            for i in range(2147483647):
+                if i == 0:
+                    continue
+                record(str(i))
+                break
+            for i in range(5, -3, -2):
+                if i == 1:
+                    return str(i)
+                record(str(i))
+        record(visit())
+        """);
+    assertEquals(List.of(List.of("1"), List.of("5"), List.of("3"), List.of("1")), host.calls);
+  }
+
+  @Test
+  public void rangeLoopsChargeTheSameStepsAsListLoops() throws Exception {
+    var host =
+        new Host() {
+          @Override
+          public long maxSteps() {
+            return 10;
+          }
+        };
+    String source = "def visit(xs):\n    for i in xs:\n        pass\nvisit(%s)";
+    for (String input : List.of("range(2147483647)", "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]")) {
+      var ex = assertThrows(EvaluationException.class, () -> host.run(source.formatted(input)));
+      assertTrue(ex.getMessage(), ex.getMessage().contains("step limit"));
+      assertEquals(11, host.steps);
+      assertEquals(new Location("test.star", 2, 5), ex.location());
+    }
+  }
+
+  @Test
   public void rangeComprehensionsKeepOrderAndFilterBeforeEmission() throws Exception {
     var host = new Host();
     host.run(

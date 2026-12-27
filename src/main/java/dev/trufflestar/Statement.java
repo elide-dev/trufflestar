@@ -168,21 +168,35 @@ abstract class Statement extends Node {
     @Override
     void execute(VirtualFrame frame, Execution state) {
       Object value = iterable.execute(frame);
+      // An immutable range needs neither a snapshot nor a mutation guard. Charge each
+      // iteration before boxing its index, including when the body exits early.
+      if (value instanceof Sequences.Range range) {
+        for (int i = 0; i < range.size(); i++) {
+          state.step(this);
+          if (runBody(frame, state, range.element(i))) break;
+        }
+        return;
+      }
       Object[] items = Values.iterationItems(value, this);
       boolean outermost = state.enterIteration(value);
       try {
         for (Object item : items) {
           state.step(this);
-          target.write(frame, item);
-          try {
-            body.run(frame, state);
-          } catch (LoopControl flow) {
-            if (flow.stop) break;
-          }
+          if (runBody(frame, state, item)) break;
         }
       } finally {
         if (outermost) state.leaveIteration(value);
       }
+    }
+
+    private boolean runBody(VirtualFrame frame, Execution state, Object item) {
+      target.write(frame, item);
+      try {
+        body.run(frame, state);
+      } catch (LoopControl flow) {
+        return flow.stop;
+      }
+      return false;
     }
   }
 

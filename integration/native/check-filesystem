@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Check Skyframe invalidation with both filesystem scans and --watchfs, offline."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def check(binary, root, require_watcher):
+    workspace = root / "workspace"
+    workspace.mkdir()
+    (workspace / "MODULE.bazel").write_text('module(name = "filesystem_probe")\n')
+    tools = root / "tools"
+    tools.mkdir()
+    (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
+    policy = root / "offline"
+    policy.write_text("block *\n")
+    output = root / "output"
+    startup = [
+        binary,
+        "--ignore_all_rc_files",
+        f"--output_user_root={root / 'user'}",
+        f"--output_base={output}",
+        "--max_idle_secs=60",
+    ]
+    module = workspace / "probe.bzl"
+    module.write_text(
+        """\
+def _emit(ctx):
+    ctx.actions.expand_template(
+        template = ctx.file.src,
+        output = ctx.outputs.out,
+        substitutions = {
+            "@value@": "v1|" + ctx.attr.label + "|" + ",".join(sorted([f.basename for f in ctx.files.items])),
+        },
+    )
+
+probe = rule(implementation = _emit, attrs = {
+    "label": attr.string(),
+    "src": attr.label(allow_single_file = True),
+    "items": attr.label_list(allow_files = True),
+    "out": attr.output(),
+})
+"""
+    )
+    package = workspace / "BUILD.bazel"
+    package.write_text(
+        'load(":probe.bzl", "probe")\n'
+        'platform(name = "platform")\n'
+        'probe(name = "probe", label = "A", src = "link", '
+        'items = glob(["data/*.txt"], allow_empty = True), out = "result.txt")\n'
+    )
+    data = workspace / "data"
+    data.mkdir()
+    (workspace / "one").write_text("1|@value@")
+    (workspace / "two").write_text("2|@value@")
+    link = workspace / "link"
+    link.symlink_to("one")
+    pid = None
+
+    def run(*args):
+        result = subprocess.run(
+            [*startup, *args],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode:
+            raise SystemExit(result.stderr + result.stdout)
+        return result.stderr
+
+    def build(expected, *options):
+        nonlocal pid
+        log = run(
+            "build",
+            "--disk_cache=",
+            "--lockfile_mode=off",
+            "--repository_disable_download",
+            f"--downloader_config={policy}",
+            f"--override_repository=bazel_tools={tools}",
+            "--incompatible_autoload_externally=",
+            "--host_platform=//:platform",
+            "--platforms=//:platform",
+            "--noshow_progress",
+            *options,
+            "//:probe",
+        )
+        current = (output / "server/server.pid.txt").read_text().strip()
+        if not current.isdecimal() or (pid is not None and current != pid):
+            raise SystemExit("Filesystem options restarted the daemon")
+        pid = current
+        actual = (workspace / "bazel-bin/result.txt").read_text()
+        if actual != expected:
+            raise SystemExit(f"{options}: expected {expected!r}, got {actual!r}\n{log}")
+        return log
+
+    try:
+        build("1|v1|A|")
+        build("1|v1|A|", "--experimental_fsvc_threads=1")
+        first = data / "a.txt"
+        first.touch()
+        build("1|v1|A|a.txt", "--experimental_fsvc_threads=200")
+        build("1|v1|A|a.txt", "--watchfs")
+        # The first view establishes the baseline. Exercise successive views,
+        # including an atomic replacement of a loaded file and a symlink.
+        second = data / "b.txt"
+        first.rename(second)
+        build("1|v1|A|b.txt", "--watchfs", "--experimental_fsvc_threads=auto")
+        first.touch()
+        build("1|v1|A|a.txt,b.txt", "--watchfs")
+        second.unlink()
+        build("1|v1|A|a.txt", "--watchfs")
+        new = workspace / "new"
+        new.write_text(module.read_text().replace("v1|", "v2|"))
+        new.replace(module)
+        build("1|v2|A|a.txt", "--watchfs")
+        package.write_text(package.read_text().replace('"A"', '"B"'))
+        build("1|v2|B|a.txt", "--watchfs")
+        new.symlink_to("two")
+        new.replace(link)
+        build("2|v2|B|a.txt", "--watchfs")
+        first.unlink()
+        log = build("2|v2|B|", "--nowatchfs", "--experimental_fsvc_threads=HOST_CPUS")
+        active = "Switched off --watchfs" in log
+        if require_watcher and not active:
+            raise SystemExit(f"No active watcher to switch off\n{log}")
+        (workspace / "two").write_text("3|@value@")
+        build("3|v2|B|")
+        mode = "watcher and scan fallback" if active else "scans only"
+        print(f"Verified incremental builds in one daemon ({mode})")
+    finally:
+        run("shutdown")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--require-watcher", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="banda-filesystem-") as tmp:
+        check(
+            args.binary.resolve(strict=True), Path(tmp).resolve(), args.require_watcher
+        )

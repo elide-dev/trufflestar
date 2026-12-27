@@ -201,6 +201,16 @@ def exercise(base, workspace, registry, mode, launcher):
                 'load("//lib:expressions.bzl", "add")\nadd(1, "s")\n',
                 "unsupported binary operation: int + string",
             ),
+            (
+                "range",
+                'load("//lib:expressions.bzl", "range_error")\nrange_error()\n',
+                "integer division by zero",
+            ),
+            (
+                "iteration",
+                'load("//lib:expressions.bzl", "mutate_iterable")\nmutate_iterable([1])\n',
+                "temporarily immutable due to active for-loop iteration",
+            ),
         ]:
             app.write_text(source)
             _, stderr = run("query", "//app:all", error=True)
