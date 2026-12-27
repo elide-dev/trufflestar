@@ -147,6 +147,10 @@ def image_options(
             "-H:+VMContinuations",
             "-H:+VMContinuationsWithRuntimeCompilation",
         ]
+        if not WINDOWS:
+            # Bazel creates many short-lived workers. Seed Shenandoah with a
+            # 32 KiB TLAB, retaining adaptive resizing and the normal heap limit.
+            flags.append("-R:TLABSize=32768")
     flags.append("-H:+LazyDeoptimization")
     if sys.platform == "linux":
         # elide-dev/graal#363: first compilation can run on a virtual thread.

@@ -33,6 +33,8 @@ def check(binary, work, *, g1=False):
     else:
         startup.append("--host_jvm_args=-XX:+PrintGC")
         collector = "G1" if g1 else "Shenandoah"
+        if not g1:
+            startup.append("--host_jvm_args=-XX:+PrintFlagsFinal")
 
     def run(*args):
         result = subprocess.run(
@@ -87,8 +89,14 @@ def check(binary, work, *, g1=False):
         # Run a real action on Bazel's virtual-thread execution path after JIT warmup.
         build("edited-updated", changed=True, async_execution=True)
         build("edited-updated", changed=False, async_execution=True)
-        if f"Using {collector}" not in (output / "server/jvm.out").read_text():
+        gc_log = (output / "server/jvm.out").read_text()
+        if f"Using {collector}" not in gc_log:
             raise SystemExit(f"Expected the native daemon to use {collector}")
+        if collector == "Shenandoah" and not (
+            re.search(r"\bTLABSize\s+=\s+32768\b", gc_log)
+            and re.search(r"\bResizeTLAB\s+=\s+true\b", gc_log)
+        ):
+            raise SystemExit("Expected a 32 KiB initial TLAB with adaptive resizing")
     finally:
         run("shutdown")
     if (output / "server/server.pid.txt").exists():

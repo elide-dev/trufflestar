@@ -5,6 +5,8 @@ import dev.elide.bemo.transport.NativeServerSocketChannel;
 import dev.elide.bemo.transport.Workload;
 import dev.elide.bemo.transport.svm.CapiTransportNative;
 import io.grpc.netty.NettyServerBuilder;
+import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.channel.ChannelOption;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
@@ -12,6 +14,7 @@ import java.util.logging.Logger;
 
 /** One event loop group per daemon, shared across IPv6 and IPv4 bind attempts. */
 final class BemoTransport {
+  private static final int EVENT_LOOPS = 2;
   private static final CapiTransportNative transport = new CapiTransportNative();
   private static MultiThreadIoEventLoopGroup group;
 
@@ -23,7 +26,26 @@ final class BemoTransport {
     if (group == null) {
       group =
           new MultiThreadIoEventLoopGroup(
-              2, NativeIoHandler.newFactory(transport, 0, 128, 8 * 1024 * 1024));
+              EVENT_LOOPS, NativeIoHandler.newFactory(transport, 0, 128, 8 * 1024 * 1024));
+    }
+    // gRPC normally sizes the pool for the whole host. Match this local command
+    // channel's event loops and leave remote execution and cache channels alone.
+    if (System.getProperty("io.grpc.netty.useCustomAllocator") == null
+        && System.getProperties().stringPropertyNames().stream()
+            .noneMatch(key -> key.startsWith("io.netty.allocator."))) {
+      var allocator =
+          new PooledByteBufAllocator(
+              PooledByteBufAllocator.defaultPreferDirect(),
+              EVENT_LOOPS,
+              EVENT_LOOPS,
+              8192,
+              5, // 8 KiB pages × 2^5 = 256 KiB chunks
+              PooledByteBufAllocator.defaultSmallCacheSize(),
+              PooledByteBufAllocator.defaultNormalCacheSize(),
+              false);
+      builder
+          .withOption(ChannelOption.ALLOCATOR, allocator)
+          .withChildOption(ChannelOption.ALLOCATOR, allocator);
     }
     return builder
         .bossEventLoopGroup(group)

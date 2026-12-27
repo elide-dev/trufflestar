@@ -36,10 +36,10 @@ class ProfilingTest(unittest.TestCase):
             self.assertIn("--gc=G1", image)
             self.assertEqual(probe, [work / "g1-probe/check-g1"])
 
-    def test_collector_in_pgo_images(self):
+    def test_collector_in_plain_and_pgo_images(self):
         compile_server = BUILD["compile_server"]
         for g1 in (False, True):
-            for stage in ({"instrument": True}, {"profile": "server.iprof"}):
+            for stage in ({}, {"instrument": True}, {"profile": "server.iprof"}):
                 with (
                     self.subTest(g1=g1, stage=stage),
                     tempfile.TemporaryDirectory() as tmp,
@@ -58,11 +58,18 @@ class ProfilingTest(unittest.TestCase):
                         ["--gc=G1" if g1 else "--gc=shenandoah"],
                     )
                     self.assertEqual("-H:+VMContinuations" in args, not g1)
+                    self.assertEqual("-R:TLABSize=32768" in args, not g1)
                     self.assertEqual(
                         "-H:+VMContinuationsWithRuntimeCompilation" in args, not g1
                     )
                     self.assertIn("-H:+LazyDeoptimization", args)
                     self.assertIn("-H:-SupportCompileInIsolates", args)
+
+    def test_serial_keeps_default_tlab(self):
+        options = BUILD["image_options"]
+        with patch.dict(options.__globals__, WINDOWS=True):
+            self.assertIn("--gc=serial", options())
+            self.assertFalse(any("TLABSize" in arg for arg in options()))
 
     def test_g1_hosts(self):
         for host, cpu, libc, supported in (
