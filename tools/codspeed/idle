@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Compare idle RSS and the first TruffleCEL module edit on paired macOS daemons."""
+
+import argparse
+from contextlib import ExitStack
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from daemon_metrics import collect, summarize
+from project import project_cases
+
+from bench_host import digest
+from bench_metrics import _darwin
+from bench_project import REV
+
+ROOT = Path(__file__).resolve().parents[2]
+FLAGS = ("--idle_server_tasks", "--noidle_server_tasks")
+IDLE_SECONDS = 12
+
+
+def snapshot(work, pid):
+    if int((work / "output/server/server.pid.txt").read_text()) != pid:
+        raise ValueError("Daemon changed during idle experiment")
+    rss, instructions = _darwin(pid)
+    if rss <= 0 or instructions <= 0:
+        raise ValueError("Missing Darwin task counters")
+    return rss, instructions
+
+
+def idle_window(servers):
+    # Only count new records in this interval. Output bases survive daemon restarts.
+    logs = {flag: work / "output/java.log" for flag, (work, _) in servers.items()}
+    initial = {flag: log.stat() for flag, log in logs.items()}
+    before = {flag: snapshot(*server) for flag, server in servers.items()}
+    time.sleep(IDLE_SECONDS)
+    after = {flag: snapshot(*server) for flag, server in servers.items()}
+    rows = {}
+    for flag, log in logs.items():
+        end = log.stat()
+        if end.st_ino != initial[flag].st_ino or end.st_size < initial[flag].st_size:
+            raise ValueError(f"{flag}: log changed during idle window")
+        with log.open("rb") as stream:
+            stream.seek(initial[flag].st_size)
+            markers = stream.read().count(b"[Idle GC]")
+        if markers != int(flag == FLAGS[0]):
+            raise ValueError(f"{flag}: unexpected [Idle GC] count {markers}")
+        rss, instructions = before[flag]
+        current, total = after[flag]
+        if total < instructions:
+            raise ValueError("Daemon instruction counter regressed")
+        rows[flag] = {
+            "idle_gc": bool(markers),
+            "resident_bytes_before": rss,
+            "resident_bytes_after": current,
+            "resident_bytes_delta": current - rss,
+            "idle_instructions": total - instructions,
+        }
+    return rows
+
+
+def measure(folder, servers, commands):
+    config = folder / "codspeed.yml"
+    benchmarks = []
+    for flag, (workspace, cases) in commands.items():
+        # Exec targets share one working directory. Source the verified edit script
+        # in the fixture's own Bash process so there is no extra shell per sample.
+        bash, *script = cases["TruffleCEL / module"]
+        command = [
+            bash,
+            "-c",
+            'cd "$1" && shift && source "$@"',
+            "idle",
+            str(workspace),
+            *script,
+        ]
+        benchmarks.append({"name": flag, "exec": shlex.join(command)})
+    config.write_text(
+        json.dumps(
+            {
+                "options": {"warmup-time": "0s", "min-rounds": 1, "max-rounds": 1},
+                "benchmarks": benchmarks,
+            }
+        )
+    )
+    profile = folder / "profile"
+
+    def run():
+        subprocess.run(
+            [
+                "codspeed",
+                "run",
+                "--config",
+                config,
+                "--mode",
+                "walltime",
+                "--enable-profiler",
+                "--skip-upload",
+                "--profile-folder",
+                profile,
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+
+    rows = idle_window(servers)
+    samples = collect({flag: pid for flag, (_, pid) in servers.items()}, run)
+    stats = summarize(profile, samples, single=True)
+    if [case["name"] for case in stats] != list(servers):
+        raise ValueError("Unexpected CodSpeed case order")
+    for position, case in enumerate(stats, 1):
+        flag = case["name"]
+        work, pid = servers[flag]
+        snapshot(work, pid)
+        workspace, _ = commands[flag]
+        expected = (
+            (work / "expected").read_bytes().replace(b"module-0|", b"module-1|", 1)
+        )
+        if (workspace / "bazel-bin/ts-result.txt").read_bytes() != expected:
+            raise ValueError(f"{flag}: missing or stale module edit")
+        rows[flag].update(
+            pid=pid,
+            position=position,
+            resume_ns=case["median_ns"],
+            resume_instructions=case["daemon_instructions"],
+            max_sample_gap_ns=case["max_sample_gap_ns"],
+        )
+    return rows
+
+
+def pair(args, root, index):
+    order = FLAGS if index % 2 == 0 else FLAGS[::-1]
+    folder = args.output / f"round-{index + 1}"
+    folder.mkdir()
+    servers, commands = {}, {}
+    with ExitStack() as stack:
+        for flag in order:
+            work = root / flag[2:]
+            work.mkdir(exist_ok=True)
+            startup = [
+                str(args.binary),
+                "--ignore_all_rc_files",
+                f"--output_base={work}/output",
+                flag,
+            ]
+            workspace, cases = stack.enter_context(project_cases(args, work, startup))
+            servers[flag] = work, int((work / "daemon").read_text())
+            commands[flag] = workspace, dict(cases)
+        if servers[order[0]][1] == servers[order[1]][1]:
+            raise ValueError("Expected distinct daemons")
+        # End on the same inputs for both servers. Interleave edits to limit idle skew.
+        for edit in ("BUILD", "module") * 2:
+            for workspace, cases in commands.values():
+                subprocess.run(
+                    cases[f"TruffleCEL / {edit}"],
+                    cwd=workspace,
+                    check=True,
+                    timeout=180,
+                )
+        return measure(folder, servers, commands)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("binary", "project", "output"):
+        parser.add_argument(f"--{option}", type=Path, required=True)
+    parser.set_defaults(
+        profile_server=False,
+        check_only=False,
+        rpc_allocator=None,
+        leak_level=None,
+        bemo_gzip=False,
+    )
+    args = parser.parse_args()
+    if sys.platform != "darwin":
+        parser.error("requires macOS Darwin task counters")
+    args.binary = args.binary.resolve(strict=True)
+    args.output = args.output.resolve()
+    if args.output.exists():
+        parser.error("use a new --output directory")
+    args.output.mkdir(parents=True)
+    report = {
+        "binary_sha256": digest(args.binary),
+        "trufflecel_revision": REV,
+        "idle_seconds": IDLE_SECONDS,
+        "rounds": [],
+    }
+    with tempfile.TemporaryDirectory(prefix="banda-idle-") as tmp:
+        for index in range(4):
+            rows = pair(args, Path(tmp).resolve(), index)
+            report["rounds"].append(rows)
+            (args.output / "idle.json").write_text(json.dumps(report, indent=2) + "\n")
+            print(json.dumps(rows), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,6 @@
 """Run a verified TruffleCEL edit sequence with Banda and CodSpeed."""
 
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,6 +16,13 @@ EXPECTED = "d229a613073c7d51777ffe4f6ec9e95fdd6ca0480de92390052d7f27ff605fc5"
 
 
 def project(args, work, startup, profile):
+    with project_cases(args, work, startup) as (workspace, cases):
+        profile(args, work, workspace, cases)
+
+
+@contextmanager
+def project_cases(args, work, startup):
+    """Hold the verified fixture and its server open until the caller finishes."""
     if args.profile_server:
         startup = [*startup, f"--install_base={work}/install"]
     archive = args.project.resolve(strict=True)
@@ -89,10 +97,12 @@ def project(args, work, startup, profile):
         ]
 
     # Check selection in a disposable traced daemon. Keep stderr tracing out of all samples.
-    trace = "--host_jvm_args=-Dtrufflestar.trace=true"
+    trace = ["--host_jvm_args=-Dtrufflestar.trace=true"]
+    if args.rpc_allocator or args.leak_level:
+        trace.append("--host_jvm_args=-Dtrufflestar.rpc.trace=true")
     try:
         probe = subprocess.run(
-            [*startup, trace, *flags, "--lockfile_mode=update"],
+            [*startup, *trace, *flags, "--lockfile_mode=update"],
             cwd=workspace,
             text=True,
             capture_output=True,
@@ -105,7 +115,33 @@ def project(args, work, startup, profile):
                 f"Missing TruffleStar evaluation in preflight\n{probe.stderr[-1200:]}"
             )
     finally:
-        shutdown(trace)
+        shutdown(*trace)
+
+    if args.rpc_allocator or args.leak_level:
+        log = (work / "output/java.log").read_text(errors="replace")
+        if "Bemo created native command channel" not in log:
+            sys.exit("Missing Bemo command channel in preflight")
+        if (
+            args.leak_level
+            and f"Netty leak detection={args.leak_level.upper()} " not in log
+        ):
+            sys.exit("Unexpected Netty leak detection level in preflight")
+        if args.rpc_allocator:
+            reports = [
+                line
+                for line in log.splitlines()
+                if "Bemo mimalloc version=" in line
+                or "Bemo unmanaged allocations=" in line
+            ]
+            if args.rpc_allocator == "pooled":
+                if reports:
+                    sys.exit("Expected Netty pooled buffers in preflight")
+            elif (
+                not reports
+                or f"Bemo {args.rpc_allocator} " not in reports[-1]
+                or not reports[-1].endswith(" live_bytes=0")
+            ):
+                sys.exit("Missing or unbalanced native allocator in preflight")
 
     if args.bemo_gzip:
         # An unsupported server can accept a property without using it.
@@ -148,7 +184,7 @@ def project(args, work, startup, profile):
                 ]
             for _, command in cases:
                 subprocess.run(command, cwd=workspace, check=True)
-            profile(args, work, workspace, cases)
+            yield workspace, cases
         else:
             (work / "daemon").write_text(daemon)
             cases = []
@@ -159,7 +195,7 @@ def project(args, work, startup, profile):
                 if output.read_text() != expected:
                     sys.exit(f"Stale output after {mode} preflight")
                 cases.append((f"TruffleCEL / {mode}", command))
-            profile(args, work, workspace, cases)
+            yield workspace, cases
             if invoke("info", "server_pid") != daemon:
                 sys.exit("The measured build restarted its daemon. Discard this run.")
     finally:

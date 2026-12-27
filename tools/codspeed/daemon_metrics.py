@@ -11,7 +11,7 @@ import time
 from bench_metrics import _darwin
 
 
-def summarize(profile, samples):
+def summarize(profile, samples, *, single=False):
     files = list((profile / "results").glob("*.json"))
     if len(files) != 1:
         raise ValueError("Expected one fresh CodSpeed result")
@@ -30,13 +30,14 @@ def summarize(profile, samples):
             start = marker["RoundStart"]
         elif "RoundEnd" in marker:
             groups[-1].append((start, marker["RoundEnd"]))
-    times = [row[0] for row in samples]
     report = []
     for (_, uri), result, rounds in zip(
         meta["uri_by_ts"], results["benchmarks"], groups, strict=True
     ):
         durations = [end - start for start, end in rounds]
         stats = result["stats"]
+        if single and (stats["rounds"] != 1 or stats["warmup_iters"] != 0):
+            raise ValueError("Expected a single command without warmup")
         if (
             result["uri"] != uri
             or not durations
@@ -47,12 +48,14 @@ def summarize(profile, samples):
         ):
             raise ValueError(f"Unmatched CodSpeed rounds for {uri}")
         # Include work between adjacent commands, excluding warmup and symbolication.
+        rows = samples[result["name"]] if isinstance(samples, dict) else samples
+        times = [row[0] for row in rows]
         first = bisect_left(times, rounds[0][0])
         last = bisect_left(times, rounds[-1][1])
         if not 0 < first < last < len(times):
             raise ValueError("Task samples do not span the CodSpeed rounds")
-        rss = [row[1] for row in samples[first:last]]
-        delta = samples[last][2] - samples[first][2]
+        rss = [row[1] for row in rows[first:last]]
+        delta = rows[last][2] - rows[first][2]
         if delta <= 0 or min(rss) <= 0:
             raise ValueError("Missing daemon counters")
         report.append(
@@ -76,15 +79,15 @@ def summarize(profile, samples):
     return report
 
 
-def record(folder, pidfile, run):
+def collect(pids, run):
     """Keep all polling in the driver, outside the measured command."""
-    pid = int(pidfile.read_text())
     done = Event()
 
     def observe():
-        rows = []
+        rows = {key: [] for key in pids}
         while True:
-            rows.append((time.monotonic_ns(), *_darwin(pid)))
+            for key, pid in pids.items():
+                rows[key].append((time.monotonic_ns(), *_darwin(pid)))
             if done.wait(0.003):
                 return rows
 
@@ -94,7 +97,13 @@ def record(folder, pidfile, run):
             run()
         finally:
             done.set()
+    return counters.result()
+
+
+def record(folder, pidfile, run):
+    pid = int(pidfile.read_text())
+    samples = collect({"daemon": pid}, run)
     if int(pidfile.read_text()) != pid:
         raise ValueError("Discarding counters for a restarted daemon")
-    report = summarize(folder, counters.result())
+    report = summarize(folder, samples["daemon"])
     (folder / "daemon.json").write_text(json.dumps(report, indent=2) + "\n")

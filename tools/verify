@@ -92,6 +92,7 @@ def main():
         ["bazel", "test", "--nocache_test_results", "--color=no", "//..."],
         ["tools/corpus/check", "--base", base],
         ["tools/check-bench"],
+        [sys.executable, "-m", "unittest", "discover", "-s", "tools/codspeed"],
         ["tools/fuzz/check"],
         ["tools/oracle/eval/check"],
         ["integration/bazel/check"],

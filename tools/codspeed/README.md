@@ -149,6 +149,30 @@ tools/codspeed/banda --binary "$bin" --project dist/heldout.tar.gz \
 
 [The sampler](daemon_metrics.py) reads the daemon's cumulative instructions and resident bytes about every 3 ms. It checks the walltime round markers against CodSpeed's counts, median and mean. In `daemon.json`, divide `daemon_instructions` by `rounds` for the mean per command, including background work between rounds. The window excludes warmup and symbolication. The RSS median and maximum describe time samples in the window. A brief peak can fall between samples. The counters exclude the client, shell and compiler subprocesses. The walltime results include the complete command.
 
+### Idle memory and the next edit
+
+On macOS, use the same TruffleCEL archive to compare Bazel’s idle tasks with `--noidle_server_tasks`. The script starts a fresh pair of servers four times, alternates order and retains separate output bases. Each server handles the same burst of edits. The driver samples resident memory and retired instructions before and after 12 seconds of inactivity. It requires exactly one new idle GC message on the enabled side and none on the disabled side.
+
+```sh
+tools/codspeed/idle --binary "$BANDA" --project "$PROJECT" --output dist/idle
+```
+
+The wait is outside the timed window. Each local CodSpeed profile contains one subsequent module edit per daemon. The script checks PIDs and outputs and writes `idle.json` with RSS, instructions, collection markers and elapsed times. Inspect individual pairs. Four observations are too few to estimate a tail percentile. This experiment switches all Bazel idle tasks together.
+
+### Local gRPC buffers and leak detection
+
+On a [Bemo preview](../../integration/native/README.md#experimental-bemo-transport), compare `pooled`, `mimalloc` and `unmanaged` with the same binary. The preflight starts and stops a separate traced daemon. It checks which allocator served the request, the requested Netty level and the final native allocation balance. The measured daemon runs without tracing. Run on macOS with the same project archive and a fresh destination per case.
+
+```sh
+for allocator in pooled mimalloc unmanaged; do
+  tools/codspeed/banda --binary "$BANDA" --project "$PROJECT" \
+    --rpc-allocator "$allocator" --leak-level disabled \
+    --daemon-metrics "dist/rpc-$allocator"
+done
+```
+
+For a separate level comparison, repeat one allocator with `--leak-level simple`. Use `paranoid` for diagnosis. The [stream harness](../bench-rpc) can also pair two settings by passing `--baseline-allocator` and `--native-allocator` or `--baseline-leak-level` and `--native-leak-level` with `--require-metrics`. Its counters cover a multi-chunk query including client startup.
+
 ### CI
 
 For Linux AMD64 CI, dispatch [Native Bazel benchmarks](../../.github/workflows/benchmarks.yml)
@@ -275,3 +299,10 @@ Preview 6 took 31.3 ms and the freshly trained Preview 7 candidate took
 
 The local candidate used the server sources at `52325f2`. Its SHA-256 is
 `c6a77af3c66259a13dccfe628ca3245924c461e394fd184b017c10e38aa9f72c`.
+
+
+## Native compression, hashing and TLS
+
+On Bemo builds, add `--bemo-gzip` to a TruffleCEL `--project` run to opt into one-shot compression of small JSON traces. A separate untimed batch build checks that the compressor ran. The default case keeps JDK gzip. Run both with the same binary, workspace archive and runner options.
+
+The [native provider probes](../../integration/native/README.md#trace-compression-and-provider-comparisons) measure complete gzip members, contiguous SHA-256 inputs and fresh TLS handshakes separately. The [digest fixture](../../integration/native/check-digests) generates two offline CodSpeed cases for a 64 MiB Bazel copy action. Keep profiles local with `--skip-upload`.

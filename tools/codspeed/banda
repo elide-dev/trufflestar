@@ -246,6 +246,16 @@ def main():
         help="compare default, watchfs, auto, HOST_CPUS or a worker count in one warm daemon (repeatable)",
     )
     parser.add_argument(
+        "--rpc-allocator",
+        choices=("pooled", "mimalloc", "unmanaged"),
+        help="verify and profile a local command buffer allocator on a Bemo preview",
+    )
+    parser.add_argument(
+        "--leak-level",
+        choices=("disabled", "simple", "advanced", "paranoid"),
+        help="verify and profile a Netty leak detection level on a Bemo host",
+    )
+    parser.add_argument(
         "--bemo-gzip",
         action="store_true",
         help="opt into Bemo trace compression with --project on a supported Banda build",
@@ -288,6 +298,8 @@ def main():
     args = parser.parse_args()
     if args.bemo_gzip and not args.project:
         parser.error("--bemo-gzip requires --project")
+    if (args.rpc_allocator or args.leak_level) and not args.project:
+        parser.error("--rpc-allocator and --leak-level require --project")
     if args.cold:
         if not args.project or args.profile_server:
             parser.error("--cold requires --project without --profile-server")
@@ -328,6 +340,14 @@ def main():
         ]
         if args.bemo_gzip:
             startup.append("--host_jvm_args=-Dtrufflestar.traceGzip=true")
+        if args.rpc_allocator:
+            startup.append(
+                f"--host_jvm_args=-Dtrufflestar.rpc.allocator={args.rpc_allocator}"
+            )
+        if args.leak_level:
+            startup.append(
+                f"--host_jvm_args=-Dio.netty.leakDetection.level={args.leak_level}"
+            )
         if args.tlab_kib:
             startup.append(f"--host_jvm_args=-XX:TLABSize={args.tlab_kib * 1024}")
         if args.project:
