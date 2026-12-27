@@ -1,0 +1,786 @@
+{
+  "host": "Apple M5 Max, macOS 26.6.2 arm64",
+  "codspeed": "5.8.3, walltime exec harness with profiling",
+  "bazel": "9.4.0-trufflestar.7",
+  "elide": "25.7.0-elide.17",
+  "artifacts": {
+    "banda-preview7-incremental": {
+      "sha256": "1c68f7b9b3c3002db0eac6227f8db7da5aa07bad98311dfc646cad46190d6155",
+      "bytes": 94501169
+    },
+    "guide/rejected/banda-preview7-static-jni": {
+      "sha256": "28d3e8f8489651a8085ef6e78dc5bde2cca3d15b45e6640c6eda4ff108c87b21",
+      "bytes": 94532858
+    },
+    "banda-preview7-static": {
+      "sha256": "c08b77695f33700f495dafcca2ed83ddd5c74aa9c3bfc26f39e2ccbdf0c7cef2",
+      "bytes": 94783846
+    },
+    "guide/client/banda": {
+      "sha256": "99f3dd7d774e396c09e73da0a6be878969c9140f9317ab2df9b8468dc6a0e3cf",
+      "bytes": 94501169
+    },
+    "speed/cli-profile-new": {
+      "sha256": "ea7b82be3ffa7ce5b8f7fabb78b7857559a74b26a70853b78d50d56993d6aa8b",
+      "bytes": 62310208
+    },
+    "guide/cli": {
+      "sha256": "f7addeb9cf97591fd175b3ea10b6d5ec1b528c99b11bbd7f228eba643d954706",
+      "bytes": 62310432
+    },
+    "guide/gzip/gzip-probe": {
+      "sha256": "354b1698743eae44394ef0c73155129d3f7555179250ab9c73a1a495296d4148",
+      "bytes": 9891712
+    },
+    "guide/hashing/digest-probe": {
+      "sha256": "32976f196b465b0bc7734bd253296ed06889964cf381c2319f69cc59a4054476",
+      "bytes": 24368032
+    },
+    "guide/tls/tls-probe": {
+      "sha256": "1ddd8b71cdf05d5cb8932805164fd1aabb7fe79bd083897c69433cff74d20b9d",
+      "bytes": 48054080
+    },
+    "guide/tls-clean/tls-probe": {
+      "sha256": "e27a9bafda7ee5847d75611b1f488554ebc9c4d8cdfe64b1903d59aa2a30a586",
+      "bytes": 48054080
+    }
+  },
+  "cases": {
+    "cold1, cold2": "Banda incremental vs static-jni. Cold TruffleCEL workspace with static Bazel JNI only. Reverse order on second run.",
+    "zstd1, zstd2": "Banda incremental vs static. Cold TruffleCEL with static Bazel and Zstandard JNI. Trace compression at JDK default. Reverse order on second run.",
+    "solo1, solo2": "Standalone profile CLI control speed/cli-profile-new and probe guide/cli. Reverse loop order on second run.",
+    "launch1, launch2": "Incremental client vs guide/client/banda fast path for relative paths, same installed payload. Reverse order on second run.",
+    "warm-control, warm-probe, warm-gzip": "Same TruffleCEL edit workload with incremental, static, static plus -Dtrufflestar.traceGzip=true.",
+    "gzip1, gzip2": "One-shot gzip on 500 complete traces per process. Reverse case order on second run.",
+    "digest": "64 MiB end-to-end batch copy including process startup, local action and execution log.",
+    "tls/results/forward, tls/results/reverse": "Discarded (includes Netty executor idle wait). 96 fresh loopback TLS 1.3 h2 connections per process, reverse order on second run.",
+    "tls-final/forward, tls-final/reverse": "Corrected TLS probe, 20 launches of 96 fresh TLS 1.3 h2 sessions per provider and order. Exits after cleanup.",
+    "hashing/codspeed, hashing/reverse": "Contiguous SHA-256 including process startup and initial input allocation. Reverse order on second run."
+  },
+  "cold_profiles_including_warmup": {
+    "cold1": {
+      "mapped_bazel_jni_paths": 14,
+      "servers": {
+        "banda-preview7-incremental": {
+          "launches": 14,
+          "median_samples_in_dlopen": 3.0,
+          "median_samples_in_dlopen_mapSegments_fcntl": 2.0,
+          "median_ms_in_dlopen_mapSegments_fcntl": 97.31,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 403.0
+        },
+        "banda-preview7-static-jni": {
+          "launches": 18,
+          "median_samples_in_dlopen": 0.0,
+          "median_samples_in_dlopen_mapSegments_fcntl": 0.0,
+          "median_ms_in_dlopen_mapSegments_fcntl": 0.0,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 0.0
+        }
+      }
+    },
+    "cold2": {
+      "mapped_bazel_jni_paths": 13,
+      "servers": {
+        "banda-preview7-static-jni": {
+          "launches": 18,
+          "median_samples_in_dlopen": 0.0,
+          "median_samples_in_dlopen_mapSegments_fcntl": 0.0,
+          "median_ms_in_dlopen_mapSegments_fcntl": 0.0,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 0.0
+        },
+        "banda-preview7-incremental": {
+          "launches": 13,
+          "median_samples_in_dlopen": 3,
+          "median_samples_in_dlopen_mapSegments_fcntl": 2,
+          "median_ms_in_dlopen_mapSegments_fcntl": 97.51,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 633
+        }
+      }
+    },
+    "zstd1": {
+      "mapped_bazel_jni_paths": 14,
+      "servers": {
+        "banda-preview7-incremental": {
+          "launches": 14,
+          "median_samples_in_dlopen": 3.0,
+          "median_samples_in_dlopen_mapSegments_fcntl": 2.0,
+          "median_ms_in_dlopen_mapSegments_fcntl": 90.3,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 500.5
+        },
+        "banda-preview7-static": {
+          "launches": 20,
+          "median_samples_in_dlopen": 0.0,
+          "median_samples_in_dlopen_mapSegments_fcntl": 0.0,
+          "median_ms_in_dlopen_mapSegments_fcntl": 0.0,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 0.0
+        }
+      }
+    },
+    "zstd2": {
+      "mapped_bazel_jni_paths": 17,
+      "servers": {
+        "banda-preview7-static": {
+          "launches": 21,
+          "median_samples_in_dlopen": 0,
+          "median_samples_in_dlopen_mapSegments_fcntl": 0,
+          "median_ms_in_dlopen_mapSegments_fcntl": 0,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 0
+        },
+        "banda-preview7-incremental": {
+          "launches": 17,
+          "median_samples_in_dlopen": 3,
+          "median_samples_in_dlopen_mapSegments_fcntl": 2,
+          "median_ms_in_dlopen_mapSegments_fcntl": 98.32,
+          "median_cpu_us_in_dlopen_mapSegments_fcntl": 493
+        }
+      }
+    }
+  },
+  "warm_profile": {
+    "processes": 5,
+    "builds_after_warmup_per_process": 96,
+    "positive_cpu_delta_stacks": 60793,
+    "deflate_slow": 146,
+    "deflate_slow_json_trace": 139,
+    "deflate_slow_file_action": 7
+  },
+  "gzip_corpus": {
+    "raw_bytes": 202125,
+    "files": 5,
+    "member_bytes": {
+      "jdk6": 20907,
+      "bemo6": 20458,
+      "jdk1": 25248,
+      "bemo1": 29257
+    }
+  },
+  "runs": {
+    "cold1": [
+      {
+        "name": "TruffleCEL / cold / control",
+        "rounds": 12,
+        "median_ns": 475959000.0,
+        "p95_ns": 1331950417,
+        "mean_ns": 551250385.5,
+        "max_ns": 1331950417
+      },
+      {
+        "name": "TruffleCEL / cold / probe",
+        "rounds": 15,
+        "median_ns": 380156167.0,
+        "p95_ns": 489927625,
+        "mean_ns": 389299302.8666667,
+        "max_ns": 489927625
+      }
+    ],
+    "cold2": [
+      {
+        "name": "TruffleCEL / cold / probe",
+        "rounds": 15,
+        "median_ns": 363142375.0,
+        "p95_ns": 440188667,
+        "mean_ns": 370487527.73333335,
+        "max_ns": 440188667
+      },
+      {
+        "name": "TruffleCEL / cold / control",
+        "rounds": 11,
+        "median_ns": 475361666.0,
+        "p95_ns": 552057416,
+        "mean_ns": 487054147.45454544,
+        "max_ns": 552057416
+      }
+    ],
+    "solo1": [
+      {
+        "name": "standalone / loop / control",
+        "rounds": 174,
+        "median_ns": 34495208.5,
+        "p95_ns": 45147125,
+        "mean_ns": 36321895.35057471,
+        "max_ns": 103137333
+      },
+      {
+        "name": "standalone / loop / probe",
+        "rounds": 170,
+        "median_ns": 29122729.5,
+        "p95_ns": 37797750,
+        "mean_ns": 29965203.223529413,
+        "max_ns": 53781125
+      },
+      {
+        "name": "standalone / examples/catalog / control",
+        "rounds": 316,
+        "median_ns": 17510291.5,
+        "p95_ns": 21860292,
+        "mean_ns": 18042424.310126584,
+        "max_ns": 40715667
+      },
+      {
+        "name": "standalone / examples/catalog / probe",
+        "rounds": 327,
+        "median_ns": 18506500.0,
+        "p95_ns": 26684333,
+        "mean_ns": 19562198.80122324,
+        "max_ns": 42059084
+      },
+      {
+        "name": "standalone / manifest / control",
+        "rounds": 301,
+        "median_ns": 20198458.0,
+        "p95_ns": 26439834,
+        "mean_ns": 20973903.485049833,
+        "max_ns": 48174459
+      },
+      {
+        "name": "standalone / manifest / probe",
+        "rounds": 316,
+        "median_ns": 18824520.5,
+        "p95_ns": 26535625,
+        "mean_ns": 19888725.848101266,
+        "max_ns": 64773667
+      },
+      {
+        "name": "standalone / hot / control",
+        "rounds": 181,
+        "median_ns": 30197708.0,
+        "p95_ns": 37378791,
+        "mean_ns": 31146755.03314917,
+        "max_ns": 69314584
+      },
+      {
+        "name": "standalone / hot / probe",
+        "rounds": 186,
+        "median_ns": 30024041.5,
+        "p95_ns": 47164250,
+        "mean_ns": 32805977.16129032,
+        "max_ns": 94606541
+      }
+    ],
+    "solo2": [
+      {
+        "name": "standalone / loop / probe",
+        "rounds": 186,
+        "median_ns": 28671813.0,
+        "p95_ns": 33605458,
+        "mean_ns": 29418355.93548387,
+        "max_ns": 46909625
+      },
+      {
+        "name": "standalone / loop / control",
+        "rounds": 169,
+        "median_ns": 32787875.0,
+        "p95_ns": 49464167,
+        "mean_ns": 34787810.62130178,
+        "max_ns": 95765417
+      }
+    ],
+    "launch1": [
+      {
+        "name": "shutdown / launcher / control",
+        "rounds": 459,
+        "median_ns": 12640500.0,
+        "p95_ns": 16772792,
+        "mean_ns": 13189356.204793029,
+        "max_ns": 37499417
+      },
+      {
+        "name": "shutdown / launcher / probe",
+        "rounds": 463,
+        "median_ns": 12118208.0,
+        "p95_ns": 17805375,
+        "mean_ns": 13008952.012958962,
+        "max_ns": 44110167
+      },
+      {
+        "name": "info / launcher / control",
+        "rounds": 356,
+        "median_ns": 15900833.0,
+        "p95_ns": 19989958,
+        "mean_ns": 16381774.567415731,
+        "max_ns": 25147833
+      },
+      {
+        "name": "info / launcher / probe",
+        "rounds": 366,
+        "median_ns": 17174750.0,
+        "p95_ns": 30477375,
+        "mean_ns": 19505845.393442623,
+        "max_ns": 48589542
+      }
+    ],
+    "launch2": [
+      {
+        "name": "shutdown / launcher / probe",
+        "rounds": 285,
+        "median_ns": 19081417.0,
+        "p95_ns": 46269709,
+        "mean_ns": 22167409.607017543,
+        "max_ns": 82581042
+      },
+      {
+        "name": "shutdown / launcher / control",
+        "rounds": 348,
+        "median_ns": 16925687.5,
+        "p95_ns": 29155000,
+        "mean_ns": 18365880.50574713,
+        "max_ns": 70350834
+      },
+      {
+        "name": "info / launcher / probe",
+        "rounds": 257,
+        "median_ns": 26282584.0,
+        "p95_ns": 58207292,
+        "mean_ns": 30548759.108949415,
+        "max_ns": 111546291
+      },
+      {
+        "name": "info / launcher / control",
+        "rounds": 204,
+        "median_ns": 25253104.0,
+        "p95_ns": 52424375,
+        "mean_ns": 30809787.975490198,
+        "max_ns": 313389792
+      }
+    ],
+    "gzip1": [
+      {
+        "name": "Banda / trace gzip / jdk6",
+        "rounds": 23,
+        "median_ns": 188626417.0,
+        "p95_ns": 206657833,
+        "mean_ns": 177130909.39130434,
+        "max_ns": 209935584
+      },
+      {
+        "name": "Banda / trace gzip / bemo6",
+        "rounds": 44,
+        "median_ns": 87916938.0,
+        "p95_ns": 118663417,
+        "mean_ns": 90012531.22727273,
+        "max_ns": 124281833
+      },
+      {
+        "name": "Banda / trace gzip / jdk1",
+        "rounds": 68,
+        "median_ns": 68556541.5,
+        "p95_ns": 97064542,
+        "mean_ns": 71741156.91176471,
+        "max_ns": 121530708
+      },
+      {
+        "name": "Banda / trace gzip / bemo1",
+        "rounds": 94,
+        "median_ns": 44403542.0,
+        "p95_ns": 66742667,
+        "mean_ns": 47355334.70212766,
+        "max_ns": 135720709
+      }
+    ],
+    "gzip2": [
+      {
+        "name": "Banda / trace gzip / bemo1",
+        "rounds": 88,
+        "median_ns": 41317937.0,
+        "p95_ns": 64728125,
+        "mean_ns": 44863527.0,
+        "max_ns": 94890333
+      },
+      {
+        "name": "Banda / trace gzip / jdk1",
+        "rounds": 60,
+        "median_ns": 70993458.0,
+        "p95_ns": 94140709,
+        "mean_ns": 73712704.13333334,
+        "max_ns": 114051708
+      },
+      {
+        "name": "Banda / trace gzip / bemo6",
+        "rounds": 33,
+        "median_ns": 112872458.0,
+        "p95_ns": 140286458,
+        "mean_ns": 117797881.27272727,
+        "max_ns": 153862292
+      },
+      {
+        "name": "Banda / trace gzip / jdk6",
+        "rounds": 22,
+        "median_ns": 198408000.0,
+        "p95_ns": 250330916,
+        "mean_ns": 202380666.6818182,
+        "max_ns": 281620791
+      }
+    ],
+    "zstd1": [
+      {
+        "name": "TruffleCEL / cold / control",
+        "rounds": 12,
+        "median_ns": 465637000.0,
+        "p95_ns": 1802997959,
+        "mean_ns": 574933829.8333334,
+        "max_ns": 1802997959
+      },
+      {
+        "name": "TruffleCEL / cold / probe",
+        "rounds": 17,
+        "median_ns": 373701958.0,
+        "p95_ns": 405783584,
+        "mean_ns": 375191156.88235295,
+        "max_ns": 405783584
+      }
+    ],
+    "zstd2": [
+      {
+        "name": "TruffleCEL / cold / probe",
+        "rounds": 18,
+        "median_ns": 350953833.0,
+        "p95_ns": 384125791,
+        "mean_ns": 351319601.7222222,
+        "max_ns": 384125791
+      },
+      {
+        "name": "TruffleCEL / cold / control",
+        "rounds": 14,
+        "median_ns": 447710270.5,
+        "p95_ns": 484756959,
+        "mean_ns": 453181568.4285714,
+        "max_ns": 484756959
+      }
+    ],
+    "warm-control": [
+      {
+        "name": "Banda / TruffleCEL / unchanged",
+        "rounds": 150,
+        "median_ns": 38089125.0,
+        "p95_ns": 45431958,
+        "mean_ns": 39010468.593333334,
+        "max_ns": 66269250,
+        "daemon_instructions": 29387555426,
+        "median_resident_bytes": 228458496,
+        "max_resident_bytes": 229081088,
+        "max_sample_gap_ns": 4481042
+      },
+      {
+        "name": "Banda / TruffleCEL / BUILD",
+        "rounds": 141,
+        "median_ns": 42133792.0,
+        "p95_ns": 49959292,
+        "mean_ns": 42770801.69503546,
+        "max_ns": 53985041,
+        "daemon_instructions": 34806440880,
+        "median_resident_bytes": 232095744,
+        "max_resident_bytes": 234340352,
+        "max_sample_gap_ns": 4114208
+      },
+      {
+        "name": "Banda / TruffleCEL / module",
+        "rounds": 147,
+        "median_ns": 40849458.0,
+        "p95_ns": 47642833,
+        "mean_ns": 41677824.31972789,
+        "max_ns": 51515542,
+        "daemon_instructions": 37254912664,
+        "median_resident_bytes": 237961216,
+        "max_resident_bytes": 240353280,
+        "max_sample_gap_ns": 4926834
+      }
+    ],
+    "warm-probe": [
+      {
+        "name": "Banda / TruffleCEL / unchanged",
+        "rounds": 147,
+        "median_ns": 35251042.0,
+        "p95_ns": 51091417,
+        "mean_ns": 44455511.30612245,
+        "max_ns": 1098426709,
+        "daemon_instructions": 28823206670,
+        "median_resident_bytes": 228311040.0,
+        "max_resident_bytes": 230998016,
+        "max_sample_gap_ns": 6427041
+      },
+      {
+        "name": "Banda / TruffleCEL / BUILD",
+        "rounds": 140,
+        "median_ns": 39817124.5,
+        "p95_ns": 57127916,
+        "mean_ns": 41831015.77857143,
+        "max_ns": 65773042,
+        "daemon_instructions": 34070775635,
+        "median_resident_bytes": 232325120,
+        "max_resident_bytes": 234242048,
+        "max_sample_gap_ns": 6681042
+      },
+      {
+        "name": "Banda / TruffleCEL / module",
+        "rounds": 144,
+        "median_ns": 37001875.0,
+        "p95_ns": 48394625,
+        "mean_ns": 45717791.965277776,
+        "max_ns": 1091347834,
+        "daemon_instructions": 36644791944,
+        "median_resident_bytes": 239697920.0,
+        "max_resident_bytes": 242860032,
+        "max_sample_gap_ns": 5474166
+      }
+    ],
+    "warm-gzip": [
+      {
+        "name": "Banda / TruffleCEL / unchanged",
+        "rounds": 173,
+        "median_ns": 33353125.0,
+        "p95_ns": 42219125,
+        "mean_ns": 34581148.15606936,
+        "max_ns": 50841583,
+        "daemon_instructions": 33795434873,
+        "median_resident_bytes": 229253120.0,
+        "max_resident_bytes": 230916096,
+        "max_sample_gap_ns": 5891375
+      },
+      {
+        "name": "Banda / TruffleCEL / BUILD",
+        "rounds": 21,
+        "median_ns": 36406417.0,
+        "p95_ns": 40771000,
+        "mean_ns": 37008976.23809524,
+        "max_ns": 42513209,
+        "daemon_instructions": 5228084969,
+        "median_resident_bytes": 231161856.0,
+        "max_resident_bytes": 231833600,
+        "max_sample_gap_ns": 3851459
+      },
+      {
+        "name": "Banda / TruffleCEL / module",
+        "rounds": 21,
+        "median_ns": 36207125.0,
+        "p95_ns": 41924625,
+        "mean_ns": 37758539.71428572,
+        "max_ns": 52815500,
+        "daemon_instructions": 5264296341,
+        "median_resident_bytes": 232194048,
+        "max_resident_bytes": 233701376,
+        "max_sample_gap_ns": 3842709
+      }
+    ],
+    "digest": [
+      {
+        "name": "Banda / batch copy 64 MiB / SHA256",
+        "rounds": 21,
+        "median_ns": 222927792.0,
+        "p95_ns": 253857250,
+        "mean_ns": 225917515.9047619,
+        "max_ns": 263457125
+      },
+      {
+        "name": "Banda / batch copy 64 MiB / BLAKE3",
+        "rounds": 24,
+        "median_ns": 242685208.5,
+        "p95_ns": 271142125,
+        "mean_ns": 246156498.16666666,
+        "max_ns": 292632625
+      }
+    ],
+    "tls/results/forward": [
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / jdk",
+        "rounds": 7,
+        "median_ns": 1015166583.0,
+        "p95_ns": 1016523959,
+        "mean_ns": 1014134631.1428572,
+        "max_ns": 1016523959
+      },
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / bemo",
+        "rounds": 7,
+        "median_ns": 1015534500.0,
+        "p95_ns": 1019066750,
+        "mean_ns": 1015111672.5714285,
+        "max_ns": 1019066750
+      }
+    ],
+    "tls/results/reverse": [
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / bemo",
+        "rounds": 7,
+        "median_ns": 1013861584.0,
+        "p95_ns": 1015334625,
+        "mean_ns": 1013125899.0,
+        "max_ns": 1015334625
+      },
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / jdk",
+        "rounds": 7,
+        "median_ns": 1016303167.0,
+        "p95_ns": 1025750166,
+        "mean_ns": 1017777964.1428572,
+        "max_ns": 1025750166
+      }
+    ],
+    "hashing/codspeed": [
+      {
+        "name": "SHA-256 / 64 B x 250000 / JDK",
+        "rounds": 283,
+        "median_ns": 20479959.0,
+        "p95_ns": 23105292,
+        "mean_ns": 20877292.833922263,
+        "max_ns": 27143834
+      },
+      {
+        "name": "SHA-256 / 64 B x 250000 / AWS-LC",
+        "rounds": 243,
+        "median_ns": 24398625.0,
+        "p95_ns": 25616500,
+        "mean_ns": 24535561.724279836,
+        "max_ns": 31281000
+      },
+      {
+        "name": "SHA-256 / 4 KiB x 16384 / JDK",
+        "rounds": 193,
+        "median_ns": 30914375.0,
+        "p95_ns": 34207708,
+        "mean_ns": 31252330.305699483,
+        "max_ns": 36854250
+      },
+      {
+        "name": "SHA-256 / 4 KiB x 16384 / AWS-LC",
+        "rounds": 195,
+        "median_ns": 30774292.0,
+        "p95_ns": 34975208,
+        "mean_ns": 31300308.984615386,
+        "max_ns": 43412083
+      },
+      {
+        "name": "SHA-256 / 1 MiB x 64 / JDK",
+        "rounds": 196,
+        "median_ns": 30572875.0,
+        "p95_ns": 34043792,
+        "mean_ns": 30762172.403061226,
+        "max_ns": 37318542
+      },
+      {
+        "name": "SHA-256 / 1 MiB x 64 / AWS-LC",
+        "rounds": 198,
+        "median_ns": 29883708.0,
+        "p95_ns": 35033416,
+        "mean_ns": 30513658.656565655,
+        "max_ns": 44097250
+      },
+      {
+        "name": "SHA-256 / 16 MiB x 4 / JDK",
+        "rounds": 170,
+        "median_ns": 34052625.0,
+        "p95_ns": 38956167,
+        "mean_ns": 34766523.794117644,
+        "max_ns": 47769458
+      },
+      {
+        "name": "SHA-256 / 16 MiB x 4 / AWS-LC",
+        "rounds": 178,
+        "median_ns": 33263375.5,
+        "p95_ns": 40073291,
+        "mean_ns": 34049784.40449438,
+        "max_ns": 49839166
+      }
+    ],
+    "hashing/reverse": [
+      {
+        "name": "SHA-256 / 16 MiB x 4 / AWS-LC",
+        "rounds": 179,
+        "median_ns": 33391292.0,
+        "p95_ns": 36729541,
+        "mean_ns": 33818174.402234636,
+        "max_ns": 55202041
+      },
+      {
+        "name": "SHA-256 / 16 MiB x 4 / JDK",
+        "rounds": 174,
+        "median_ns": 34417937.5,
+        "p95_ns": 36815750,
+        "mean_ns": 34791294.29885057,
+        "max_ns": 42790625
+      },
+      {
+        "name": "SHA-256 / 1 MiB x 64 / AWS-LC",
+        "rounds": 190,
+        "median_ns": 30618229.0,
+        "p95_ns": 34358541,
+        "mean_ns": 31093566.168421052,
+        "max_ns": 44347792
+      },
+      {
+        "name": "SHA-256 / 1 MiB x 64 / JDK",
+        "rounds": 193,
+        "median_ns": 30789792.0,
+        "p95_ns": 33017583,
+        "mean_ns": 30992285.984455958,
+        "max_ns": 37554625
+      },
+      {
+        "name": "SHA-256 / 4 KiB x 16384 / AWS-LC",
+        "rounds": 201,
+        "median_ns": 29457833.0,
+        "p95_ns": 32221000,
+        "mean_ns": 29772003.73631841,
+        "max_ns": 38970459
+      },
+      {
+        "name": "SHA-256 / 4 KiB x 16384 / JDK",
+        "rounds": 202,
+        "median_ns": 30721312.0,
+        "p95_ns": 33066291,
+        "mean_ns": 30997537.118811883,
+        "max_ns": 36926083
+      },
+      {
+        "name": "SHA-256 / 64 B x 250000 / AWS-LC",
+        "rounds": 244,
+        "median_ns": 23817271.5,
+        "p95_ns": 25781583,
+        "mean_ns": 23979776.62295082,
+        "max_ns": 31571750
+      },
+      {
+        "name": "SHA-256 / 64 B x 250000 / JDK",
+        "rounds": 306,
+        "median_ns": 19143687.5,
+        "p95_ns": 20501958,
+        "mean_ns": 19368436.29738562,
+        "max_ns": 30495208
+      }
+    ],
+    "tls-final/forward": [
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / jdk",
+        "rounds": 20,
+        "median_ns": 123318208.5,
+        "p95_ns": 136434042,
+        "mean_ns": 126131479.25,
+        "max_ns": 150068167
+      },
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / bemo",
+        "rounds": 20,
+        "median_ns": 109999958.5,
+        "p95_ns": 114922333,
+        "mean_ns": 111591185.45,
+        "max_ns": 128938458
+      }
+    ],
+    "tls-final/reverse": [
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / bemo",
+        "rounds": 20,
+        "median_ns": 107594937.5,
+        "p95_ns": 136892084,
+        "mean_ns": 112728839.6,
+        "max_ns": 148123750
+      },
+      {
+        "name": "Banda / TLS 1.3 h2 handshake / jdk",
+        "rounds": 20,
+        "median_ns": 119962812.5,
+        "p95_ns": 131474583,
+        "mean_ns": 121380397.95,
+        "max_ns": 141697416
+      }
+    ]
+  }
+}

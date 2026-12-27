@@ -8,6 +8,8 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 
 For PERF-03, [the disk-cache fixture](tools/codspeed/disk_tree.py) now restores trees with repeated and unique contents. Banda can [reuse successful timestamp updates](integration/native/disk_cache) within one tree. This stays opt-in after [three slower median restores](integration/native/results/instructions/daemon.md#disk-cache-restores). Bazel 9.4.0 still decodes the full REAPI `Tree` in [DiskCacheClient.refreshActionResult](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/remote/disk/DiskCacheClient.java#L205-L282). Separate parsing from filesystem work in a foreground server. If parsing dominates, compare a build-time [TruffleData Buffa](https://github.com/elide-dev/truffledata/tree/v0.30.0/protobuf-buffa) projection against the original Java parser. Keep the truncation, unknown-field, eviction and cache-miss checks.
 
+The [gzip comparison](integration/native/gzip) exercises the Myna-generated Bemo entry points on complete members. A streaming replacement must bound buffering, account for owner lifetimes and preserve the bytes that feed action keys. Check [file digest parity](integration/native/check-digests) for empty, small and large inputs. Keep the existing algorithm selection across local, disk cache and remote execution. For a Myna cell, measure transition costs against the JDK intrinsic before selecting a payload threshold.
+
 For JSON encoding, profile long strings separately from the current short manifest keys. A candidate Myna cell could scan a bounded window of Latin-1 bytes for escapes and non-ASCII values. Compare it against the Java scan with short strings, escapes, Unicode and invalid byte sequences. The [existing decode path](integration/native/README.md#daemon-transport-and-serialization) already uses Myna on supported hosts.
 
 Gate each new crate by explicit build selection and the payload's OS, CPU and libc. Pin the crate graph and native archive digests. Check for overlapping Rust runtimes, allocators, panic handlers and simdutf symbols with Bemo and TruffleData. The [Cosmo launcher](tools/banda/cosmo) should still build without Cargo or any new Rust libraries. It can carry independently verified native payloads unchanged.
@@ -20,11 +22,15 @@ The [module trace](integration/native/results/instructions/daemon.md#cold-module
 
 ### INSTR-01 Truffle instrumentation
 
+The standalone language now declares `StatementTag` and generates lazy statement wrappers. [A resource-limit test](src/test/java/dev/trufflestar/StarLanguageTest.java) checks the exact boundary. The remaining tags and resolved program support are open. See [constrained evaluation](integration/bazel/sandbox.md) for the two execution paths.
+
 Make the standalone PEG nodes and Banda’s resolved nodes visible to Truffle instruments. Declare the language’s `@ProvidedTags`, support probes through `InstrumentableNode` and wrappers, and map executable guest constructs to `StandardTags` for roots, root bodies, statements, expressions, calls and variable reads and writes. Supply variable names, guest scopes and accurate source sections for BUILD files, loaded modules and generated expressions. Check how instruments attach to the resolved roots, which currently call `super(null)`, and how wrappers are built in the native overlay, which uses `-proc:none`.
 
 Use a small multi-file fixture with a loaded function, a loop, an untaken branch and a failing call. Verify line coverage, guest profile stacks and call sites, then exercise breakpoints, step into, over and out, and local inspection through the Debug Adapter Protocol (DAP) and Chrome DevTools Protocol (CDP). Include module reload and instrument detach. Record support on JVM and Native Image, verify output, errors and step counts against an uninstrumented run, and measure overhead with probes disabled and enabled.
 
 ### TLS-01 Outbound gRPC
+
+The [offline TLS check](integration/native/check-tls) exercises real BES RPCs with disposable PEM roots. Use it for each candidate. Retain explicit trust policy, release the native context after the final channel terminates and cover partial channel construction failures. Keep the HTTP cache on the JDK path until its client-auth policy can be preserved.
 
 Start with a loopback gRPC client built by Bazel’s `GoogleAuthUtils.newChannel` and a configured PEM root. Compare Bemo’s Rustls/AWS-LC `NativeSslContextBuilder` with the existing JDK provider. Verify certificate and hostname rejection, SNI, HTTP/2 ALPN, cancellation and context release over repeated connects. Fail closed on handshake errors. Keep JDK defaults for custom trust managers, platform roots, mTLS and the separate HTTP cache until each has equivalent coverage.
 

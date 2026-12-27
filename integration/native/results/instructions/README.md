@@ -1,5 +1,7 @@
 # Banda Preview 7 instruction counts
 
+The [startup and provider profiles](profile-guided.md) cover static JNI, TruffleStar range storage, trace compression, SHA-256 and loopback TLS.
+
 The [incremental build experiments](daemon.md) cover the subsequent worker default, allocation buffers, module cache and new CodSpeed cases. The comparisons below used the earlier worker limit of 200.
 
 For the standalone TruffleStar evaluator, see the [integer and range profiles](standalone.md). The measurements here are end-to-end Banda commands on macOS ARM64. Each paired run alternates independent servers on matching unchanged builds, BUILD edits and module edits in a pinned TruffleCEL workspace. TruffleCEL was held out of PGO training.

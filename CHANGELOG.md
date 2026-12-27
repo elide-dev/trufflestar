@@ -4,6 +4,12 @@
 
 This candidate is under evaluation. [Preview 6](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6) remains the published version.
 
+- Added [constrained BUILD evaluation](integration/bazel/sandbox.md) for one explicitly selected package and Truffle statement probes for the standalone language. A new check verifies the Bazel sandbox used to run an action.
+- Tuned [Netty release settings](integration/native/README.md#netty-release-settings) and added a native memory comparison for the Bemo preview. Diagnostic daemons can override leak tracking at startup.
+- Disabled assertions in optimized native builds, dropped two direct macOS client dependencies and added [optional fixed-address linking](integration/native/README.md#executable-startup) for Linux.
+- Fixed a macOS daemon crash when the suspension monitor delivered a resume event. The [daemon check](integration/native/check-daemon) now sends `SIGCONT` to its private server before editing a loaded module.
+- Linked [Unix JNI and Zstandard](integration/native/README.md#static-jni) into the optimized Elide LLVM server on Apple silicon and Linux. The native check writes a compact execution log with both library extraction paths blocked.
+- Preallocated bounded single-range list comprehensions in standalone TruffleStar. Added [CodSpeed comparisons](integration/native/results/instructions/profile-guided.md), an opt-in Bemo gzip path for small JSON profiles, and offline [digest](integration/native/check-digests) and [gRPC TLS](integration/native/check-tls) checks.
 - Updated the GraalVM SDK, Java libraries and GraalPy parser to [Elide 25.7.0-elide.17](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) and Elide LLVM to 2026.12.5.
 - Extended TruffleStar to all resolved Starlark programs in workspace mode, including REPO.bazel and file and inline `cquery` formatters. The `.bzl` selector and built-in evaluator opt-out still work.
 - Changed [Skyframe filesystem checks](integration/native/README.md#incremental-builds) to use up to eight host CPUs by default. Set `--experimental_fsvc_threads=200` for Bazel 9.4.0's previous limit. Added [CodSpeed comparisons](tools/codspeed#daemon-experiments) for worker counts, file watching, cold servers and disk-cache hits.
