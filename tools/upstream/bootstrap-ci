@@ -116,6 +116,7 @@ def main():
     parser.add_argument("platform", choices=TOOLS)
     parser.add_argument("work", type=Path)
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--release", help="Use the published binaries pinned on main")
     args = parser.parse_args()
     host, java, java_sha, triple, codspeed_sha = TOOLS[args.platform]
     if release_matrix.host_name() != host:
@@ -126,7 +127,13 @@ def main():
     isolate(work, jdk, mac)
     binaries = work / "bin"
     stock, banda = binaries / "bazel", binaries / "bazel-native"
-    if mac:
+    if args.release:
+        sys.path.insert(0, str(HERE.parent / "banda"))
+        from benchmark_release import release
+
+        release_matrix.fetch(work, BOOTSTRAP, binary_only=True)
+        shutil.copy2(release(work, args.release, host), banda)
+    elif mac:
         build_macos(work, banda)
     else:
         # Only the two executables from the caller's verified build are used.

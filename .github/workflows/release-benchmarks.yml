@@ -8,6 +8,11 @@ on:
         type: choice
         options: [macos-arm64, linux-amd64, both]
         default: macos-arm64
+      suite:
+        description: Fixtures compare two releases. Upstream runs the Java and Kotlin projects.
+        type: choice
+        options: [fixtures, upstream]
+        default: fixtures
       tag:
         description: Published TruffleStar tag with a reviewed checksum pin on main
         type: string
@@ -36,6 +41,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify downloads and run first, unchanged and incremental builds
+        if: inputs.suite == 'fixtures'
         shell: bash
         env:
           TAG: ${{ inputs.tag }}
@@ -44,10 +50,23 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
           python3 tools/banda/benchmark_release.py "$RUNNER_TEMP/replay" --tag "$TAG" --baseline "$BASELINE"
           tools/report-bench "$RUNNER_TEMP/replay/build.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare published binaries on the upstream Java and Kotlin corpus
+        if: inputs.suite == 'upstream'
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          HOST: ${{ matrix.platform }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
+          tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" --release "$TAG"
+          cat "$RUNNER_TEMP/work/report/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: published-${{ matrix.platform }}
-          path: ${{ runner.temp }}/replay/*.json
+          path: |
+            ${{ runner.temp }}/replay/*.json
+            ${{ runner.temp }}/work/report/results.json
+            ${{ runner.temp }}/work/report/summary.md
           if-no-files-found: error
           retention-days: 90
