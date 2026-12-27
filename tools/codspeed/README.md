@@ -151,13 +151,13 @@ tools/codspeed/banda --binary "$bin" --project dist/heldout.tar.gz \
 
 ### Idle memory and the next edit
 
-On macOS, use the same TruffleCEL archive to compare Bazel’s idle tasks with `--noidle_server_tasks`. The script starts a fresh pair of servers four times, alternates order and retains separate output bases. Each server handles the same burst of edits. The driver samples resident memory and retired instructions before and after 12 seconds of inactivity. It requires exactly one new idle GC message on the enabled side and none on the disabled side.
+On macOS, use the same TruffleCEL archive to compare Bazel’s idle tasks with `--noidle_server_tasks`. The script starts a fresh pair of servers four times, alternates order and retains separate output bases. Each server handles the same burst of edits. The driver samples resident memory, Darwin physical footprint and retired instructions before and after 12 seconds of inactivity. It requires exactly one idle GC event on the enabled side and none on the disabled side. Bazel can buffer these records until the next command. The driver reads the flushed log and matches its UTC timestamps to the idle window.
 
 ```sh
 tools/codspeed/idle --binary "$BANDA" --project "$PROJECT" --output dist/idle
 ```
 
-The wait is outside the timed window. Each local CodSpeed profile contains one subsequent module edit per daemon. The script checks PIDs and outputs and writes `idle.json` with RSS, instructions, collection markers and elapsed times. Inspect individual pairs. Four observations are too few to estimate a tail percentile. This experiment switches all Bazel idle tasks together.
+The wait is outside the timed window. Each local CodSpeed profile contains one subsequent module edit per daemon. The script checks PIDs and outputs and writes `idle.json` with RSS, physical footprint, instructions, collection markers and elapsed times. The final memory snapshot follows the paired run and profiler cleanup. Inspect individual pairs. Four observations are too few to estimate a tail percentile. This experiment switches all Bazel idle tasks together.
 
 ### Local gRPC buffers and leak detection
 

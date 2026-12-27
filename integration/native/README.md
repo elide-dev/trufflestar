@@ -57,6 +57,8 @@ Disk-cache hits keep Bazel’s per-reference timestamp checks. To try [reusing s
 
 ### Daemon memory
 
+Keep Bazel’s idle tasks enabled for interactive use. The [paired idle test](results/memory/README.md#memory-after-an-idle-period) records the RSS, physical footprint and instruction cost after a 12-second pause and the first module edit after it.
+
 Bazel starts many short-lived workers during incremental builds. A large initial allocation buffer per thread can drive up heap commitment even when little live data survives collection. The Shenandoah image sets `-R:TLABSize=32768` in both training and production builds. Heap sizing, the collector's adaptive heuristics and Bazel's idle collection policy stay at their defaults. This setting also applies to batch commands. Windows Serial and experimental G1 keep their own buffer defaults.
 
 Inspect the running daemon without requesting a collection. Use a separate output base to try a different initial buffer.

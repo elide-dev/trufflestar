@@ -36,22 +36,32 @@ class IdleTest(unittest.TestCase):
             self.logs[flag].write_text("[Idle GC] from a previous command\n")
 
     def window(self, *markers):
-        def sleeping(seconds):
-            self.assertEqual(seconds, 12)
+        def resume():
+            with self.logs[ON].open("a") as log:
+                log.write("251231 23:59:59.777:I [Idle GC] from earlier\n")
+                log.write("260101 00:00:15.777:I [Idle GC] after idle window\n")
             for flag in markers:
                 with self.logs[flag].open("a") as log:
-                    log.write("[Idle GC] used: 100MB -> 90MB\n")
+                    log.write("260101 00:00:10.123:I [Idle GC] used: 100MB -> 90MB\n")
 
-        counters = [(100, 300), (90, 50), (70, 500), (91, 50)]
+        counters = [(100, 300, 95), (90, 50, 80), (70, 500, 55), (91, 50, 82)]
         with (
-            patch.object(idle.time, "sleep", sleeping),
-            patch.object(idle, "_darwin", side_effect=counters),
+            patch.object(idle.time, "sleep") as sleep,
+            patch.object(
+                idle.time,
+                "time_ns",
+                side_effect=[1767225600 * 10**9, 1767225612 * 10**9],
+            ),
+            patch.object(idle, "darwin_task", side_effect=counters),
         ):
-            return idle.idle_window(self.servers)
+            rows, _ = idle.idle_window(self.servers, resume)
+            sleep.assert_called_once_with(12)
+            return rows
 
     def test_window_excludes_old_markers(self):
         rows = self.window(ON)
         self.assertEqual(rows[ON]["resident_bytes_delta"], -30)
+        self.assertEqual(rows[ON]["phys_footprint_after"], 55)
         self.assertEqual(rows[ON]["idle_instructions"], 200)
         self.assertEqual(rows[OFF]["idle_instructions"], 0)
         for markers in ((), (OFF,), (ON, OFF), (ON, ON)):
@@ -60,7 +70,7 @@ class IdleTest(unittest.TestCase):
 
     def test_missing_counters_or_restarted_server(self):
         work, pid = self.servers[ON]
-        with patch.object(idle, "_darwin", return_value=(100, 0)):
+        with patch.object(idle, "darwin_task", return_value=(100, 0, 10)):
             with self.assertRaisesRegex(ValueError, "counters"):
                 idle.snapshot(work, pid)
             with self.assertRaisesRegex(ValueError, "changed"):
@@ -138,11 +148,15 @@ class IdleTest(unittest.TestCase):
         ]
         with (
             patch.object(idle, "project_cases", fake_project),
-            patch.object(idle, "idle_window", return_value={ON: {}, OFF: {}}),
+            patch.object(
+                idle,
+                "idle_window",
+                side_effect=lambda servers, resume: ({ON: {}, OFF: {}}, resume()),
+            ),
             patch.object(idle, "collect", lambda pids, run: run()),
             patch.object(idle.subprocess, "run", side_effect=fake_run) as run,
             patch.object(idle, "summarize", return_value=stats),
-            patch.object(idle, "snapshot"),
+            patch.object(idle, "snapshot", return_value=(100, 50, 25)),
         ):
             for flag in idle.FLAGS:
                 output = self.folder / flag[2:] / "bazel-bin"

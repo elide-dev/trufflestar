@@ -1,0 +1,261 @@
+{
+  "binary_sha256": "f7b475cad84cbdce2ae70481571fd93b81163ca87a96af81050bf6bc6782a3d6",
+  "bazel": "9.4.0-trufflestar.7",
+  "elide": "25.7.0-elide.17",
+  "host": "Apple M5 Max, macOS 26.6.2 arm64",
+  "codspeed": "5.8.3, local walltime with profiler",
+  "project": "TruffleCEL b2d861b04420fa6640a98fe9a3390358fb4d76a7",
+  "idle_seconds": 12,
+  "series": [
+    {
+      "description": "Initial paired idle test",
+      "pairs": [
+        {
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "resident_bytes_before": 207634432,
+            "resident_bytes_after": 117424128,
+            "resident_bytes_delta": -90210304,
+            "idle_instructions": 557225133,
+            "pid": 4102,
+            "position": 1,
+            "resume_ns": 93751500.0,
+            "resume_instructions": 213619175,
+            "max_sample_gap_ns": 3891125
+          },
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "resident_bytes_before": 219250688,
+            "resident_bytes_after": 83394560,
+            "resident_bytes_delta": -135856128,
+            "idle_instructions": 37580358,
+            "pid": 4504,
+            "position": 2,
+            "resume_ns": 61908542.0,
+            "resume_instructions": 194728148,
+            "max_sample_gap_ns": 3831667
+          }
+        },
+        {
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "resident_bytes_before": 208338944,
+            "resident_bytes_after": 84819968,
+            "resident_bytes_delta": -123518976,
+            "idle_instructions": 31031285,
+            "pid": 7242,
+            "position": 1,
+            "resume_ns": 51292417.0,
+            "resume_instructions": 189589959,
+            "max_sample_gap_ns": 3895125
+          },
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "resident_bytes_before": 216612864,
+            "resident_bytes_after": 117719040,
+            "resident_bytes_delta": -98893824,
+            "idle_instructions": 450865159,
+            "pid": 7533,
+            "position": 2,
+            "resume_ns": 70965708.0,
+            "resume_instructions": 206259777,
+            "max_sample_gap_ns": 3834541
+          }
+        },
+        {
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "resident_bytes_before": 172769280,
+            "resident_bytes_after": 123568128,
+            "resident_bytes_delta": -49201152,
+            "idle_instructions": 410140425,
+            "pid": 10057,
+            "position": 1,
+            "resume_ns": 36391666.0,
+            "resume_instructions": 195943307,
+            "max_sample_gap_ns": 3807292
+          },
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "resident_bytes_before": 207847424,
+            "resident_bytes_after": 207847424,
+            "resident_bytes_delta": 0,
+            "idle_instructions": 34912097,
+            "pid": 10376,
+            "position": 2,
+            "resume_ns": 37112417.0,
+            "resume_instructions": 169445138,
+            "max_sample_gap_ns": 3797750
+          }
+        },
+        {
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "resident_bytes_before": 220250112,
+            "resident_bytes_after": 220250112,
+            "resident_bytes_delta": 0,
+            "idle_instructions": 30695416,
+            "pid": 13146,
+            "position": 1,
+            "resume_ns": 37038792.0,
+            "resume_instructions": 171002781,
+            "max_sample_gap_ns": 3806292
+          },
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "resident_bytes_before": 216367104,
+            "resident_bytes_after": 143900672,
+            "resident_bytes_delta": -72466432,
+            "idle_instructions": 409200946,
+            "pid": 13275,
+            "position": 2,
+            "resume_ns": 38479708.0,
+            "resume_instructions": 199672255,
+            "max_sample_gap_ns": 3851375
+          }
+        }
+      ]
+    },
+    {
+      "description": "Repeat with Darwin physical footprint counters and post-resume snapshots",
+      "pairs": [
+        {
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "phys_footprint_before": 134988784,
+            "phys_footprint_after": 60703680,
+            "resident_bytes_before": 216072192,
+            "resident_bytes_after": 142065664,
+            "resident_bytes_delta": -74006528,
+            "idle_instructions": 396286484,
+            "pid": 16069,
+            "position": 1,
+            "resident_bytes_resumed": 152846336,
+            "phys_footprint_resumed": 71484352,
+            "resume_ns": 38038750.0,
+            "resume_instructions": 194828202,
+            "max_sample_gap_ns": 3821917
+          },
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "phys_footprint_before": 135545864,
+            "phys_footprint_after": 135529480,
+            "resident_bytes_before": 216645632,
+            "resident_bytes_after": 216645632,
+            "resident_bytes_delta": 0,
+            "idle_instructions": 31381783,
+            "pid": 16421,
+            "position": 2,
+            "resident_bytes_resumed": 216678400,
+            "phys_footprint_resumed": 135562248,
+            "resume_ns": 37419875.0,
+            "resume_instructions": 171411868,
+            "max_sample_gap_ns": 3806542
+          }
+        },
+        {
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "phys_footprint_before": 134104048,
+            "phys_footprint_after": 134087664,
+            "resident_bytes_before": 215351296,
+            "resident_bytes_after": 215351296,
+            "resident_bytes_delta": 0,
+            "idle_instructions": 30697889,
+            "pid": 18952,
+            "position": 1,
+            "resident_bytes_resumed": 215351296,
+            "phys_footprint_resumed": 134087664,
+            "resume_ns": 37269459.0,
+            "resume_instructions": 167906640,
+            "max_sample_gap_ns": 3847042
+          },
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "phys_footprint_before": 137741344,
+            "phys_footprint_after": 62489608,
+            "resident_bytes_before": 218759168,
+            "resident_bytes_after": 143769600,
+            "resident_bytes_delta": -74989568,
+            "idle_instructions": 405943725,
+            "pid": 19013,
+            "position": 2,
+            "resident_bytes_resumed": 154484736,
+            "phys_footprint_resumed": 73204744,
+            "resume_ns": 36959125.0,
+            "resume_instructions": 194060898,
+            "max_sample_gap_ns": 3808500
+          }
+        },
+        {
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "phys_footprint_before": 134611952,
+            "phys_footprint_after": 61637616,
+            "resident_bytes_before": 215826432,
+            "resident_bytes_after": 143097856,
+            "resident_bytes_delta": -72728576,
+            "idle_instructions": 397724536,
+            "pid": 21526,
+            "position": 1,
+            "resident_bytes_resumed": 154025984,
+            "phys_footprint_resumed": 72565744,
+            "resume_ns": 36773333.0,
+            "resume_instructions": 196123171,
+            "max_sample_gap_ns": 3814500
+          },
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "phys_footprint_before": 135431152,
+            "phys_footprint_after": 135414768,
+            "resident_bytes_before": 216514560,
+            "resident_bytes_after": 216514560,
+            "resident_bytes_delta": 0,
+            "idle_instructions": 31267154,
+            "pid": 21821,
+            "position": 2,
+            "resident_bytes_resumed": 216547328,
+            "phys_footprint_resumed": 135447536,
+            "resume_ns": 37189791.0,
+            "resume_instructions": 164825862,
+            "max_sample_gap_ns": 3830833
+          }
+        },
+        {
+          "--noidle_server_tasks": {
+            "idle_gc": false,
+            "phys_footprint_before": 137167856,
+            "phys_footprint_after": 137151472,
+            "resident_bytes_before": 218300416,
+            "resident_bytes_after": 218300416,
+            "resident_bytes_delta": 0,
+            "idle_instructions": 31953819,
+            "pid": 24302,
+            "position": 1,
+            "resident_bytes_resumed": 218333184,
+            "phys_footprint_resumed": 137184240,
+            "resume_ns": 38689500.0,
+            "resume_instructions": 169122289,
+            "max_sample_gap_ns": 3841791
+          },
+          "--idle_server_tasks": {
+            "idle_gc": true,
+            "phys_footprint_before": 133809160,
+            "phys_footprint_after": 62211080,
+            "resident_bytes_before": 214892544,
+            "resident_bytes_after": 143540224,
+            "resident_bytes_delta": -71352320,
+            "idle_instructions": 403399692,
+            "pid": 24406,
+            "position": 2,
+            "resident_bytes_resumed": 154157056,
+            "phys_footprint_resumed": 72827912,
+            "resume_ns": 39719458.0,
+            "resume_instructions": 194299363,
+            "max_sample_gap_ns": 3827584
+          }
+        }
+      ]
+    }
+  ]
+}

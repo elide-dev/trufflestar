@@ -6,6 +6,27 @@
 
 Each point is the largest sampled server RSS in a cycle of three commands. The table below uses the individual commands. [Run A](paired.json) started with the tuned build and [run B](reverse.json) with the previous build. Both alternated which daemon went first on each cycle. The comparison includes all 360 commands per binary.
 
+## Memory after an idle period
+
+**Keep Bazel’s idle tasks enabled.** In [eight local pairs](idle.json), leaving the server idle for 12 seconds saved a median **70.57 MiB of RSS** at a cost of **375.24 million extra daemon instructions** during the pause. The next module edit took a median **0.82 ms longer** and retired **25.67 million more daemon instructions**. The two slowest pairs had first-edit differences of 31.84 and 19.67 ms. Eight pairs cannot establish a tail latency estimate.
+
+| Median | Idle tasks on | Idle tasks off | Paired difference, on minus off |
+| --- | ---: | ---: | ---: |
+| RSS before pause, MiB | 205.95 | 206.55 | −1.95 |
+| RSS after pause, MiB | 135.98 | 205.93 | −70.57 |
+| Idle instructions, millions | 407.57 | 31.32 | +375.24 |
+| Next edit, ms | 38.26 | 37.34 | +0.82 |
+| Next edit instructions, millions | 196.03 | 170.22 | +25.67 |
+| Physical footprint before pause, MiB¹ | 128.56 | 129.21 | −0.66 |
+| Physical footprint after pause, MiB¹ | 59.06 | 129.20 | −70.86 |
+| Physical footprint after both edits, MiB¹ | 69.33 | 129.23 | −60.54 |
+
+¹ The first four pairs recorded RSS and instructions. In the first two, even the disabled daemon’s RSS fell below 81 MiB. We kept those pairs and repeated four with [Darwin’s physical footprint](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/task.c), which accounts for compressed private memory. The enabled server had a smaller physical footprint after every pause in the repeat. Each paired difference is the median of the individual differences.
+
+The [idle harness](../../../../tools/codspeed/README.md#idle-memory-and-the-next-edit) used a single macOS ARM64 Preview 7 binary with Shenandoah, static JNI, the pinned Bemo preview and mimalloc. Each pair starts separate daemons with the same TruffleCEL inputs. Each set of four alternates order and reuses its two output bases. The profiler times one validated module edit per daemon after the pause. The driver samples each daemon’s instruction counter around that command. It checks that the same PID serves the edits and that only the enabled side logs an idle collection within the window. Bazel can flush the record during the next command, so the driver uses the logged UTC event time. An earlier attempt that checked for the record before the next command stopped before sampling.
+
+Bazel’s [idle task](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/server/GcAndInternerShrinkingIdleTask.java) waits ten seconds when retaining build state. Switching off `--idle_server_tasks` disables other idle work too. The comparison measures that whole policy. A continuous build loop and a developer pausing between edits can have different priorities. This result supports retaining the current delay on this host.
+
 ## Incremental builds
 
 | Command | Median RSS, MiB | Median wall, ms | p95 wall, ms | Median instructions, millions | Tuned faster |

@@ -3,6 +3,7 @@
 
 import argparse
 from contextlib import ExitStack
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import shlex
@@ -17,7 +18,7 @@ from daemon_metrics import collect, summarize
 from project import project_cases
 
 from bench_host import digest
-from bench_metrics import _darwin
+from bench_metrics import darwin_task
 from bench_project import REV
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,19 +29,24 @@ IDLE_SECONDS = 12
 def snapshot(work, pid):
     if int((work / "output/server/server.pid.txt").read_text()) != pid:
         raise ValueError("Daemon changed during idle experiment")
-    rss, instructions = _darwin(pid)
-    if rss <= 0 or instructions <= 0:
+    rss, instructions, footprint = darwin_task(pid)
+    if min(rss, instructions, footprint) <= 0:
         raise ValueError("Missing Darwin task counters")
-    return rss, instructions
+    return rss, instructions, footprint
 
 
-def idle_window(servers):
+def idle_window(servers, resume):
     # Only count new records in this interval. Output bases survive daemon restarts.
     logs = {flag: work / "output/java.log" for flag, (work, _) in servers.items()}
     initial = {flag: log.stat() for flag, log in logs.items()}
+    start_ms = time.time_ns() // 1_000_000
     before = {flag: snapshot(*server) for flag, server in servers.items()}
     time.sleep(IDLE_SECONDS)
     after = {flag: snapshot(*server) for flag, server in servers.items()}
+    end_ms = time.time_ns() // 1_000_000
+    # SimpleLogHandler buffers records. The next command flushes the previous
+    # idle task. Select records by their UTC event time, not the flush time.
+    samples = resume()
     rows = {}
     for flag, log in logs.items():
         end = log.stat()
@@ -48,21 +54,32 @@ def idle_window(servers):
             raise ValueError(f"{flag}: log changed during idle window")
         with log.open("rb") as stream:
             stream.seek(initial[flag].st_size)
-            markers = stream.read().count(b"[Idle GC]")
+            markers = 0
+            for line in stream:
+                if b"[Idle GC]" in line:
+                    event = datetime.strptime(
+                        line[:19].decode("ascii"), "%y%m%d %H:%M:%S.%f"
+                    )
+                    stamp_ms = round(
+                        event.replace(tzinfo=timezone.utc).timestamp() * 1000
+                    )
+                    markers += start_ms <= stamp_ms <= end_ms
         if markers != int(flag == FLAGS[0]):
             raise ValueError(f"{flag}: unexpected [Idle GC] count {markers}")
-        rss, instructions = before[flag]
-        current, total = after[flag]
+        rss, instructions, charged = before[flag]
+        current, total, retained = after[flag]
         if total < instructions:
             raise ValueError("Daemon instruction counter regressed")
         rows[flag] = {
             "idle_gc": bool(markers),
+            "phys_footprint_before": charged,
+            "phys_footprint_after": retained,
             "resident_bytes_before": rss,
             "resident_bytes_after": current,
             "resident_bytes_delta": current - rss,
             "idle_instructions": total - instructions,
         }
-    return rows
+    return rows, samples
 
 
 def measure(folder, servers, commands):
@@ -109,15 +126,15 @@ def measure(folder, servers, commands):
             check=True,
         )
 
-    rows = idle_window(servers)
-    samples = collect({flag: pid for flag, (_, pid) in servers.items()}, run)
+    pids = {flag: pid for flag, (_, pid) in servers.items()}
+    rows, samples = idle_window(servers, lambda: collect(pids, run))
     stats = summarize(profile, samples, single=True)
     if [case["name"] for case in stats] != list(servers):
         raise ValueError("Unexpected CodSpeed case order")
     for position, case in enumerate(stats, 1):
         flag = case["name"]
         work, pid = servers[flag]
-        snapshot(work, pid)
+        rss, _, footprint = snapshot(work, pid)
         workspace, _ = commands[flag]
         expected = (
             (work / "expected").read_bytes().replace(b"module-0|", b"module-1|", 1)
@@ -127,6 +144,8 @@ def measure(folder, servers, commands):
         rows[flag].update(
             pid=pid,
             position=position,
+            resident_bytes_resumed=rss,
+            phys_footprint_resumed=footprint,
             resume_ns=case["median_ns"],
             resume_instructions=case["daemon_instructions"],
             max_sample_gap_ns=case["max_sample_gap_ns"],

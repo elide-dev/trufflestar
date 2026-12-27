@@ -27,14 +27,21 @@ _LIBC = ctypes.CDLL(None, use_errno=True)
 _INTERVAL = 0.010
 
 
-def _darwin(pid):
+def darwin_task(pid):
     # sys/resource.h, rusage_info_v4: a 16-byte UUID and 35 uint64_t fields.
     # ri_resident_size is in bytes. ri_instructions excludes ri_child_* usage.
     usage = (ctypes.c_uint64 * 37)()
     if _LIBC.proc_pid_rusage(pid, 4, ctypes.byref(usage)) != 0:
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error))
-    return usage[8], usage[31]
+    # ri_phys_footprint is the process footprint charged by Darwin, including
+    # compressed private pages that need not be present in ri_resident_size.
+    return usage[8], usage[31], usage[9]
+
+
+def _darwin(pid):
+    rss, instructions, _ = darwin_task(pid)
+    return rss, instructions
 
 
 def _linux_rss(pid):
