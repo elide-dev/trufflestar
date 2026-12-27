@@ -8,7 +8,8 @@ import tempfile
 
 
 def check(binary, root, stock):
-    workspace = root / "app"
+    # Force the client and server to agree on a non-ASCII working directory.
+    workspace = root / "café"
     workspace.mkdir()
     (workspace / "MODULE.bazel").touch()
     (workspace / "BUILD.bazel").write_text(
@@ -107,6 +108,7 @@ def check(binary, root, stock):
         "--trufflestar-arg=literal",
         "",
         "two words",
+        "résumé-星",
         "--",
         "-Dafter=1",
     ]

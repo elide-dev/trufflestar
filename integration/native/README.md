@@ -179,6 +179,10 @@ The first check compares the direct and cells routes with Bazel on the JVM, incl
 
 ### Netty release settings
 
+For Bazel 9.4.0, the [native debug server](debug-loopback.patch) binds the experimental Starlark debugger to `127.0.0.1`. The [VS Code build debugger](../../editors/vscode#debug-a-banda-build) runs in the workspace extension host and connects locally. Older binaries may bind all interfaces. The protocol allows evaluating expressions and has no authentication.
+
+The [POSIX argv patch](posix-argv.patch) preserves the bytes delivered by Native Image with `-H:DefaultCharset=ISO-8859-1`. Re-encoding them as UTF-8 at startup corrupts non-ASCII workspace paths and can make a daemon reject its own client’s working directory. [check-arguments](check-arguments) exercises both startup modes in a Unicode workspace and checks the arguments received by an executable. Windows uses its own launcher conversion.
+
 For images built with `--release-files`, [NativeBazel](NativeBazel.java) disables Netty leak tracking before opening channels. This is a process-wide choice, including outbound clients. [Netty 4.2.22](https://netty.io/4.2/xref/io/netty/util/ResourceLeakDetector.html) normally samples allocations at `SIMPLE`. Disabling the detector removes its leak reports. Reference counting and the Bemo backend’s own allocation accounting remain active.
 
 Use a separate daemon for diagnostics. Pass `--host_jvm_args=-Dio.netty.leakDetection.level=simple` for sampling, `advanced` for sampled access records or `paranoid` to track every allocation that uses the detector. See [the level definitions](https://netty.io/4.2/api/io/netty/util/ResourceLeakDetector.Level.html). The launcher reapplies the property at startup because Netty classes can initialize in the image builder. The current key takes precedence over `io.netty.leakDetectionLevel`. Invalid values select `SIMPLE`.

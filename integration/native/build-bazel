@@ -65,6 +65,8 @@ def extract(archive, fork, *, bemo=False, strict=False):
         BRIDGE / "package-loading.patch",
         BRIDGE / "resolved.patch",
         HERE / "server.patch",
+        *([HERE / "debug-loopback.patch"] if VERSION == "9.4.0" else []),
+        *([HERE / "posix-argv.patch"] if VERSION == "9.4.0" and not WINDOWS else []),
         HERE / "project-options.patch",
         *(
             [HERE / "darwin-scan.patch"]
@@ -290,6 +292,10 @@ def compile_server(
         raise SystemExit("Static JNI requires both Bazel and zstd-jni archives")
     entry_point = "StaticBazel" if static_jni else "NativeBazel"
     sources = [HERE / "StaticBazel.java", HERE / "JniLoader.java"] if static_jni else []
+    if VERSION == "9.4.0":
+        sources.append(lib / "starlarkdebug/server/StarlarkDebugServer.java")
+        if not WINDOWS:
+            sources.append(lib / "runtime/BlazeRuntime.java")
     if TUNE_SKYFRAME_AND_CACHE and not WINDOWS:
         sources.append(lib / "skyframe/LocalDiffAwareness.java")
     if TUNE_SKYFRAME_AND_CACHE:

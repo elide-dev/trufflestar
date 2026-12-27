@@ -1,0 +1,14 @@
+--- a/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
++++ b/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
+@@ -913,6 +913,9 @@
+       Iterable<BlazeService> blazeServices,
+       String[] args) {
+-    // Transform args into Bazel's internal string representation.
+-    args = Arrays.stream(args).map(StringEncoding::platformToInternal).toArray(String[]::new);
++    // The POSIX Native Image launcher decodes argv using the image's default charset.
++    // With Latin-1 these strings already hold Bazel's raw bytes, including UTF-8 paths.
++    if (!java.nio.charset.Charset.defaultCharset().equals(ISO_8859_1)) {
++      args = Arrays.stream(args).map(StringEncoding::platformToInternal).toArray(String[]::new);
++    }
+     setupUncaughtHandlerAtStartup(args);
+     ImmutableList<BlazeModule> blazeModules = createBlazeModules(blazeModuleClasses);
