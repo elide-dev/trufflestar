@@ -267,8 +267,14 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         "-J-XX:NewRatio=4",
         "-J--sun-misc-unsafe-memory-access=allow",
         "--initialize-at-build-time=dev.trufflestar,io.netty.util.internal.shaded.org.jctools,"
-        # Only the empty target cache is initialized here. Each frame and
-        # selector comes from the running server.
+        # Compiled integer addition needs StarlarkInt initialized before the
+        # first guest call. Its small integer table contains no host state.
+        + "net.starlark.java.eval.StarlarkInt,"
+        + "net.starlark.java.eval.StarlarkInt$Int32,"
+        + "net.starlark.java.eval.StarlarkInt$Int64,"
+        + "net.starlark.java.eval.StarlarkInt$Big,"
+        + "net.starlark.java.eval.StarlarkInt$Overflow,"
+        # Initialize the empty target cache. Frames and selectors stay live.
         + "net.starlark.java.syntax.TokenKind,"
         + "net.starlark.java.eval.TruffleEvaluator,"
         + "net.starlark.java.eval.TruffleEvaluator$Block,"

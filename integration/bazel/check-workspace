@@ -51,7 +51,43 @@ def prepare(base):
         shutil.copytree(FIXTURE / name, folder)
         (folder / "BUILD.in").rename(folder / "BUILD.bazel")
     shutil.copy2(FIXTURE / "MODULE.bazel.in", workspace / "MODULE.bazel")
+    # //app:report depends on //lib:node through this repository default.
+    (workspace / "REPO.bazel").write_text(
+        'repo(default_visibility = ["//visibility:public"])\n'
+    )
+    (workspace / "formatter.cquery").write_text(
+        'def format(target):\n    return "file:" + target.label.name\n'
+    )
     return workspace, registry
+
+
+def check_formatters(run, target):
+    def format_target(option):
+        return run("cquery", "--output=starlark", "--starlark:" + option, target)
+
+    label, _ = format_target("file=formatter.cquery")
+    if label.strip() != "file:report":
+        raise RuntimeError(f"Unexpected formatter output: {label!r}")
+
+    # Bazel gives each formatter 500,000 steps. Seven fixed steps and three
+    # per addition put the first expression one step below the limit.
+    count, _ = format_target("expr=len([i + 1 for i in range(166664)])")
+    if count.strip() != "166664":
+        raise RuntimeError(f"Unexpected expression output: {count!r}")
+    # Unary plus adds exactly one step. cquery reports errors per target.
+    result, stderr = format_target("expr=+len([i + 1 for i in range(166664)])")
+    frame = re.search(
+        r'File "--starlark:expr", line \d+, column \d+, in format', stderr
+    )
+    if (
+        result
+        or not frame
+        or "Starlark computation cancelled: too many steps" not in stderr
+    ):
+        raise RuntimeError(
+            f"Unexpected step limit result: {result!r}\n{stderr[-1100:]}"
+        )
+    return label, count, frame.group()
 
 
 def exercise(base, workspace, registry, mode, launcher):
@@ -119,6 +155,7 @@ def exercise(base, workspace, registry, mode, launcher):
                     )
         results["lock"] = json.loads(lock.read_text())
         results["cquery"], _ = run("cquery", "--output=label", f"deps({target},1)")
+        results["formatters"] = check_formatters(run, target)
         results["aquery"], _ = run(
             "aquery", "--output=text", "--include_file_write_contents", target
         )
@@ -154,6 +191,16 @@ def exercise(base, workspace, registry, mode, launcher):
                 'load("//lib:shared.bzl", "FROZEN")\nFROZEN.append(1)\n',
                 "frozen",
             ),
+            (
+                "unbound",
+                'load("//lib:expressions.bzl", "maybe_unbound")\nmaybe_unbound(False)\n',
+                "local variable 'x' is referenced before assignment",
+            ),
+            (
+                "operator",
+                'load("//lib:expressions.bzl", "add")\nadd(1, "s")\n',
+                "unsupported binary operation: int + string",
+            ),
         ]:
             app.write_text(source)
             _, stderr = run("query", "//app:all", error=True)
@@ -174,8 +221,18 @@ def exercise(base, workspace, registry, mode, launcher):
         log = output / "server/jvm.out"
         if log.exists():
             trace += "\n" + log.read_text(errors="replace")
-        if mode in ("disabled", "bzl") and "app/BUILD.bazel%" in trace:
-            raise RuntimeError(f"{mode} unexpectedly evaluated BUILD with TruffleStar")
+        for marker in (
+            "app/BUILD.bazel%",
+            "lib/BUILD.bazel%",
+            "MODULE.bazel%",
+            "workspace/REPO.bazel%<toplevel>",
+            "formatter.cquery%<toplevel>",
+            "formatter.cquery%format",
+            "--starlark:expr%<toplevel>",
+            "--starlark:expr%format",
+        ):
+            if (marker in trace) != (mode == "workspace"):
+                raise RuntimeError(f"{mode} unexpected activation for {marker}")
         if mode == "disabled" and "shared.bzl%<toplevel>" in trace:
             raise RuntimeError("TruffleStar opt-out ignored")
         if mode in ("workspace", "bzl"):
@@ -185,19 +242,13 @@ def exercise(base, workspace, registry, mode, launcher):
                 "defs.bzl%_emit",
                 "defs.bzl%_inspect",
                 "defs.bzl%_configure",
+                "expressions.bzl%check_expressions",
+                "expressions.bzl%add",
                 "repos.bzl%_extension",
                 "repos.bzl%_repository",
             ):
                 if required not in trace:
                     raise RuntimeError(f"{mode} missing {required}\n" + trace[-1200:])
-            if mode == "workspace":
-                for required in (
-                    "app/BUILD.bazel%",
-                    "lib/BUILD.bazel%",
-                    "MODULE.bazel%",
-                ):
-                    if required not in trace:
-                        raise RuntimeError("missing " + required)
         print(mode, results["artifact"], results["steps"], "steps", flush=True)
         return results
     finally:

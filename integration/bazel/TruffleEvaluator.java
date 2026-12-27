@@ -6,6 +6,7 @@ import com.oracle.truffle.api.nodes.ControlFlowException;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
 import dev.trufflestar.ResolvedProgram;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import net.starlark.java.eval.StarlarkThread.Frame;
@@ -20,12 +21,10 @@ final class TruffleEvaluator extends ResolvedProgram {
   private static final Cache<Resolver.Function> TARGETS = new Cache<>(512, TruffleEvaluator::new);
 
   static boolean selected(StarlarkFunction fn) {
-    String file = fn.getLocation().file();
-    boolean workspace = Boolean.getBoolean("trufflestar.workspace");
-    if (file.endsWith(".bzl")) return workspace || Boolean.getBoolean("trufflestar.bzl");
-    if (!workspace) return false;
-    String base = file.substring(file.lastIndexOf('/') + 1);
-    return base.equals("BUILD") || base.equals("BUILD.bazel") || base.equals("MODULE.bazel");
+    // The resolver also produces programs for REPO.bazel, module includes, cquery
+    // formatters and synthetic inputs. Their frame contract is the same as a BUILD file's.
+    return Boolean.getBoolean("trufflestar.workspace")
+        || (Boolean.getBoolean("trufflestar.bzl") && fn.getLocation().file().endsWith(".bzl"));
   }
 
   static Object execute(Frame fr, Resolver.Function fn) throws EvalException, InterruptedException {
@@ -45,6 +44,9 @@ final class TruffleEvaluator extends ResolvedProgram {
     }
   }
 
+  // Trace is a daemon startup option. Read it when lowering, never in a compiled loop.
+  private final boolean tracing = Boolean.getBoolean("trufflestar.trace");
+
   @Child private Block body;
 
   private TruffleEvaluator(Resolver.Function fn) {
@@ -54,7 +56,7 @@ final class TruffleEvaluator extends ResolvedProgram {
 
   @TruffleBoundary
   private void trace() {
-    if (Boolean.getBoolean("trufflestar.trace")) System.err.println(getName());
+    System.err.println(getName());
   }
 
   @Override
@@ -65,7 +67,7 @@ final class TruffleEvaluator extends ResolvedProgram {
   @Override
   public Object execute(VirtualFrame frame) {
     Frame fr = (Frame) frame.getArguments()[0];
-    trace();
+    if (tracing) trace();
     try {
       body.run(fr);
       return fr.result;
@@ -74,8 +76,38 @@ final class TruffleEvaluator extends ResolvedProgram {
     }
   }
 
+  private static void count(Frame fr) throws EvalException {
+    if (++fr.thread.steps >= fr.thread.stepLimit) throw stepLimit();
+  }
+
   @TruffleBoundary
+  private static EvalException stepLimit() {
+    return new EvalException("Starlark computation cancelled: too many steps");
+  }
+
+  private static StarlarkInt add(StarlarkInt x, StarlarkInt y) {
+    // The pinned API keeps Int32 private. ZERO has that representation, so the
+    // guarded reads cannot throw. Widen before adding, including at MAX_VALUE.
+    Class<?> small = StarlarkInt.ZERO.getClass();
+    if (x.getClass() == small && y.getClass() == small)
+      return StarlarkInt.of((long) x.toIntUnchecked() + y.toIntUnchecked());
+    return addWide(x, y);
+  }
+
+  // Native Image excludes BigInteger operations from runtime compilation.
+  @TruffleBoundary
+  private static StarlarkInt addWide(StarlarkInt x, StarlarkInt y) {
+    return StarlarkInt.add(x, y);
+  }
+
   private static boolean truth(Object value) {
+    if (value instanceof Boolean b) return b;
+    if (value instanceof String s) return !s.isEmpty();
+    return otherTruth(value);
+  }
+
+  @TruffleBoundary
+  private static boolean otherTruth(Object value) {
     return Starlark.truth(value);
   }
 
@@ -109,6 +141,7 @@ final class TruffleEvaluator extends ResolvedProgram {
   private static final class Step extends Node {
     final Statement statement;
     @Child private Expr value;
+    @Child private Expr previous;
     @Child private Block first;
     @Child private Block second;
 
@@ -121,7 +154,9 @@ final class TruffleEvaluator extends ResolvedProgram {
       } else if (statement instanceof ForStatement loop) {
         value = new Expr(loop.getCollection());
         first = new Block(loop.getBody(), false);
-      } else if (statement instanceof AssignmentStatement assign && !assign.isAugmented()) {
+      } else if (statement instanceof AssignmentStatement assign
+          && (!assign.isAugmented() || assign.getLHS() instanceof Identifier)) {
+        if (assign.isAugmented()) previous = new Expr(assign.getLHS());
         value = new Expr(assign.getRHS());
       } else if (statement instanceof ExpressionStatement expr) {
         value = new Expr(expr.getExpression());
@@ -141,15 +176,34 @@ final class TruffleEvaluator extends ResolvedProgram {
     }
 
     TokenKind run(Frame fr) throws EvalException, InterruptedException {
-      // Def/load, augmented assignment, bare return and flow use Bazel's primitive operations.
+      // Keep compound l-values with Bazel so each index or field receiver is evaluated once.
       if (value == null) return primitive(fr);
-      before(fr);
+      if (fr.dbg == null) count(fr);
+      else before(fr);
       if (statement instanceof IfStatement) {
         Block chosen = truth(value.run(fr)) ? first : second;
         return chosen == null ? TokenKind.PASS : chosen.run(fr);
       }
-      if (statement instanceof ForStatement || statement instanceof AssignmentStatement)
-        return write(fr);
+      if (statement instanceof ForStatement loop) return iterate(fr, loop, value.run(fr));
+      if (statement instanceof AssignmentStatement assign) {
+        try {
+          Object left = previous == null ? null : previous.run(fr);
+          Object right = value.run(fr);
+          if (previous != null) {
+            right =
+                assign.getOperator() == TokenKind.PLUS
+                        && left instanceof StarlarkInt x
+                        && right instanceof StarlarkInt y
+                    ? add(x, y)
+                    : inPlace(fr, assign, left, right);
+          }
+          store(fr, assign, right);
+          return TokenKind.PASS;
+        } catch (EvalException e) {
+          assignmentError(fr, assign);
+          throw e;
+        }
+      }
       if (statement instanceof ReturnStatement) {
         fr.result = value.run(fr);
         return TokenKind.RETURN;
@@ -159,38 +213,46 @@ final class TruffleEvaluator extends ResolvedProgram {
     }
 
     @TruffleBoundary
-    private TokenKind write(Frame fr) throws EvalException, InterruptedException {
-      if (statement instanceof ForStatement loop) {
-        Object collection = value.run(fr);
-        Iterable<?> iterable;
-        try {
-          iterable = Starlark.toIterable(collection);
-        } catch (EvalException e) {
-          fr.setErrorLocation(loop.getCollection().getStartLocation());
-          throw e;
+    private static void assignmentError(Frame fr, AssignmentStatement assign) {
+      fr.setErrorLocation(assign.getOperatorLocation());
+    }
+
+    @TruffleBoundary
+    private static void store(Frame fr, AssignmentStatement assign, Object result)
+        throws EvalException, InterruptedException {
+      Eval.assign(fr, assign.getLHS(), result);
+    }
+
+    @TruffleBoundary
+    private static Object inPlace(Frame fr, AssignmentStatement assign, Object left, Object right)
+        throws EvalException {
+      return Eval.inplaceBinaryOp(fr, assign.getOperator(), left, right);
+    }
+
+    @TruffleBoundary
+    private TokenKind iterate(Frame fr, ForStatement loop, Object collection)
+        throws EvalException, InterruptedException {
+      Iterable<?> iterable;
+      try {
+        iterable = Starlark.toIterable(collection);
+      } catch (EvalException e) {
+        fr.setErrorLocation(loop.getCollection().getStartLocation());
+        throw e;
+      }
+      EvalUtils.addIterator(iterable);
+      try {
+        for (Object item : iterable) {
+          Eval.assign(fr, loop.getVars(), item);
+          TokenKind flow = first.run(fr);
+          if (flow == TokenKind.RETURN) return flow;
+          if (flow == TokenKind.BREAK) break;
+          fr.thread.checkInterrupt();
         }
-        EvalUtils.addIterator(iterable);
-        try {
-          for (Object item : iterable) {
-            Eval.assign(fr, loop.getVars(), item);
-            TokenKind flow = first.run(fr);
-            if (flow == TokenKind.RETURN) return flow;
-            if (flow == TokenKind.BREAK) break;
-            fr.thread.checkInterrupt();
-          }
-        } catch (EvalException e) {
-          fr.setErrorLocation(loop.getStartLocation());
-          throw e;
-        } finally {
-          EvalUtils.removeIterator(iterable);
-        }
-      } else if (statement instanceof AssignmentStatement assign) {
-        try {
-          Eval.assign(fr, assign.getLHS(), value.run(fr));
-        } catch (EvalException e) {
-          fr.setErrorLocation(assign.getOperatorLocation());
-          throw e;
-        }
+      } catch (EvalException e) {
+        fr.setErrorLocation(loop.getStartLocation());
+        throw e;
+      } finally {
+        EvalUtils.removeIterator(iterable);
       }
       return TokenKind.PASS;
     }
@@ -198,10 +260,19 @@ final class TruffleEvaluator extends ResolvedProgram {
 
   private static final class Expr extends Node {
     private final Expression syntax;
+    private final int local;
+    private final Object literal;
     @Children private final Expr[] inputs;
 
     Expr(Expression syntax) {
       this.syntax = syntax;
+      local =
+          syntax instanceof Identifier id
+                  && id.getBinding() != null
+                  && id.getBinding().getScope() == Resolver.Scope.LOCAL
+              ? id.getBinding().getIndex()
+              : -1;
+      literal = literalValue(syntax);
       var children = new ArrayList<Expression>();
       if (syntax instanceof CallExpression call) {
         children.add(call.getFunction());
@@ -251,6 +322,19 @@ final class TruffleEvaluator extends ResolvedProgram {
       inputs = new Expr[children.size()];
       for (int i = 0; i < inputs.length; i++)
         if (children.get(i) != null) inputs[i] = new Expr(children.get(i));
+    }
+
+    // Only immutable literals can be shared across Skyframe evaluations.
+    private static Object literalValue(Expression syntax) {
+      if (syntax instanceof StringLiteral string) return string.getValue();
+      if (syntax instanceof FloatLiteral number) return StarlarkFloat.of(number.getValue());
+      if (syntax instanceof IntLiteral number) {
+        Number value = number.getValue();
+        if (value instanceof Integer i) return StarlarkInt.of(i);
+        if (value instanceof Long l) return StarlarkInt.of(l);
+        return StarlarkInt.of((BigInteger) value);
+      }
+      return null;
     }
 
     private Object bound(Frame fr, int index) throws EvalException, InterruptedException {
@@ -326,8 +410,14 @@ final class TruffleEvaluator extends ResolvedProgram {
     }
 
     Object run(Frame fr) throws EvalException, InterruptedException {
-      // Atomic reads, empty literals and lambda creation share Bazel's semantics.
-      if (inputs.length == 0) return atomic(fr);
+      if (inputs.length == 0) {
+        // Reload live slots on each invocation. Bazel handles unbound diagnostics, cells,
+        // globals, lambdas and fresh containers, including their own step accounting.
+        Object value = local >= 0 ? fr.locals[local] : literal;
+        if (value == null) return atomic(fr);
+        count(fr);
+        return value;
+      }
       count(fr);
       if (syntax instanceof BinaryOperatorExpression || syntax instanceof ConditionalExpression) {
         Object left = inputs[0].run(fr);
@@ -336,6 +426,9 @@ final class TruffleEvaluator extends ResolvedProgram {
           if (op.getOperator() == TokenKind.AND) return truth(left) ? inputs[1].run(fr) : left;
           if (op.getOperator() == TokenKind.OR) return truth(left) ? left : inputs[1].run(fr);
           Object right = inputs[1].run(fr);
+          if (op.getOperator() == TokenKind.PLUS
+              && left instanceof StarlarkInt x
+              && right instanceof StarlarkInt y) return add(x, y);
           try {
             return binary(op.getOperator(), left, right, fr.thread);
           } catch (EvalException e) {
@@ -344,6 +437,9 @@ final class TruffleEvaluator extends ResolvedProgram {
           }
         }
       }
+      if (syntax instanceof CastExpression) return inputs[0].run(fr);
+      if (syntax instanceof IndexExpression index)
+        return index(fr, index, inputs[0].run(fr), inputs[1].run(fr));
       return composite(fr);
     }
 
@@ -353,9 +449,14 @@ final class TruffleEvaluator extends ResolvedProgram {
     }
 
     @TruffleBoundary
-    private static void count(Frame fr) throws EvalException {
-      if (++fr.thread.steps >= fr.thread.stepLimit)
-        throw new EvalException("Starlark computation cancelled: too many steps");
+    private static Object index(Frame fr, IndexExpression index, Object object, Object key)
+        throws EvalException {
+      try {
+        return EvalUtils.index(fr.thread, object, key);
+      } catch (EvalException e) {
+        fr.setErrorLocation(index.getLbracketLocation());
+        throw e;
+      }
     }
 
     @TruffleBoundary
@@ -379,7 +480,6 @@ final class TruffleEvaluator extends ResolvedProgram {
           throw e;
         }
       }
-      if (syntax instanceof CastExpression) return inputs[0].run(fr);
       if (syntax instanceof CallExpression call) {
         fr.thread.checkInterrupt();
         Object fn = inputs[0].run(fr);
@@ -410,15 +510,6 @@ final class TruffleEvaluator extends ResolvedProgram {
         return result;
       }
       Object left = inputs[0].run(fr);
-      if (syntax instanceof IndexExpression index) {
-        Object key = inputs[1].run(fr);
-        try {
-          return EvalUtils.index(fr.thread, left, key);
-        } catch (EvalException e) {
-          fr.setErrorLocation(index.getLbracketLocation());
-          throw e;
-        }
-      }
       if (syntax instanceof DotExpression dot) {
         try {
           return Starlark.getattr(

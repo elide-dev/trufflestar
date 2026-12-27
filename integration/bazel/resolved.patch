@@ -135,6 +135,15 @@
      if (lhs instanceof Identifier ident) {
        // x = ...
        assignIdentifier(fr, ident, value);
+@@ -482,7 +495,7 @@
+   }
+
+   @SuppressWarnings("unchecked")
+-  private static Object inplaceBinaryOp(StarlarkThread.Frame fr, TokenKind op, Object x, Object y)
++  static Object inplaceBinaryOp(StarlarkThread.Frame fr, TokenKind op, Object x, Object y)
+       throws EvalException {
+     switch (op) {
+       case PLUS:
 @@ -541,9 +554,9 @@
    }
 
