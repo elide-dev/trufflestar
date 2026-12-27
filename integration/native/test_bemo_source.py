@@ -85,7 +85,7 @@ class BemoSourceTest(unittest.TestCase):
             bemo_source.frame_reader(self.root)
 
     def test_mimalloc_linkage(self):
-        exports = "T _mi_zalloc\nT _mi_free\nT _mi_version\n"
+        exports = "T _mi_zalloc_aligned\nT _mi_free\nT _mi_version\n"
 
         def flags(target, *libraries):
             with (

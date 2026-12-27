@@ -104,6 +104,90 @@ class ReleaseChecks(unittest.TestCase):
         self.assertTrue(stats(log + "0")["native_data"])
         with self.assertRaisesRegex(RuntimeError, "shutdown counters"):
             stats(log + "12")
+        unmanaged = (
+            "Bemo unmanaged allocations=4 total_bytes=24 peak_bytes=8 live_bytes="
+        )
+        self.assertEqual(
+            stats(unmanaged + "8\n" + unmanaged + "0")["unmanaged"]["allocations"], 4
+        )
+        for invalid in (
+            unmanaged + "1",
+            unmanaged + "-1",
+            unmanaged.replace("=4 ", "=0 ") + "0",
+            unmanaged.replace("=24 ", "=7 ") + "0",
+            unmanaged.replace("=8 ", "=0 ") + "0",
+            unmanaged + "incomplete",
+            log.replace("30702", "0") + "0",
+        ):
+            with self.assertRaisesRegex(RuntimeError, "shutdown counters"):
+                stats(invalid)
+        with self.assertRaisesRegex(RuntimeError, "Conflicting"):
+            stats(log + "0\n" + unmanaged + "0")
+
+    def test_rpc_allocator_and_leak_selection(self):
+        runner = runpy.run_path(str(Path(__file__).with_name("bench-rpc")))
+        check = runner["check_transport"]
+        options = runner["jvm_options"]
+        parse = runner["parse_args"]
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = ["base", "next", "--json", str(Path(tmp) / "samples.json")]
+            args = parse(
+                cli
+                + [
+                    "--baseline-allocator=pooled",
+                    "--native-allocator=unmanaged",
+                    "--baseline-leak-level=disabled",
+                    "--native-leak-level=paranoid",
+                ]
+            )
+            legacy = parse(cli + ["--no-mimalloc=baseline", "--no-native-data=both"])
+            for conflict in (
+                ["--grpc-baseline", "--baseline-allocator=pooled"],
+                ["--no-mimalloc=both", "--native-allocator=mimalloc"],
+            ):
+                with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                    parse(cli + conflict)
+        self.assertEqual(
+            options(args, "baseline"),
+            [
+                "-Dtrufflestar.rpc.allocator=pooled",
+                "-Dio.netty.leakDetection.level=disabled",
+            ],
+        )
+        self.assertEqual(
+            options(args, "candidate"),
+            [
+                "-Dtrufflestar.rpc.allocator=unmanaged",
+                "-Dio.netty.leakDetection.level=paranoid",
+            ],
+        )
+        pooled = runner["transport_stats"]("Netty leak detection=DISABLED release=true")
+        native = runner["transport_stats"](
+            "Netty leak detection=PARANOID release=false\n"
+            "Bemo unmanaged allocations=3 total_bytes=20 peak_bytes=12 live_bytes=0"
+        )
+        self.assertTrue(pooled["release"])
+        self.assertFalse(native["release"])
+        check(args, "baseline", pooled)
+        check(args, "candidate", native)
+        for variant, observed in (
+            ("baseline", native),
+            ("candidate", pooled),
+            ("baseline", {"native_data": False}),
+            ("candidate", dict(native, leak_level="simple")),
+        ):
+            with self.assertRaises(RuntimeError):
+                check(args, variant, observed)
+        check(legacy, "baseline", pooled)
+        with self.assertRaisesRegex(RuntimeError, "mimalloc"):
+            check(legacy, "candidate", pooled)
+        check(
+            legacy,
+            "candidate",
+            runner["transport_stats"](
+                "Bemo mimalloc version=30702 allocations=3 total_bytes=20 peak_bytes=12 live_bytes=0"
+            ),
+        )
 
     def test_defaults_and_controls(self):
         runner = runpy.run_path(str(Path(__file__).with_name("bench-build")))

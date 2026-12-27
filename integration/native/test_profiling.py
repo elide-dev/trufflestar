@@ -64,6 +64,9 @@ class ProfilingTest(unittest.TestCase):
                         "-H:+VMContinuationsWithRuntimeCompilation" in args, not g1
                     )
                     self.assertIn("-H:+LazyDeoptimization", args)
+                    self.assertIn("-da", args)
+                    self.assertIn("-dsa", args)
+                    self.assertFalse({"-ea", "-esa"}.intersection(args))
                     self.assertIn("-H:-SupportCompileInIsolates", args)
 
     def test_serial_keeps_default_tlab(self):
@@ -149,6 +152,43 @@ class ProfilingTest(unittest.TestCase):
         self.assertIn("--copt=-fno-omit-frame-pointer", flags)
         self.assertIn("--copt=-mno-omit-leaf-frame-pointer", flags)
         self.assertNotIn("--linkopt=-Wl,--strip-all", flags)
+
+    def test_opt_in_fixed_address(self):
+        with patch.object(platform, "system", return_value="Darwin"):
+            with self.assertRaisesRegex(SystemExit, "Linux"):
+                BUILD["fixed_address_flags"]()
+        with patch.object(platform, "system", return_value="Linux"):
+            for arch in ("x86_64", "aarch64"):
+                with patch.object(platform, "machine", return_value=arch):
+                    flags = BUILD["fixed_address_flags"]()
+                    self.assertIn("--native-compiler-options=-fno-pie", flags)
+                    self.assertIn("-H:NativeLinkerOption=-no-pie", flags)
+        with patch.object(client_build, "_optimized_flags", return_value=[]):
+            with patch.object(subprocess, "run") as run:
+                client_build.compile_client(
+                    Path("out"), Path("fork"), "test", optimize=True, no_pie=True
+                )
+                options = run.call_args.args[0]
+                self.assertIn("--linkopt=-no-pie", options)
+                self.assertIn(r"--per_file_copt=src/main/cpp/.*\.cc$@-fno-pie", options)
+
+    def test_fixed_address_checks_both_packaged_executables(self):
+        def header(kind):
+            return b"\x7fELF\x02\x01" + bytes(10) + kind.to_bytes(2, "little")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "banda"
+            for client, server in [(2, 2), (3, 2), (2, 3)]:
+                path.write_bytes(header(client))
+                with ZipFile(path, "a") as package:
+                    package.writestr("bazel-server", header(server))
+                if client == server:
+                    BUILD["verify_fixed_address"](path)
+                else:
+                    with self.assertRaisesRegex(
+                        SystemExit, "client" if client == 3 else "server"
+                    ):
+                        BUILD["verify_fixed_address"](path)
 
     def test_require_text_symbols(self):
         check = BUILD["check_profile_symbols"]

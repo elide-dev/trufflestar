@@ -71,12 +71,40 @@ class ZstdNamespaceTest(unittest.TestCase):
                 unix_zstd._linux(root, root, root, root, musl)
                 cc, isolate, archive = [call.args[0] for call in run.call_args_list]
                 self.assertEqual(cc[0].name, compiler)
+                self.assertIn("-DNDEBUG", cc)
                 self.assertIn("-flto=thin", cc)
                 self.assertIn(target, cc)
                 self.assertEqual(asm in cc, arch == "x86_64")
                 self.assertIn("--keep-global-symbol=Java_*", isolate)
                 self.assertIn("--keep-global-symbol=JNI_OnLoad_zstd_jni", isolate)
                 self.assertEqual(archive[-1], isolate[-1])
+
+    def test_darwin_symbol_scan_and_release_use_same_defines(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("unix_zstd.platform.system", return_value="Darwin"),
+            patch("unix_zstd.platform.machine", return_value="arm64"),
+            patch("unix_zstd.subprocess.check_output", return_value="/SDK"),
+            patch("unix_zstd.subprocess.run") as run,
+            patch(
+                "unix_zstd._globals",
+                side_effect=[
+                    set(),
+                    {"_ZDICT_trainFromBuffer"},
+                    {"_banda_zstd_jni_ZDICT_trainFromBuffer"},
+                    set(),
+                ],
+            ),
+            patch.object(Path, "replace"),
+        ):
+            root = Path(tmp)
+            src = root / "src"
+            src.mkdir()
+            (src / "binding.c").touch()
+            unix_zstd._darwin(root, src, root, root)
+            scan, release, _ = [call.args[0] for call in run.call_args_list]
+            self.assertIn("-DNDEBUG", scan)
+            self.assertIn("-DNDEBUG", release)
 
     def test_reject_unsupported_host_before_fetching(self):
         with patch("unix_zstd.platform.system", return_value="Darwin"):

@@ -4,11 +4,13 @@ import dev.elide.bemo.transport.NativeIoHandler;
 import dev.elide.bemo.transport.NativeServerSocketChannel;
 import dev.elide.bemo.transport.Workload;
 import dev.elide.bemo.transport.svm.CapiTransportNative;
+import dev.trufflestar.bazel.NativeBazel;
 import io.grpc.netty.NettyServerBuilder;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.util.ResourceLeakDetector;
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
@@ -21,6 +23,18 @@ final class BemoTransport {
 
   static NettyServerBuilder builder(InetSocketAddress address) {
     var builder = NettyServerBuilder.forAddress(address);
+    if (Boolean.getBoolean("trufflestar.rpc.trace")) {
+      Logger.getLogger("trufflestar.rpc")
+          .info(
+              "Netty leak detection="
+                  + ResourceLeakDetector.getLevel()
+                  + " release="
+                  + NativeBazel.RELEASE
+                  + " assertions="
+                  + NativeBazel.class.desiredAssertionStatus()
+                  + " systemAssertions="
+                  + Object.class.desiredAssertionStatus());
+    }
     if (!Boolean.parseBoolean(System.getProperty("trufflestar.bemo", "true"))) {
       return builder;
     }
@@ -43,9 +57,18 @@ final class BemoTransport {
                 EVENT_LOOPS,
                 8192,
                 5, // 8 KiB pages × 2^5 = 256 KiB chunks
-                PooledByteBufAllocator.defaultSmallCacheSize(),
-                PooledByteBufAllocator.defaultNormalCacheSize(),
+                NativeBazel.RELEASE ? 32 : PooledByteBufAllocator.defaultSmallCacheSize(),
+                NativeBazel.RELEASE ? 8 : PooledByteBufAllocator.defaultNormalCacheSize(),
                 false);
+        if (Boolean.getBoolean("trufflestar.rpc.trace")) {
+          var metric = ((PooledByteBufAllocator) allocator).metric();
+          Logger.getLogger("trufflestar.rpc")
+              .info(
+                  "Netty command pool small="
+                      + metric.smallCacheSize()
+                      + " normal="
+                      + metric.normalCacheSize());
+        }
       }
       builder
           .withOption(ChannelOption.ALLOCATOR, allocator)

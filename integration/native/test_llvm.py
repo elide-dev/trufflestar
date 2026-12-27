@@ -76,11 +76,31 @@ class NativeLinkTest(unittest.TestCase):
         ):
             for musl in (True, False):
                 flags = client_build._optimized_flags(self.root, musl)
+                self.assertIn("--copt=-DNDEBUG", flags)
+                self.assertIn("--linkopt=-Wl,--gc-sections,--as-needed", flags)
+                self.assertFalse(any("-dead_strip_dylibs" in flag for flag in flags))
                 self.assertIn("--copt=-flto=thin", flags)
                 self.assertIn("--linkopt=-flto=thin", flags)
                 self.assertIn("--linkopt=-Wl,--fat-lto-objects", flags)
                 self.assertIn(
                     "--repo_env=BAZEL_LINKLIBS=-lc++:-lc++abi:-lunwind:-lm", flags
+                )
+
+    def test_darwin_client_strips_unused_libraries(self):
+        with (
+            patch.object(platform, "system", return_value="Darwin"),
+            patch.object(platform, "machine", return_value="arm64"),
+            patch.object(subprocess, "check_output", return_value="/SDK"),
+            patch.object(
+                client_build.shutil, "which", side_effect=lambda tool, path: tool
+            ),
+        ):
+            for prefix in (self.root, None):
+                flags = client_build._optimized_flags(prefix)
+                self.assertIn("--copt=-DNDEBUG", flags)
+                self.assertIn(
+                    "--linkopt=-Wl,-dead_strip,-dead_strip_dylibs,-no_exported_symbols",
+                    flags,
                 )
 
     def test_darwin_inputs(self):

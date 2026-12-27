@@ -211,6 +211,11 @@ def main():
     mode.add_argument("--experimental-g1", action="store_true")
     parser.add_argument("--static-jni", action="store_true")
     parser.add_argument("--bemo-preview", action="store_true")
+    parser.add_argument(
+        "--release",
+        action="store_true",
+        help="verify release diagnostics on Bemo hosts",
+    )
     args = parser.parse_args()
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
@@ -230,6 +235,7 @@ def main():
         binary,
         *(["--static-musl"] if args.static_musl else []),
         *(["--bemo-preview"] if args.bemo_preview else []),
+        *(["--release"] if args.release else []),
     )
     run(
         "integration/native/check-daemon",

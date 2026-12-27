@@ -31,7 +31,7 @@ The script writes the destination only after verification. Keep the startup opti
 
 Skyframe can reuse an unchanged package without executing its BUILD file. When a dependency changes, TruffleStar can evaluate the same compiled BUILD root again. The [code cache](../../src/main/java/dev/trufflestar/StarlarkEngine.java) retains up to 128 exact-package entries and shares a Truffle engine. Each evaluation enters a new context and receives the current Bazel host, loaded symbols and package builder. A changed file gets a new source. The set of predeclared names is part of the key. Workspace mode separately caches up to 512 resolved call targets and passes the live Bazel frame to each call.
 
-Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown. On Shenandoah it also checks that the packaged server starts with a 32 KiB thread-local allocation buffer (TLAB) and keeps adaptive resizing enabled.
+Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, macOS resume handling with `SIGCONT`, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown. On Shenandoah it also checks that the packaged server starts with a 32 KiB thread-local allocation buffer (TLAB) and keeps adaptive resizing enabled.
 
 ### Incremental builds
 
@@ -146,7 +146,7 @@ integration/native/check-rpc dist/bazel-native
 integration/native/remote/check dist/bazel-native
 ```
 
-[check-rpc](check-rpc) checks multi-chunk output, errors, malformed JSON with a default, mutable nested records, signed zero, key order and trace markers across separate daemons. Use `--static-musl` for musl. Set `--host_jvm_args=-Dtrufflestar.rpc.trace=true` to inspect the selected routes in `java.log`.
+[check-rpc](check-rpc) checks multi-chunk output, errors, malformed JSON with a default, mutable nested records, signed zero, key order and trace markers across separate daemons. Use `--static-musl` for musl. Add `--release` for images built with `--release-files` to check the default and explicit leak levels on Bemo hosts and exercise unmanaged buffers on Bemo previews. Set `--host_jvm_args=-Dtrufflestar.rpc.trace=true` to inspect the selected routes in `java.log`.
 
 To isolate JSON without compiling Banda, build `//:trufflestar` first. Set `JDK` to the extracted Elide GraalVM home and `FORK` to the extracted Bazel source root.
 
@@ -157,6 +157,14 @@ integration/native/json/check --native --jdk "$JDK" --toolchain "$ELIDE_TOOLCHAI
 ```
 
 The first check compares the direct and cells routes with Bazel on the JVM, including Unicode and raw-byte strings. The native check counts calls and releases for valid and malformed input with assertions enabled. On macOS the linker must keep C++ unwind information. On Linux the static C++ and ABI archives must precede the default C++ runtime so parser exceptions reach the correct handler.
+
+### Netty release settings
+
+For images built with `--release-files`, [NativeBazel](NativeBazel.java) disables Netty leak tracking before opening channels. This is a process-wide choice, including outbound clients. [Netty 4.2.22](https://netty.io/4.2/xref/io/netty/util/ResourceLeakDetector.html) normally samples allocations at `SIMPLE`. Disabling the detector removes its leak reports. Reference counting and the Bemo backend’s own allocation accounting remain active.
+
+Use a separate daemon for diagnostics. Pass `--host_jvm_args=-Dio.netty.leakDetection.level=simple` for sampling, `advanced` for sampled access records or `paranoid` to track every allocation that uses the detector. See [the level definitions](https://netty.io/4.2/api/io/netty/util/ResourceLeakDetector.Level.html). The launcher reapplies the property at startup because Netty classes can initialize in the image builder. The current key takes precedence over `io.netty.leakDetectionLevel`. Invalid values select `SIMPLE`.
+
+The [Bemo listener](BemoTransport.java) limits the local [Netty pool](https://netty.io/4.2/api/io/netty/buffer/PooledByteBufAllocator.html) to 32 small and eight normal cache entries per size class on release builds, down from 256 and 64. It keeps `useCacheForAllThreads=false`. These constructor settings apply only to the two-loop command server when it uses pooled buffers. Outbound gRPC keeps its own pool. Setting `io.netty.allocator.*` explicitly hands selection back to gRPC. Some Netty defaults are captured during image generation, so this opt-out alone does not guarantee a property is reread at startup.
 
 ### Experimental Bemo transport
 
@@ -187,9 +195,10 @@ tools/bench-rpc "$bin" "$bin" --require-metrics --no-native-data baseline --no-m
 
 The build checks the Git revision, Myna fingerprint, target, compiler versions, linker-plugin LTO and archive digest. It compiles the changed Bemo classes over the 0.7.0 JARs and uses only the checkout's headers and ThinLTO archive. [The frame reader](bemo_source.py) comes from checksum-pinned Netty sources. [Regression tests](test/BemoFrameReaderTest.java) run against stock Netty and the patched reader in both modes.
 
-* **Direct buffers.** A Native Image substitution selects a Bemo allocator for the local command sockets. Apple builds use Elide's prefixed mimalloc functions. Linux builds require the copy in Bemo. The link checks reject global allocator overrides and duplicate copies. Shenandoah still manages Java objects. Pass `--host_jvm_args=-Dtrufflestar.rpc.mimalloc=false` to use the small Netty pool.
+* **Direct buffers.** A Native Image substitution selects a Bemo allocator for the local command sockets. Apple builds use Elide's prefixed mimalloc functions. Linux builds require the copy in Bemo. The link checks reject global allocator overrides and duplicate copies. Shenandoah still manages Java objects. Use `--host_jvm_args=-Dtrufflestar.rpc.allocator=mimalloc` (the preview default), `pooled` or `unmanaged`. The explicit selector takes priority over the original `trufflestar.rpc.mimalloc=false` opt-out. The standard build has no native allocator substitution.
+* **Allocation lifetime.** [The backend](MimallocBuffers.java) pairs 16-byte-aligned, zero-filled mimalloc storage with `mi_free`. The comparison backend uses [UnmanagedMemory.calloc and free](https://www.graalvm.org/sdk/javadoc/org/graalvm/nativeimage/UnmanagedMemory.html). The pinned SDK delegates those calls to libc on macOS. Bemo keeps the owner with each direct buffer and frees it on final release, including when another thread releases the buffer. Neither backend replaces the process allocator or changes the managed heap.
 * **Inbound DATA frames.** Bemo reads only nine contiguous bytes from direct buffers. Netty verifies frame size and stream state, handles padding, HPACK, flow control and trailers, and processes any unsupported input. Pass `--host_jvm_args=-Dtrufflestar.rpc.nativeData=false` to use Netty for every header.
-* **Diagnostics.** Pass `--host_jvm_args=-Dtrufflestar.rpc.trace=true` and inspect `java.log` after shutdown. The allocator reports the mimalloc version, allocation count and cumulative, peak and live requested bytes. These counters exclude allocator metadata and retained pages. They measure a different quantity from process RSS.
+* **Diagnostics.** Pass `--host_jvm_args=-Dtrufflestar.rpc.trace=true` and inspect `java.log` after shutdown. The allocator reports its backend, the mimalloc version when applicable, allocation count and cumulative, peak and live requested bytes. These counters exclude allocator metadata and retained pages. They measure a different quantity from process RSS.
 
 The loopback command channel uses plaintext HTTP/2. Bemo also provides a [Rustls/AWS-LC engine](https://github.com/elide-dev/bemo/blob/5e6036e6ecf986a304b86822db00a82e026b176a/docs/guide/netty.md#tls). Outbound TLS continues to use the JDK. See [TLS-01](../../LEDGER.md#tls-01-outbound-grpc) for the client-side qualification plan.
 
@@ -242,6 +251,35 @@ integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \
 * The LLVM-backed build checks Bemo's ThinLTO manifest and archive digest. It also checks the TruffleData JSON archive for a ThinLTO summary on macOS or embedded LLVM IR in Linux fat objects. Linux uses Elide's matching libc++, libc++abi and unwind libraries. Darwin uses the Apple SDK and Elide's target libraries. Graal emits machine code for the AOT server and compiles hot Starlark at runtime. Only LLVM inputs participate in ThinLTO.
 * [Elide .17](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.17/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L116) rejects G1 combined with continuation-backed virtual threads and runtime compilation. `--experimental-g1` requires `--pgo --profiling` on Apple silicon or glibc Linux. Without continuations, G1 can execute Truffle code but cannot start the full Bazel 9.4.0 server. The SDK [returns an empty collector list](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.17/substratevm/src/com.oracle.svm.core.g1/src/com/oracle/svm/core/g1/G1RelatedMXBeans.java) and [Bazel needs notifications from a tenured collector](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/runtime/MemoryPressureListener.java#L53-L83). The [G1 preflight](G1Compatibility.java) checks this contract before the expensive client and PGO builds. On macOS ARM64 with EE .17 the probe compiled and ran, but found no tenured collector that emits memory pressure notifications. Keep Shenandoah for this release. There is no comparable G1 performance result.
 
+### Executable startup
+
+The optimized macOS client requests `-dead_strip`, `-dead_strip_dylibs` and `-no_exported_symbols`. The server keeps its JNI exports. The Linux client requests `--gc-sections` and `--as-needed`. Both platform builds keep the existing minimum OS and CPU requirements.
+
+For a local Linux AMD64 or ARM64 build, add `--no-pie` to the optimized Elide LLVM command. This opts the main client and server executables out of address randomization. The client applies `-fno-pie` to its C++ sources and `-no-pie` at link time. Native Image passes the corresponding options to its native compiler and linker, including during PGO training. The [builder](build-bazel) requires ELF64 `ET_EXEC` for both packaged executables. Other memory mappings and system policy remain unchanged. The option weakens exploit mitigation and is off by default in release workflows.
+
+Elide LLVM 2026.12.5 ignores `-no_pie` on Apple silicon. Both Mach-O executables retain `PIE`. The option is rejected on macOS and Windows. Cross-link probes on macOS verified Linux ELF types for both architectures. A complete Linux build remains to be qualified. See [compiler and linker options](https://gcc.gnu.org/onlinedocs/gcc/Link-Options.html) and [Mach-O driver handling](https://github.com/llvm/llvm-project/blob/main/lld/MachO/Driver.cpp).
+
+### Static JNI
+
+On Bazel 9.4.0, the optimized Elide LLVM build for Apple silicon and Linux links [Bazel's Unix JNI library](unix_jni.py) and [zstd-jni](unix_zstd.py) into the server. The regular Bazel launcher still installs the server and embedded tools into the install base once. OS frameworks, the optional profiler and tools requested by a project can have their own dependencies. Other builds keep the platform loader.
+
+[StaticBazel](StaticBazel.java) and [JniLoader](JniLoader.java) use constant library names. Native Image's `JNILibraryLoadFeature` resolves them using `-H:JNILibraryLinkage`, the corresponding archive symbol lists and named initializers. Missing bindings fail startup. Netty's optional shared transports are disabled. On supported targets Bemo still handles local command RPCs. The Zstandard dictionary trainer in Bazel's pin has a different ABI from the SDK's copy. The build isolates those symbols before linking.
+
+```sh
+integration/native/check dist/bazel-native-opt --static-jni
+integration/native/check-tls dist/bazel-native-opt
+integration/native/check-digests dist/bazel-native-opt --config-dir /tmp/banda-digests
+codspeed run --config /tmp/banda-digests/codspeed.yml --mode walltime --enable-profiler --skip-upload
+```
+
+The builder runs the first check automatically. It points both JVM and Zstandard extraction settings at a regular file, writes a compressed execution log and checks SHA-256 and BLAKE3 input and output digests. [The TLS check](check-tls) uses OpenSSL and Python with ALPN to create disposable loopback peers. It exercises trusted and mutual TLS, rejected certificates, incorrect authority, missing client identity and failure to negotiate HTTP/2. It needs no external service. [The digest check](check-digests) accepts a new configuration directory to include a 64 MiB file and generate offline CodSpeed cases. These cover the batch process, local copy and execution log. The copy cases use Bazel's existing digest selection.
+
+### Trace compression and provider comparisons
+
+Bemo builds for 9.4.0 can try `--host_jvm_args=-Dtrufflestar.traceGzip=true`. This only affects compressed JSON traces. [The adapter](gzip/TraceGzip.java) uses the Myna-generated Bemo binding for one write smaller than the trace writer’s 256 KiB buffer. It switches to JDK streaming for full buffers or multiple writes. A native allocation failure before writing selects JDK gzip. The adapter never retries a partial write. Bazel's file actions, downloads, genquery and action keys are unchanged. Zstandard execution logs use the separate JNI binding.
+
+On Apple silicon, the [gzip](gzip), [SHA-256](hashing) and [TLS](tls) experiments build their own small Native Image executables. Their timings include process startup. The [profile results](results/instructions/profile-guided.md) separate these experiments from CLI timings. Banda retains JDK TLS, Bazel's digest selection and the JDK trace writer by default.
+
 ### Local profiling and flamegraphs
 
 Use `--profiling` for a separate build with named stack frames. This example retains the optimized client and trains the server with PGO.
@@ -270,7 +308,7 @@ integration/native/check-scratch dist/bazel-native-linux-amd64-musl
 The build checks the client, server and all six embedded ELF tools for a program interpreter or shared library requirements. It also checks compressed execution logs, the JIT and daemon reuse. The separate [scratch check](check-scratch) requires Docker. It runs `version` offline and a TruffleStar query with access to the Bazel Central Registry. Both containers start as an unprivileged user with only the Bazel binary and a sample workspace in the image.
 
 * `--static-musl` implies `--optimize-client`. It uses [Native Image static linking](https://www.graalvm.org/jdk25/reference-manual/native-image/guides/build-static-executables/) with `--static --libc=musl` and ThinLTO. An instrumented build trains the musl server itself when `--pgo` is set.
-* [Bazel's Unix JNI bindings](musl_jni.py) and [the matching zstd-jni release](musl_zstd.py) link into the image. Netty uses NIO and JDK TLS. The optional glibc CPU profiler is omitted. The distribution still needs a compatible CPU, a Linux kernel, procfs and a writable executable cache directory. A project's actions can still require a shell, compiler or other tools. Fetching dependencies can require network access.
+* [Bazel's Unix JNI bindings](unix_jni.py) and [the matching zstd-jni release](unix_zstd.py) link into the image. Netty uses NIO and JDK TLS. The optional glibc CPU profiler is omitted. The distribution still needs a compatible CPU, a Linux kernel, procfs and a writable executable cache directory. A project's actions can still require a shell, compiler or other tools. Fetching dependencies can require network access.
 * To build and measure this variant in [Actions](../../.github/workflows/benchmarks.yml), dispatch the workflow on main with `static_musl` enabled and leave `verified_run_id` empty. Download `verified-bazel-linux-amd64-musl`, verify `SHA256SUMS` and use the `bazel-native` file. The accompanying `bazel` file is the stock benchmark control. The scheduled and main-push runs continue to use glibc.
 
 ## Compare cold and warm builds
@@ -324,6 +362,8 @@ The workflow keeps verified binaries for seven days and measurement JSON for 90 
 The Native Image work draws on [Bazel PR 30282](https://github.com/bazelbuild/bazel/pull/30282), its [9.3 port](https://github.com/wayvz-io/bazel/pull/1) and the upstream discussions of [charset registration](https://github.com/bazelbuild/bazel/pull/30284) and [Java runtime discovery](https://github.com/bazelbuild/bazel/pull/30286).
 
 ## Sandbox and persistent workers
+
+[Constrained BUILD evaluation](../bazel/sandbox.md) can restrict a selected package’s Polyglot context. The default resolved workspace evaluator has no such context. Bazel still controls actions and workers. On a supported host run `integration/native/check-sandbox dist/bazel-native` to check both evaluation modes, Bazel’s step accounting and the actual execution-log runner.
 
 Every native build runs [a two-build worker probe](worker/check). A sandboxed action copies an input using `/bin/cp`. A sandboxed persistent Python 3 worker reads the copy and records its PID and request count. Changing the input must produce the new output with the same PID and a second request. Check the printed strategy to distinguish Linux namespace isolation from the process-wrapper sandbox in restricted containers.
 
@@ -385,5 +425,7 @@ Add `--release-files` to the optimized Elide LLVM and EE build to retain symbols
 * `symbols.tar.gz` contains symbols from the client and server before the ZIP is appended. Linux stores ELF symbol files and a GNU debug link in each stripped executable. Static builds include symbols for the rebuilt helper programs. macOS stores UUIDs and sorted address maps from `nm`. Use the matching Mach-O UUID and account for the image slide when looking up addresses. These files provide symbol names, with no guarantee of source line information. The obfuscation mapping stays out of the archive.
 * `build-report.html` is the final server's Native Image build report.
 * `sbom.json` is the final server's Native Image CycloneDX inventory with component hashes. Static analysis can leave classes unattributed, particularly in merged JARs. The C++ launcher, embedded tools and dependencies fetched by a user's build are outside its scope.
+
+The PGO trainer and final server set [`-da` and `-dsa`](https://www.graalvm.org/latest/reference-manual/native-image/overview/Options/) to disable application and system assertions. The optimized client and static JNI objects compile with `-DNDEBUG`. The host JVM used for correctness tests can still enable assertions. The release image retains buffer bounds, reference-count safety, protocol validation and Bazel policy enforcement. To check the effective settings on a Bemo build, run `integration/native/check-rpc dist/bazel-native --release`.
 
 The release build strips the client and server before packaging and runs the native checks on the finished executable. Running a strip tool directly on the self-extracting file can destroy its appended archive.

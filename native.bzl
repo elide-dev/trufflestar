@@ -42,7 +42,7 @@ mode=$4
 python3 "$5" > "$work/cpu.args"
 shift 5
 compile_cli() {
-    "$home/bin/native-image" --gc=shenandoah --color=never \
+    "$home/bin/native-image" --gc=shenandoah --color=never -da -dsa \
         --parallelism=8 -J-Xmx12g -J--sun-misc-unsafe-memory-access=allow \
         --initialize-at-build-time=dev.trufflestar \
         -H:+UnlockExperimentalVMOptions -H:-SupportCompileInIsolates \

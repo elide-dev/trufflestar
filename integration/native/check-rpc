@@ -14,7 +14,7 @@ import json_backend
 import rpc
 
 
-def check(binary, work, bemo, native_json, *, preview=False):
+def check(binary, work, bemo, native_json, *, preview=False, release=False):
     (work / "MODULE.bazel").touch()
     labels = [f"chunk_{i:05}" for i in range(1600)]
     (work / "data.bzl").write_text(
@@ -43,7 +43,12 @@ def check(binary, work, bemo, native_json, *, preview=False):
     if preview and not bemo:
         raise SystemExit("Bemo preview requires a supported host")
     cases = [
-        (transport, codec, preview and transport, preview and transport)
+        (
+            transport,
+            codec,
+            "mimalloc" if preview and transport else None,
+            preview and transport,
+        )
         for transport, codec in product(
             (True, False) if bemo else (False,), (True, False)
         )
@@ -51,13 +56,15 @@ def check(binary, work, bemo, native_json, *, preview=False):
     if preview:
         cases.extend(
             [
-                (True, True, True, False),
-                (True, True, False, True),
-                (True, True, False, False),
+                (True, True, "mimalloc", False),
+                (True, True, "pooled", True),
+                (True, True, "pooled", False),
             ]
         )
-    for transport, codec, mimalloc, decoder in cases:
-        output = work / f"out-{transport}-{codec}-{mimalloc}-{decoder}"
+        if release:
+            cases.append((True, True, "unmanaged", True))
+    for transport, codec, allocator, decoder in cases:
+        output = work / f"out-{transport}-{codec}-{allocator}-{decoder}"
         args = [
             binary,
             "--ignore_all_rc_files",
@@ -67,10 +74,15 @@ def check(binary, work, bemo, native_json, *, preview=False):
         if not transport:
             args.append("--host_jvm_args=-Dtrufflestar.bemo=false")
         if preview and transport:
-            if not mimalloc:
+            if allocator == "pooled":
+                # Retain coverage for the original boolean opt-out.
                 args.append("--host_jvm_args=-Dtrufflestar.rpc.mimalloc=false")
+            elif allocator == "unmanaged":
+                args.append("--host_jvm_args=-Dtrufflestar.rpc.allocator=unmanaged")
             if not decoder:
                 args.append("--host_jvm_args=-Dtrufflestar.rpc.nativeData=false")
+        if release and transport and not codec:
+            args.append("--host_jvm_args=-Dio.netty.leakDetection.level=paranoid")
         if not codec:
             args.append("--host_jvm_args=-Dtrufflestar.truffledata=false")
             args.append("--host_jvm_args=-Dtrufflestar.json=false")
@@ -104,25 +116,45 @@ def check(binary, work, bemo, native_json, *, preview=False):
         for marker, enabled in (
             ("Bemo created native command channel", transport),
             ("Bemo decoded HTTP/2 DATA header", decoder),
-            ("Bemo mimalloc version=", mimalloc),
+            ("Bemo mimalloc version=", allocator == "mimalloc"),
+            ("Bemo unmanaged allocations=", allocator == "unmanaged"),
             ("TruffleData encoded RunResponse", codec),
             ("TruffleData decoded JSON", native_json and codec),
         ):
             if (marker in log) != enabled:
                 raise SystemExit(f"Expected {marker!r} enabled={enabled}")
-        if mimalloc:
-            match = re.search(
-                r"Bemo mimalloc version=(\d+) allocations=(\d+) total_bytes=(\d+) peak_bytes=(\d+) live_bytes=(-?\d+)",
-                log,
+        if release and transport:
+            level = "DISABLED" if codec else "PARANOID"
+            marker = (
+                f"Netty leak detection={level} release=true"
+                " assertions=false systemAssertions=false"
             )
-            if not match:
-                raise SystemExit("Missing mimalloc allocation counters")
-            version, count, total, peak, live = map(int, match.groups())
-            if not (version > 0 and count > 0 and total >= peak > 0 and live == 0):
+            if marker not in log:
+                raise SystemExit(f"Expected {marker!r} in java.log")
+            pooled = allocator in (None, "pooled")
+            if ("Netty command pool small=32 normal=8" in log) != pooled:
+                raise SystemExit(f"Unexpected Netty command pool for {allocator}")
+        if allocator in ("mimalloc", "unmanaged"):
+            prefix = (
+                r"Bemo mimalloc version=[1-9]\d*"
+                if allocator == "mimalloc"
+                else "Bemo unmanaged"
+            )
+            counters = re.compile(
+                prefix
+                + r" allocations=(\d+) total_bytes=(\d+) peak_bytes=(\d+) live_bytes=(-?\d+)"
+            )
+            reports = list(counters.finditer(log))
+            if not reports:
+                raise SystemExit(f"Missing or invalid {allocator} allocation counters")
+            # A repeated bind attempt can log an earlier snapshot before shutdown.
+            match = reports[-1]
+            count, total, peak, live = map(int, match.groups())
+            if not (count > 0 and total >= peak > 0 and live == 0):
                 raise SystemExit(f"Unexpected allocator state at shutdown: {match[0]}")
             print(match[0])
         print(
-            f"Verified streamed output and errors with Bemo={transport}, TruffleData={codec}, mimalloc={mimalloc}, nativeData={decoder}"
+            f"Verified streamed output and errors with Bemo={transport}, TruffleData={codec}, allocator={allocator or 'default'}, nativeData={decoder}"
         )
 
 
@@ -131,6 +163,11 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--static-musl", action="store_true")
     parser.add_argument("--bemo-preview", action="store_true")
+    parser.add_argument(
+        "--release",
+        action="store_true",
+        help="verify release diagnostics on Bemo hosts",
+    )
     options = parser.parse_args()
     # Standalone checks on a packaged preview should exercise all opt-outs too.
     if rpc.classifier(options.static_musl) and not options.bemo_preview:
@@ -146,4 +183,5 @@ if __name__ == "__main__":
             rpc.classifier(options.static_musl),
             bool(json_backend.classifier(options.static_musl)),
             preview=options.bemo_preview,
+            release=options.release,
         )

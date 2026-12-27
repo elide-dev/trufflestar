@@ -76,26 +76,80 @@ def jvm_options(args, variant):
         options.append("-Dtrufflestar.rpc.mimalloc=false")
     if variant in args.no_native_data or "both" in args.no_native_data:
         options.append("-Dtrufflestar.rpc.nativeData=false")
+    allocator = getattr(args, f"{variant}_allocator")
+    if allocator:
+        options.append(f"-Dtrufflestar.rpc.allocator={allocator}")
+    level = getattr(args, f"{variant}_leak_level")
+    if level:
+        options.append(f"-Dio.netty.leakDetection.level={level}")
     return options
 
 
 def transport_stats(log):
     """Return only counters and selection markers, never the daemon log."""
     data = {"native_data": "Bemo decoded HTTP/2 DATA header" in log}
-    match = re.search(
-        r"Bemo mimalloc version=(\d+) allocations=(\d+) total_bytes=(\d+) peak_bytes=(\d+) live_bytes=(-?\d+)",
-        log,
-    )
-    if match:
-        keys = ("version", "allocations", "total_bytes", "peak_bytes", "live_bytes")
-        stats = dict(zip(keys, map(int, match.groups()), strict=True))
-        if stats["live_bytes"] or not (stats["total_bytes"] >= stats["peak_bytes"] > 0):
-            raise RuntimeError(f"Invalid shutdown counters: {stats}")
-        data["mimalloc"] = stats
+    leak = re.search(r"Netty leak detection=(\w+) release=(true|false)\b", log)
+    if leak:
+        data.update(leak_level=leak[1].lower(), release=leak[2] == "true")
+    # The listener may report intermediate totals during a second bind attempt.
+    # Only the final report follows event-loop shutdown.
+    for allocator in ("mimalloc", "unmanaged"):
+        prefix = f"Bemo {allocator} "
+        if prefix not in log:
+            continue
+        line = log.rsplit(prefix, 1)[1].partition("\n")[0].strip()
+        version = r"version=(?P<version>[1-9]\d*) " if allocator == "mimalloc" else ""
+        match = re.fullmatch(
+            version
+            + r"allocations=(?P<allocations>\d+) total_bytes=(?P<total_bytes>\d+) "
+            r"peak_bytes=(?P<peak_bytes>\d+) live_bytes=(?P<live_bytes>-?\d+)",
+            line,
+        )
+        if not match:
+            raise RuntimeError(f"Malformed {allocator} shutdown counters")
+        stats = {key: int(value) for key, value in match.groupdict().items()}
+        if not (
+            stats["allocations"] > 0
+            and stats["total_bytes"] >= stats["peak_bytes"] > 0
+            and stats["live_bytes"] == 0
+        ):
+            raise RuntimeError(f"Invalid {allocator} shutdown counters: {stats}")
+        data[allocator] = stats
+    if "mimalloc" in data and "unmanaged" in data:
+        raise RuntimeError("Conflicting Bemo allocator reports")
     return data
 
 
-def main():
+def check_transport(args, variant, stats):
+    allocator = getattr(args, f"{variant}_allocator")
+    if not allocator and args.no_mimalloc:
+        # Preserve the old paired comparison when one side is disabled.
+        pooled = (
+            (variant == "baseline" and args.grpc_baseline)
+            or variant in args.no_mimalloc
+            or "both" in args.no_mimalloc
+        )
+        allocator = "pooled" if pooled else "mimalloc"
+    if allocator:
+        actual = next((a for a in ("mimalloc", "unmanaged") if a in stats), "pooled")
+        if allocator != actual:
+            raise RuntimeError(
+                f"{variant} expected {allocator} allocator, got {actual}"
+            )
+    level = getattr(args, f"{variant}_leak_level")
+    if level and stats.get("leak_level") != level:
+        raise RuntimeError(f"{variant} expected Netty leak detection={level.upper()}")
+    if args.no_native_data:
+        enabled = (
+            variant not in args.no_native_data and "both" not in args.no_native_data
+        )
+        if stats["native_data"] != enabled:
+            raise RuntimeError(
+                f"{variant} --no-native-data expected native_data active={enabled}"
+            )
+
+
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
@@ -113,6 +167,19 @@ def main():
         action="store_true",
         help="use gRPC's allocator on the baseline command channel",
     )
+    for flag, variant in (("baseline", "baseline"), ("native", "candidate")):
+        parser.add_argument(
+            f"--{flag}-allocator",
+            dest=f"{variant}_allocator",
+            choices=("pooled", "mimalloc", "unmanaged"),
+            help=f"select and verify the {variant} command-channel allocator",
+        )
+        parser.add_argument(
+            f"--{flag}-leak-level",
+            dest=f"{variant}_leak_level",
+            choices=("disabled", "simple", "advanced", "paranoid"),
+            help=f"select and verify {variant} Netty leak detection",
+        )
     for flag, feature in (
         ("--no-mimalloc", "mimalloc for direct buffers"),
         ("--no-native-data", "native HTTP/2 DATA header decoding"),
@@ -124,13 +191,25 @@ def main():
             default=[],
             help=f"disable {feature} on the selected daemon(s)",
         )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.grpc_baseline and args.baseline_allocator:
+        parser.error("--grpc-baseline conflicts with --baseline-allocator")
+    for variant in ("baseline", "candidate"):
+        if getattr(args, f"{variant}_allocator") == "mimalloc" and (
+            variant in args.no_mimalloc or "both" in args.no_mimalloc
+        ):
+            parser.error(f"--no-mimalloc conflicts with the {variant} allocator")
     if args.rounds < 2 or args.rounds % 2 or args.warmups < 1:
         parser.error(
             "require a positive, even number of rounds and at least one warmup"
         )
     if args.json.exists():
         parser.error(f"refusing to overwrite {args.json}")
+    return args
+
+
+def main():
+    args = parse_args()
     args.json.parent.mkdir(parents=True, exist_ok=True)
 
     build, expected = fixture()
@@ -267,23 +346,8 @@ def main():
                     raise RuntimeError(failures)
                 print(f"Shutdown errors: {failures}", file=sys.stderr)
 
-    for flag, key, disabled in (
-        ("--no-mimalloc", "mimalloc", args.no_mimalloc),
-        ("--no-native-data", "native_data", args.no_native_data),
-    ):
-        if disabled:
-            for name in variants:
-                active = bool(results["binaries"][name]["transport"].get(key))
-                explicit_pool = (
-                    key == "mimalloc" and args.grpc_baseline and name == "baseline"
-                )
-                expected = not (explicit_pool or name in disabled or "both" in disabled)
-                if active != expected:
-                    raise RuntimeError(
-                        f"{name} {flag} expected {key} active={expected}"
-                    )
-
     for name in variants:
+        check_transport(args, name, results["binaries"][name]["transport"])
         samples = [s for s in results["samples"] if s["variant"] == name]
         times = sorted(s["elapsed_ns"] / 1e6 for s in samples)
         results["summary"][name] = {

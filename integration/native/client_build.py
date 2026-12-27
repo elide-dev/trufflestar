@@ -99,7 +99,14 @@ def _optimized_flags(toolchain, static_musl=False):
             raise SystemExit("The musl client requires Linux x86-64")
         if not toolchain:
             raise SystemExit("Set ELIDE_TOOLCHAIN or pass --toolchain for musl")
-    flags = ["-c", "opt", "--copt=-O3", "--copt=-flto=thin", "--linkopt=-flto=thin"]
+    flags = [
+        "-c",
+        "opt",
+        "--copt=-O3",
+        "--copt=-DNDEBUG",
+        "--copt=-flto=thin",
+        "--linkopt=-flto=thin",
+    ]
     if mac and not toolchain:
         # Xcode's Apple Clang and ld use a different ThinLTO thread option.
         flags += ["--linkopt=-Wl,-mllvm,-threads=6"]
@@ -109,9 +116,9 @@ def _optimized_flags(toolchain, static_musl=False):
     if mac:
         # The client exports no plugin API. Keeping C++ symbols private avoids
         # dyld resolving thousands of weak definitions on each invocation.
-        flags += ["--linkopt=-Wl,-dead_strip,-no_exported_symbols"]
+        flags += ["--linkopt=-Wl,-dead_strip,-dead_strip_dylibs,-no_exported_symbols"]
     else:
-        flags += ["--linkopt=-Wl,--gc-sections"]
+        flags += ["--linkopt=-Wl,--gc-sections,--as-needed"]
     return flags
 
 
@@ -125,6 +132,7 @@ def compile_client(
     static_musl=False,
     keep_symbols=False,
     profiling=False,
+    no_pie=False,
 ):
     """Compile the C++ client in a patched Bazel source checkout."""
     windows = sys.platform == "win32"
@@ -138,6 +146,9 @@ def compile_client(
     if keep_symbols or profiling:
         flags = [f for f in flags if f != "--linkopt=-Wl,--strip-all"]
         flags.append("--strip=never")
+    if no_pie:
+        # Do not change the PIC settings of shared dependencies or JNI archives.
+        flags += ["--per_file_copt=src/main/cpp/.*\\.cc$@-fno-pie", "--linkopt=-no-pie"]
     if profiling:
         flags += [
             "--copt=-fno-omit-frame-pointer",

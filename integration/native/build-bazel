@@ -218,7 +218,9 @@ def image_options(
             # Bazel creates many short-lived workers. Seed Shenandoah with a
             # 32 KiB TLAB, retaining adaptive resizing and the normal heap limit.
             flags.append("-R:TLABSize=32768")
-    flags.append("-H:+LazyDeoptimization")
+    # Keep Java and system assertions off in the executable and PGO trainer.
+    # Tests run in separate JVMs before image generation.
+    flags.extend(["-da", "-dsa", "-H:+LazyDeoptimization"])
     if sys.platform == "linux":
         # Keep the tested Linux layout until the fix for elide-dev/graal#363
         # passes first compilation on a virtual thread in both Linux builds.
@@ -330,6 +332,7 @@ def compile_server(
         bemo_source.check_frame_reader(jdk, work, rpc_jars)
     tests = work / "server-tests"
     checks = {
+        "NettySettingsTest.java": "dev.trufflestar.bazel.NettySettingsTest",
         "RunResponseCodecTest.java": "com.google.devtools.build.lib.server.RunResponseCodecTest",
         "DetailedExitCodeTest.java": "dev.trufflestar.bazel.DetailedExitCodeTest",
     }
@@ -361,6 +364,12 @@ def compile_server(
             checks["disk_cache/DiskCacheTreeTest.java"],
             "stock",
         )
+    run(
+        *java,
+        str(tests) + os.pathsep + classpath,
+        "-Dtrufflestar.release=true",
+        checks["NettySettingsTest.java"],
+    )
     for test in checks.values():
         run(*java, str(tests) + os.pathsep + classpath, test)
     with ZipFile(server) as jar:
@@ -606,8 +615,39 @@ def check_g1(work, fork, jdk):
         sys.exit("G1 preflight failed before PGO training")
 
 
+def fixed_address_flags():
+    if platform.system() != "Linux" or platform.machine().lower() not in (
+        "x86_64",
+        "amd64",
+        "aarch64",
+        "arm64",
+    ):
+        raise SystemExit("--no-pie requires Linux AMD64 or ARM64")
+    # Keep libraries PIC. Only the final executables opt out of PIE.
+    return ["--native-compiler-options=-fno-pie", "-H:NativeLinkerOption=-no-pie"]
+
+
+def verify_fixed_address(binary):
+    # Validate the *packaged* bytes. Drivers may override or ignore linker flags.
+    with (
+        ZipFile(binary) as archive,
+        binary.open("rb") as client,
+        archive.open("bazel-server") as server,
+    ):
+        for name, stream in (("client", client), ("server", server)):
+            header = stream.read(18)
+            # Both supported Linux targets use little-endian ELF64, ET_EXEC=2.
+            if header[:6] != b"\x7fELF\x02\x01" or header[16:18] != b"\x02\x00":
+                raise SystemExit(f"--no-pie expected an ELF64 ET_EXEC {name}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--no-pie",
+        action="store_true",
+        help="Linux only, disable executable address randomization for the client and server",
+    )
     parser.add_argument(
         "--bazel-archive",
         type=Path,
@@ -739,6 +779,11 @@ def main():
         parser.error("--release-files requires EE")
     toolchain = args.toolchain or os.environ.get("ELIDE_TOOLCHAIN")
     toolchain = Path(toolchain).expanduser().resolve() if toolchain else None
+    address_flags = []
+    if args.no_pie:
+        address_flags = fixed_address_flags()
+        if not (args.optimize_client or args.static_musl) or not toolchain:
+            parser.error("--no-pie requires the optimized Elide LLVM toolchain")
     if args.static_musl:
         if sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64"):
             parser.error("--static-musl requires a Linux x86-64 builder")
@@ -818,6 +863,7 @@ def main():
             static_musl=args.static_musl,
             keep_symbols=args.release_files,
             profiling=args.profiling,
+            no_pie=args.no_pie,
         )
         if args.profiling:
             check_profile_symbols(client, "blaze")
@@ -833,6 +879,7 @@ def main():
                 "--initialize-at-run-time=io.netty.channel.epoll,io.netty.channel.unix",
             ]
         link.extend(rpc_flags)
+        link.extend(address_flags)
         inputs = fork, install, jdk, jars, config
         profile = None
         if args.pgo:
@@ -884,6 +931,8 @@ def main():
             client, bundle = release_files.prepare(work, client, image, helpers)
         binary = work / ("bazel-native" + EXE)
         package(client, image, install, binary, helpers=helpers)
+        if args.no_pie:
+            verify_fixed_address(binary)
         run(
             sys.executable,
             HERE / "check",
@@ -892,6 +941,7 @@ def main():
             *(["--static-jni"] if static_jni else []),
             *(["--experimental-g1"] if args.experimental_g1 else []),
             *(["--bemo-preview"] if args.bemo_source else []),
+            *(["--release"] if args.release_files else []),
         )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:

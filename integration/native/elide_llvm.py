@@ -118,7 +118,7 @@ def mimalloc_flags(prefix, target, bemo):
         }
 
     symbols = exports(library)
-    if not {"mi_zalloc", "mi_free", "mi_version"} <= symbols:
+    if not {"mi_zalloc_aligned", "mi_free", "mi_version"} <= symbols:
         raise SystemExit(f"Missing mimalloc buffer functions in {library}")
     if symbols.intersection({"malloc", "free", "calloc", "realloc"}):
         raise SystemExit(f"Unexpected global allocator override in {library}")

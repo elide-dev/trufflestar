@@ -95,6 +95,7 @@ def build_jni(work, fork, jdk, toolchain, *, musl=False):
             toolchain / "bin" / compiler,
             "-flto=thin",
             "-O3",
+            "-DNDEBUG",
             *cpu.targets()[1],
             *sdk,
             f"-I{jdk}/include",

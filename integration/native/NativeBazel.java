@@ -2,17 +2,47 @@ package dev.trufflestar.bazel;
 
 import com.google.devtools.build.lib.bazel.Bazel;
 import dev.trufflestar.StarlarkEngine;
+import io.netty.util.ResourceLeakDetector;
+import io.netty.util.ResourceLeakDetector.Level;
 import java.io.IOException;
 import java.util.logging.LogManager;
 
 /** Native entry point for the Bazel daemon and batch processes. */
 public final class NativeBazel {
+  // Captured when dev.trufflestar is initialized in the image builder.
+  public static final boolean RELEASE = Boolean.getBoolean("trufflestar.release");
+
   private NativeBazel() {}
+
+  // Netty may already have initialized its detector in the image heap. Reapply
+  // the user's setting before creating any channel, including outbound clients.
+  static void configureLeakDetection() {
+    String requested =
+        System.getProperty(
+            "io.netty.leakDetection.level", System.getProperty("io.netty.leakDetectionLevel"));
+    if (requested == null) {
+      if (RELEASE || Boolean.getBoolean("io.netty.noResourceLeakDetection")) {
+        ResourceLeakDetector.setLevel(Level.DISABLED);
+      }
+      return;
+    }
+    requested = requested.trim();
+    for (Level level : Level.values()) {
+      if (level.name().equalsIgnoreCase(requested)
+          || Integer.toString(level.ordinal()).equals(requested)) {
+        ResourceLeakDetector.setLevel(level);
+        return;
+      }
+    }
+    // Match Netty's fallback for an unrecognized override.
+    ResourceLeakDetector.setLevel(Level.SIMPLE);
+  }
 
   public static void main(String[] args) throws IOException {
     // The builder's tcnative library is unavailable in the deployed binary.
     // Use the JDK TLS provider for BuildBuddy's gRPC connections.
     System.setProperty("io.netty.handler.ssl.noOpenSsl", "true");
+    configureLeakDetection();
     if (System.getProperty("java.util.logging.config.file") != null) {
       LogManager.getLogManager().readConfiguration();
     }

@@ -12,6 +12,8 @@ import tarfile
 def image_flags(work):
     # Keep local symbols until the final client and server are split together.
     return [
+        # NativeBazel reads this once during build-time class initialization.
+        "-J-Dtrufflestar.release=true",
         "--emit",
         f"build-report={work}/image/build-report.html",
         "--enable-sbom=export,hashes",

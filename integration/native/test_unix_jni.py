@@ -19,6 +19,34 @@ ZSTD = "-H:JNILibraryLinkage=zstd_jni:static"
 
 
 class StaticJniTest(unittest.TestCase):
+    def test_release_flags_for_bindings_and_initializer(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(platform, "system", return_value="Linux"),
+            patch.object(platform, "machine", return_value="x86_64"),
+            patch("client_build.shutil.which", side_effect=lambda tool, path: tool),
+            patch("unix_jni.shutil.copyfile"),
+            patch.object(subprocess, "run") as run,
+            patch.object(
+                unix_jni,
+                "write_symbols",
+                return_value={
+                    "JNI_OnLoad_unix_jni",
+                    "Java_com_google_devtools_build_lib_jni_JniLoader_00024ForceLinkingHelper_link",
+                    "Java_com_google_devtools_build_lib_unix_NativePosixFiles_stat",
+                    "Java_com_google_devtools_build_lib_vfs_bazel_Blake3MessageDigest_hasher_1size",
+                },
+            ),
+        ):
+            root = Path(tmp)
+            package = root / "src/main/native"
+            package.mkdir(parents=True)
+            (package / "BUILD").touch()
+            unix_jni.build_jni(root, root, root, root)
+            bazel, clang, _ = [call.args[0] for call in run.call_args_list]
+            self.assertIn("--copt=-DNDEBUG", bazel)
+            self.assertIn("-DNDEBUG", clang)
+
     def test_symbol_list_for_elf_and_mach_o(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
