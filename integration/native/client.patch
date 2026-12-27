@@ -389,3 +389,26 @@
  #include <signal.h>
  #include <spawn.h>
  #include <stdio.h>
+--- a/src/main/cpp/blaze_util_darwin.cc
++++ b/src/main/cpp/blaze_util_darwin.cc
+@@ -19,6 +19,7 @@
+ #include <spawn.h>
+ #include <stdlib.h>
++#include <sys/mount.h>
+ #include <sys/resource.h>
+ #include <sys/socket.h>
+ #include <sys/sysctl.h>
+ #include <sys/time.h>
+@@ -136,4 +137,12 @@
+ void WarnFilesystemType(const blaze_util::Path &output_base) {
++  // CFURL loads preferences and contacts system services on every invocation.
++  // Skip that work only when Darwin identifies a local mount. Leave remote
++  // volumes and lookup failures to the original warning and error handling.
++  struct statfs volume;
++  if (statfs(output_base.AsNativePath().c_str(), &volume) == 0 &&
++      (volume.f_flags & MNT_LOCAL) != 0) {
++    return;
++  }
+   // Check to see if we are on a non-local drive.
+   CFScopedReleaser<CFURLRef> cf_url(CFURLCreateFromFileSystemRepresentation(
+       kCFAllocatorDefault,
