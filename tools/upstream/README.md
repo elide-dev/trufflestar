@@ -89,6 +89,21 @@ The worker comparison rejects changes to compiler route counts or output class b
 
 Each run writes `results.json` with binary hashes, source pins, per-round time in nanoseconds, RSS in bytes, sample counts, Bazel analysis and execution times, critical paths and output hashes. Look in `local/<project>-<round>-<lane>/` for fetch and run logs, build events and `profile/samply-profile.json.gz`.
 
+## Memory after collection
+
+**Peak RSS** tells you how much memory the operating system saw during each command. **Retained RSS** tells you how much stayed resident after all three commands, a collection request and a fixed idle period. The third observation is often the most useful for a developer keeping a Bazel server open.
+
+Once CodSpeed has closed all three timing windows, the harness samples the daemon, then sends one ordered request with the same startup options and output base.
+
+```sh
+bazel info server_pid used-heap-size committed-heap-size gc-count \
+  used-heap-size-after-gc gc-count committed-heap-size
+```
+
+[Bazel processes these keys in order](https://github.com/bazelbuild/bazel/blob/9.4.0/src/main/java/com/google/devtools/build/lib/runtime/commands/InfoCommand.java#L239-L251). [The middle item calls System.gc()](https://github.com/bazelbuild/bazel/blob/9.4.0/src/main/java/com/google/devtools/build/lib/runtime/commands/info/UsedHeapSizeAfterGcInfoItem.java). We require the same PID and a higher collection count in that request. A single request can advance the counter more than once. We record RSS when the command returns and again after 12 seconds without any commands. This gives the runtime time to release pages. Bazel’s normal idle tasks remain enabled and can perform additional work.
+
+The per-trial `retention` object records all three RSS observations in bytes, GC counts, elapsed time for the entire info request, the idle interval and Bazel’s rounded heap readings. The heap numbers exclude some native and mapped memory that contributes to RSS. Server RSS excludes the client, compiler workers and actions throughout. Results predating schema 4 have no post-collection measurement. Each trial adds at least 12 seconds outside the benchmark timings.
+
 ## Replay a published release
 
 Use the [published release workflow](../../.github/workflows/release-benchmarks.yml) to measure the exact downloads. The Mac runs on `macos-arm64-cipool`, a shared Apple silicon CI pool. Linux runs on the dedicated `linux-amd64-hwbench` runner. The jobs use fresh workspaces, homes and caches. Hardware, compiler installation and OS caches can differ between hosts. Each suite records the host and executable digests.
@@ -101,9 +116,9 @@ gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f ho
 Use `host=both` for both systems. The default tag is `v9.4.0-trufflestar.7`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
 
 - **Upstream** profiles all default targets. Select `native` for C and C++ or `jvm` for Java and Kotlin. Download `published-<platform>` for `summary.md` and `results.json`. The revision in this report identifies the harness checkout. The `banda` object identifies the measured executable by version and SHA-256.
+- **Fixtures** compares with stock and Preview 6. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
 
 To test a later first Truffle compilation with the same released executable, select an upstream suite and set `first_tier` to `5000`. The equivalent local options are `--candidate banda --first-tier-threshold 5000`. The override applies only to Banda. Both sides use the same stock compilers. The JSON and Markdown identify the override, and trend comparisons require the same setting. Leave `first_tier` at `default` for release numbers.
-- **Fixtures** compares with stock and Preview 6. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
 
 ## Continuous runs
 

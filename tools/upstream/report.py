@@ -5,10 +5,23 @@ from statistics import median
 from metrics import PHASES
 
 MIB = 1024**2
+RETENTION_RSS = ("rss_before_gc", "rss_after_gc", "rss_after_idle")
 
 
 def index_rows(data):
     return {(r["project"], r["lane"], r["round"]): r for r in data["trials"]}
+
+
+def retention_error(sample):
+    if not isinstance(sample, dict):
+        return "missing retention sample"
+    for field in RETENTION_RSS:
+        if type(sample.get(field)) is not int or sample[field] <= 0:
+            return f"missing or invalid {field}"
+    before, after = sample.get("gc_count_before"), sample.get("gc_count_after")
+    if type(before) is not int or type(after) is not int or not 0 <= before < after:
+        return "unconfirmed garbage collection"
+    return ""
 
 
 def paired(data, project, lane):
@@ -20,6 +33,10 @@ def paired(data, project, lane):
         variant = rows.get((project, lane, i))
         if not control or not variant:
             return [], "incomplete"
+        if data["config"].get("retention"):
+            for trial in (control, variant):
+                if error := retention_error(trial.get("retention")):
+                    return [], f"{trial['lane']} round {i} — {error}"
         reference, output = control["output"], variant["output"]
         if "archive" in data["config"]["projects"][project]:
             if (
@@ -84,6 +101,46 @@ def route_label(pairs):
         return "mixed" if len(lanes) > 1 else next(iter(lanes), "unknown")
 
     return f"{kind('target_routes')} / {kind('routes')}"
+
+
+def retention_table(rows, origin, idle_seconds, score):
+    lines = [
+        "### Server RSS after garbage collection",
+        "",
+        f"Arrows show {origin} → candidate medians in MiB. After all timed builds, "
+        "we sample server RSS just before the GC request, immediately when "
+        f"`bazel info` returns and after {idle_seconds} seconds without commands. "
+        "Δ idle is the median of paired idle RSS differences, candidate minus control.",
+        "",
+        f"| Project | Candidate | Before GC | After GC | After {idle_seconds} s idle | Δ idle |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    lower = {}
+    for project, title, pairs in rows:
+        cells = []
+        for field in RETENTION_RSS:
+            control, variant = (
+                median(pair[i]["retention"][field] for pair in pairs) / MIB
+                for i in (0, 1)
+            )
+            cells.append(f"{control:.1f} → {variant:.1f}")
+        delta = (
+            median(
+                v["retention"]["rss_after_idle"] - c["retention"]["rss_after_idle"]
+                for c, v in pairs
+            )
+            / MIB
+        )
+        lower.setdefault(title, []).append(delta < 0)
+        lines.append(f"| {project} | {title} | {' | '.join(cells)} | {delta:+.1f} |")
+    lines.append("")
+    if score:
+        for title, results in lower.items():
+            lines += [
+                f"{title} had lower server RSS after idle on {sum(results)}/{len(results)} targets.",
+                "",
+            ]
+    return lines
 
 
 def render(data, previous=None):
@@ -181,6 +238,7 @@ def render(data, previous=None):
     errors = []
     start = len(lines)
     outcomes = {}
+    retention = []
     for project, spec in config["projects"].items():
         lines += [
             f"### {project} · `{spec['target']}`",
@@ -205,6 +263,8 @@ def render(data, previous=None):
             if error:
                 errors.append(f"{project} / {title} — {error}")
                 continue
+            if config.get("retention"):
+                retention.append((project, title, pairs))
             prior = paired(previous, project, lane)[0] if comparable else None
             if "archive" in spec:
                 count = pairs[0][1]["output"]["objects"]
@@ -256,6 +316,11 @@ def render(data, previous=None):
                 )
         if len(table) > 2:
             lines.extend([*table, ""])
+    scoreable = not errors and not data.get("failures") and config["rounds"] > 1
+    if retention:
+        lines[start:start] = retention_table(
+            retention, origin, config["retention"]["idle_seconds"], scoreable
+        )
     if errors:
         lines += [
             "### Excluded comparisons",
@@ -263,7 +328,7 @@ def render(data, previous=None):
             *(f"- {error}" for error in errors),
             "",
         ]
-    elif outcomes and not data.get("failures") and config["rounds"] > 1:
+    elif outcomes and scoreable:
         score = [
             "### Targets ahead of the control",
             "",
