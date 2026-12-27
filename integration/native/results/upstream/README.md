@@ -1,10 +1,14 @@
 # Upstream builds on Apple silicon
 
+## Current source build
+
+The [December 27 M5 Max run](candidate-m5.md) covers ten targets in Java, Kotlin, C and C++. Across three rounds the candidate was faster and used less Bazel server memory at the median in all 30 comparisons. Individual results varied. The [raw samples](candidate-m5.json) include 85 of 90 pairs with both improvements. See the [Mac and Linux CI results](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci) for the published Preview 7 binaries.
+
 ## Profiling the Bazel client and server
 
 These comparisons use the same upstream Java and Kotlin compilers on both sides. The [suite](../../../../tools/upstream) creates a fresh output base and server per trial. The cold phase follows a dependency fetch. The warm phase recompiles one edited source. The hot phase repeats the build with no further changes. CodSpeed profiling is on throughout. The harness records the versions of the optional Elide compiler overlay even when only the `stock` and `banda` lanes run.
 
-### Latest six-target comparison
+### Earlier six-target comparison
 
 The [Banda build at `322b847`](symlink-workers.md) ([raw observations](symlink-workers.json)) completed 17 of 18 phases faster than stock Bazel 9.4.0. The median of the six stock-to-Banda time ratios was **1.22× cold, 1.18× after an edit and 2.35× unchanged**. The class bytes in all six requested JARs matched. These are single observations per phase on one Apple M5 Max.
 

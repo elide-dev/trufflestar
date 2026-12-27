@@ -111,6 +111,8 @@ On one [TruffleCEL rule](https://github.com/elide-dev/banda/tree/44bc4147b440ef3
 
 On [six Java and Kotlin targets](https://github.com/elide-dev/banda#java-and-kotlin-projects), unchanged builds were **2.03–2.67× as fast on macOS** and **2.19–5.29× on Linux** by median paired speedup. Source edits saw smaller gains. On unchanged builds, Bazel server RSS ranged from 3% lower to 26% higher on the Mac and rose 97–126% on Linux. RSS excludes clients, compiler workers and build actions. The [upstream suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler.
 
+**Source build after Preview 7.** TruffleStar now waits longer before compiling macros that run briefly during package loading. On a development M5 Max, [ten targets across Java, Kotlin, C and C++](integration/native/results/upstream/candidate-m5.md) showed lower median times and server RSS in all 30 comparisons against stock Bazel. The candidate won both measures in 85 of 90 individual pairs. These changes are still unreleased.
+
 [Run the published binaries](.github/workflows/release-benchmarks.yml) · [C++ startup and RSS](https://github.com/elide-dev/banda#starting-a-server-and-building-twice) · [Memory experiments](integration/native/results/memory) · [Worker settings](integration/native/results/upstream/workers.md) · [Standalone profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar)
 
 ### Choose the Starlark evaluator

@@ -63,6 +63,22 @@ extraction cost in every command, including queries with a warm server.
 Small differences between the two byte-identical executables should be
 treated as run-to-run variation.
 
+### Upstream projects
+
+The [Linux AMD64 report](results/upstream-linux-amd64.md) and [raw timings](results/upstream-linux-amd64.json)
+cover ten Java, Kotlin, C and C++ targets on a Threadripper PRO 9965WX.
+Three paired rounds compared each command through the offline bundle with
+the same native executable run directly. The per-target median penalty on
+unchanged builds was **149–206 ms**. The median across the ten targets was
+185 ms. The corresponding median penalties were 181 ms after a source edit
+and 217 ms on the first build.
+
+For each target, subtract native elapsed time from bundle elapsed time in
+each round, then take the median of the three differences. RSS covers
+only the Bazel server. The launchers and compilers are excluded. These
+measurements concern the offline bundle. Rhun runs during installation
+and subsequent builds call the native executable directly.
+
 These tests use a single offline filegroup on GitHub-hosted virtual
 machines. They measure launcher costs. The Apple runner reported an
 Apple M1 (Virtual), the Linux x86-64 runner an AMD EPYC 9V45 and the
