@@ -14,27 +14,13 @@ PACKAGE = "banda_upstream_kotlin"
 # three lanes the lowest common version, retaining Dagger's JVM target.
 VERSION = "2.2"
 JVM_TARGET = "1.8"
-PREDICATE = (
-    "dagger/hilt/processor/internal/root/ir/"
-    "ComponentTreeDepsIrCreator$sam$java_util_function_Predicate$0.class"
-)
 
 
 def api_digest(jar: Path, jdk: Path) -> str:
-    """Hash public JVM signatures, omitting only the known synthetic SAM adapter."""
+    """Hash public JVM signatures for every class, including generated adapters."""
     with ZipFile(jar) as archive:
         names = sorted(n for n in archive.namelist() if n.endswith(".class"))
     javap = [jdk / "bin/javap", "-J-Duser.language=en", "-classpath", jar]
-    if PREDICATE in names:
-        # Stock Kotlin emits this package-private adapter. Elide omits it.
-        helper = PREDICATE[:-6].replace("/", ".")
-        info = subprocess.check_output([*javap, "-v", helper], text=True, timeout=30)
-        flags = next(
-            (s.strip() for s in info.splitlines() if s.strip().startswith("flags:")), ""
-        )
-        if flags != "flags: (0x1030) ACC_FINAL, ACC_SUPER, ACC_SYNTHETIC":
-            raise ValueError("Expected Dagger's synthetic Kotlin Predicate adapter")
-        names.remove(PREDICATE)
     classes = [n[:-6].replace("/", ".") for n in names]
     if not classes:
         raise ValueError("No Dagger classes to compare")
@@ -44,12 +30,20 @@ def api_digest(jar: Path, jdk: Path) -> str:
     return hashlib.sha256(signatures).hexdigest()
 
 
-def prepare(workspace: Path, *, elide: bool) -> list[str]:
+def prepare(workspace: Path, *, elide: bool, tuned=False) -> list[str]:
     """Append these flags after Dagger's toolchain flag on a fresh snapshot."""
     package = workspace / PACKAGE
     package.mkdir()
+    # rules_kotlin 2.5 defaults to invokedynamic for SAM conversions. Preserve
+    # Dagger's original class-based code generation across rules versions.
+    options = """kt_kotlinc_options(
+    name = "matched_opts",
+    x_lambdas = "class",
+    x_sam_conversions = "class",
+)"""
     settings = f"""    api_version = "{VERSION}",
     jvm_target = "{JVM_TARGET}",
+    kotlinc_options = ":matched_opts",
     language_version = "{VERSION}","""
     if elide:
         # The stock fallback normally runs without logging its selection. Make
@@ -59,12 +53,20 @@ def prepare(workspace: Path, *, elide: bool) -> list[str]:
             "#!/bin/sh\necho 'Unexpected KotlinBuilder fallback' >&2\nexit 1\n"
         )
         reject.chmod(0o755)
-        build = f"""load("@rules_elide//elide/kotlin:toolchain.bzl", "register_elide_kotlin_toolchain")
+        binary = f"@elide_{stack.host_key()}//:elide"
+        workers = ""
+        if tuned:
+            binary = f"//{stack.PACKAGE}:native_worker"
+            workers = "    native_tools = True,\n    resident_worker = True,\n    resident_workers = 1,\n"
+        build = f"""load("@io_bazel_rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+load("@rules_elide//elide/kotlin:toolchain.bzl", "register_elide_kotlin_toolchain")
+
+{options}
 
 register_elide_kotlin_toolchain(
     name = "elide",
-    elide = "@elide_{stack.host_key()}//:elide",
-    fallback_builder = ":reject-fallback",
+    elide = "{binary}",
+{workers}    fallback_builder = ":reject-fallback",
 {settings}
 )
 
@@ -77,7 +79,9 @@ toolchain(
 )
 """
     else:
-        build = f"""load("@io_bazel_rules_kotlin//kotlin:core.bzl", "define_kt_toolchain")
+        build = f"""load("@io_bazel_rules_kotlin//kotlin:core.bzl", "define_kt_toolchain", "kt_kotlinc_options")
+
+{options}
 
 define_kt_toolchain(
     name = "dagger",
@@ -85,10 +89,7 @@ define_kt_toolchain(
 )
 """
     (package / "BUILD.bazel").write_text(build)
-    return [
-        f"--extra_toolchains=//{PACKAGE}:dagger",
-        "--build_event_publish_all_actions",
-    ]
+    return [f"--extra_toolchains=//{PACKAGE}:dagger"]
 
 
 def verify(folder: Path, target: str, *, elide: bool) -> dict[str, int]:
@@ -123,4 +124,7 @@ def verify(folder: Path, target: str, *, elide: bool) -> dict[str, int]:
             for flag, value in levels.items():
                 if args.count(flag) != 1 or (flag, value) not in zip(args, args[1:]):
                     raise ValueError(f"{phase}: unexpected Kotlin setting {flag}")
+            for flag in ("-Xlambdas=", "-Xsam-conversions="):
+                if [arg for arg in args if arg.startswith(flag)] != [flag + "class"]:
+                    raise ValueError(f"{phase}: expected exactly one {flag}class")
     return {"elide": 2 if elide else 0, "stock": 0 if elide else 2}

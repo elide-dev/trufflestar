@@ -15,7 +15,8 @@ def paired(data, project, lane):
     rows = index_rows(data)
     pairs = []
     for i in range(1, data["config"]["rounds"] + 1):
-        control = rows.get((project, "stock", i))
+        baseline = data["config"].get("control", "stock")
+        control = rows.get((project, baseline, i))
         variant = rows.get((project, lane, i))
         if not control or not variant:
             return [], "incomplete"
@@ -23,13 +24,20 @@ def paired(data, project, lane):
         if project == "dagger" and lane == "elide":
             if not reference.get("api") or reference["api"] != output.get("api"):
                 return [], "Kotlin class API mismatch"
-        elif reference["class_names"] != output["class_names"]:
+        if reference["class_names"] != output["class_names"]:
             return [], "class names differ"
-        if (
-            lane == "banda"
-            and control["output"]["class_bytes"] != variant["output"]["class_bytes"]
-        ):
-            return [], "stock compiler class bytes differ"
+        if (lane == "banda" or baseline == "elide-defaults") and reference[
+            "class_bytes"
+        ] != output["class_bytes"]:
+            return [], "compiler class bytes differ"
+        if baseline == "elide-defaults":
+            for phase in PHASES:
+                a, b = control["phases"][phase], variant["phases"][phase]
+                if (
+                    a["target_routes"] != b["target_routes"]
+                    or a["routes"] != b["routes"]
+                ):
+                    return [], f"{phase} compiler routes differ"
         pairs.append((control, variant))
     return pairs, ""
 
@@ -71,6 +79,12 @@ def route_label(pairs):
 def render(data, previous=None):
     config = data["config"]
     host = config["host"]
+    baseline = config.get("control", "stock")
+    tuning = baseline == "elide-defaults"
+    origin = "Elide defaults" if tuning else "stock"
+    version = data["banda"]["version"]
+    if not tuning:
+        version = f"{config['stock']['version']} vs {version}"
     comparable = (
         previous is not None
         and config == previous.get("config")
@@ -82,20 +96,31 @@ def render(data, previous=None):
         if config["rounds"] == 1
         else f"{config['rounds']} paired rounds"
     )
+    description = "Banda uses the stock compiler."
+    if tuning:
+        description = "Both configurations use the same Banda and Elide binaries."
+    elif any("elide" in lanes for lanes in config["lanes"].values()):
+        description += " Banda + Elide uses the tuned workers."
     lines = [
         f"## Upstream builds on {host['platform']} · {host['cpu']}",
         "",
         f"{data['date']} UTC · `{data['revision'][:12]}` · {rounds} · {config['jobs']} jobs · CodSpeed {config['codspeed']} with profiling",
         "",
-        f"{config['stock']['version']} vs {data['banda']['version']} · JDK {config['jdk']} · rules_elide `{config['overlay']['rules_elide'][:12]}` · Elide {config['overlay']['elide']}",
+        f"{version} · JDK {config['jdk']} · rules_elide `{config['overlay']['rules_elide'][:12]}` · Elide {config['overlay']['elide']}",
         "",
         "Cold starts a new server after fetching dependencies. Warm edits one source and recompiles it. Hot rebuilds unchanged on the same server.",
         "",
-        "Each pair shows stock → candidate medians. Speedup is the median of stock time divided by candidate time. Above 1× favors the candidate. RSS is sampled peak MiB. The tree sums the server and its descendants at each sample.",
+        f"Each pair shows {origin} → candidate medians. Speedup is the median of baseline time divided by candidate time. Above 1× favors the candidate. RSS is sampled peak MiB. The tree sums the server and its descendants at each sample. Δ tree is the median paired difference.",
         "",
-        "Banda uses the stock compiler. Banda + Elide uses the upstream compiler router. Routes show the requested target / all observed dispatches, including fallbacks.",
+        description
+        + " Routes show the requested target / all observed dispatches, including fallbacks.",
         "",
     ]
+    if config.get("install_elide_once"):
+        lines += [
+            "All Elide trials share a verified installation. Compiler and Java version probes ran before timing. Each trial starts fresh workers.",
+            "",
+        ]
     if config["rounds"] == 1:
         lines.extend(
             [
@@ -135,9 +160,13 @@ def render(data, previous=None):
             "|---|---|---:|---:|---:|---:|---:|" + ("---:|---:|" if comparable else ""),
         ]
         for lane in config["lanes"][project]:
-            if lane == "stock":
+            if lane == baseline:
                 continue
-            title = "Banda" if lane == "banda" else "Banda + Elide"
+            title = (
+                "Tuned Elide"
+                if tuning
+                else ("Banda" if lane == "banda" else "Banda + Elide")
+            )
             pairs, error = paired(data, project, lane)
             if error:
                 errors.append(f"{project} / {title} — {error}")
@@ -153,7 +182,7 @@ def render(data, previous=None):
                 else "matching class bytes"
             )
             if project == "dagger" and lane == "elide":
-                note = "matching public signatures, excluding the synthetic Predicate adapter"
+                note += ", matching public JVM signatures"
             route = f" · routes {route_label(pairs)}" if lane == "elide" else ""
             count = pairs[0][1]["output"]["classes"]
             unit = "class" if count == 1 else "classes"

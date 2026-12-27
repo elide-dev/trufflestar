@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -30,6 +31,52 @@ class StackTest(unittest.TestCase):
             stack.flags(11, elide=True),
         )
 
+    def test_tuned_worker_selects_only_the_exec_toolchain(self):
+        with patch("stack.host_key", return_value="linux_amd64"):
+            stack.prepare(self.root, 11, tuned=True)
+        module = self.module.read_text()
+        build = self.build.read_text()
+        self.assertTrue((self.build.parent / "workers.bzl").is_file())
+        self.assertIn('elide = ":native_worker"', build)
+        self.assertIn('elide = "@elide_linux_amd64//:elide"', build)
+        self.assertIn("resident_workers = 1", build)
+        self.assertIn("kotlin = False", build)
+        for version, sha256 in stack.WORKER_PROTOBUF.items():
+            self.assertIn("protobuf-java-" + version + ".jar", module)
+            self.assertIn(sha256, module)
+            self.assertIn(version, build)
+        flags = stack.flags(11, elide=True, tuned=True)
+        self.assertIn("--host_features=banda_prebuilt_proto", flags)
+        self.assertFalse(any(flag.startswith("--features=") for flag in flags))
+        self.assertIn("--extra_toolchains=//banda_upstream_java:exec_java_proto", flags)
+        with self.assertRaisesRegex(ValueError, "requires"):
+            stack.flags(11, elide=False, tuned=True)
+
+    @patch("stack.host_key", return_value="macos_arm64")
+    @patch("subprocess.run")
+    @patch("subprocess.check_output")
+    def test_install_uses_one_pinned_release(self, check, run, _):
+        args = SimpleNamespace(
+            repository_cache=None, jdk=self.root, output=self.root, banda="banda"
+        )
+        check.side_effect = [stack.ELIDE + "+d2261ee4", '{"version": 1}', ""]
+        root = stack.install_release(self.root, args)
+        self.assertEqual(root.name, "rules_elide++elide+elide_macos_arm64")
+        self.assertIn("--repo=@elide_macos_arm64", run.call_args.args[0])
+        self.assertIn("--batch", run.call_args.args[0])
+        self.assertIn(stack.RULES, self.module.read_text())
+        self.assertEqual(
+            [call.args[0][1:] for call in check.call_args_list],
+            [["--version"], ["javac", "--capabilities"], ["java", "--", "-version"]],
+        )
+        check.side_effect = ["1.7.0-rc.2"]
+        with self.assertRaisesRegex(ValueError, "release"):
+            stack.install_release(self.root, args)
+
+    def test_resident_retry_is_not_a_worker_measurement(self):
+        with self.assertRaisesRegex(ValueError, "one-shot"):
+            stack.routes("[elide-javabuilder] resident worker failed (EOF)")
+
     def test_java_10_maven_compatibility(self):
         google = 'bazel_dep(name = "google_bazel_common")\n'
         guice = 'bazel_dep(name = "rules_jvm_external", version = "7.2")\n' + google
@@ -57,6 +104,9 @@ class StackTest(unittest.TestCase):
         self.assertIn('target_version = "8"', build)
         self.assertIn("pass_system = True", build)
         self.assertIn("log_routes = True", build)
+        self.assertNotIn("resident_workers", build)
+        self.assertNotIn("banda_worker_protobuf", module)
+        self.assertFalse((self.build.parent / "workers.bzl").exists())
 
     @patch("platform.system", return_value="Darwin")
     @patch("platform.machine", return_value="arm64")

@@ -1,8 +1,12 @@
 """Opt-in JavaBuilder overlay for disposable upstream project snapshots."""
 
 import base64
+import json
+import os
 from pathlib import Path
 import platform
+import shutil
+import subprocess
 
 # v0.7.0 predates elide_java_toolchain. Pin the source archive and the
 # compiler releases independently (the extension itself only knows rc.2).
@@ -16,6 +20,10 @@ ARCHIVES = {
     "linux_arm64": "731d7a0d270a412f613e79d7fa95b97d85b7f1623a1e1a1d03f3e2f269b0aaae",
     "macos_arm64": "c73f678f8f9d8ad8fdfc16b19f7f5882253e1ed6318fecc890bb7b077ddaf76e",
 }
+WORKER_PROTOBUF = {
+    "4.36.2": "0773e72eaf375e1285df330575bfec5bda5da674d544d0e142a17f89c8f754da",
+    "4.37.1": "fd095d0dfc1823c6278def082433c7d644def7518d81f033f13592b1e3c143b3",
+}
 PACKAGE = "banda_upstream_java"
 # Bazel 9.4 and rules_java 9/10. The external projects do not import local_jdk.
 LOCAL_JDK = "@@rules_java++toolchains+local_jdk//:"
@@ -24,6 +32,7 @@ LOCAL_JDK = "@@rules_java++toolchains+local_jdk//:"
 def metadata() -> dict:
     return {
         "rules_elide": RULES,
+        "worker_protobuf_sha256": WORKER_PROTOBUF.copy(),
         "rules_elide_sha256": RULES_SHA256,
         "elide": ELIDE,
         "elide_tgz_sha256": ARCHIVES.copy(),
@@ -90,7 +99,91 @@ def host_key() -> str:
     return key
 
 
-def prepare(workspace: Path, java_version: int) -> None:
+def install_release(work: Path, args) -> Path:
+    """Fetch the pinned distribution once. No build outputs or servers are reused."""
+    key = host_key()
+    repo = f"elide_{key}"
+    (work / "MODULE.bazel").write_text(
+        _module('module(name = "banda_elide_install")\n')
+    )
+    base = work / "out"
+    cache = (
+        [f"--repository_cache={args.repository_cache}"] if args.repository_cache else []
+    )
+    env = dict(
+        os.environ,
+        JAVA_HOME=str(args.jdk),
+        PATH=str(args.jdk / "bin") + os.pathsep + os.environ["PATH"],
+    )
+    with (args.output / "install.log").open("wb") as log:
+        subprocess.run(
+            [
+                args.banda,
+                "--ignore_all_rc_files",
+                "--batch",
+                f"--output_base={base}",
+                "fetch",
+                "--lockfile_mode=off",
+                "--repo_env=DO_NOT_TRACK=1",
+                *cache,
+                f"--repo=@{repo}",
+            ],
+            check=True,
+            cwd=work,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+        root = base / "external" / f"rules_elide++elide+{repo}"
+        binary = root / "bin/elide"
+
+        def check(*argv):
+            return subprocess.check_output(
+                [binary, *argv], cwd=work, env=env, stderr=log, text=True, timeout=90
+            ).strip()
+
+        version = check("--version")
+        if version.split("+")[0] != ELIDE:
+            raise ValueError(f"Unexpected Elide release {version}")
+        # Probe the two runtime entry points the builders use. No project sources
+        # are compiled and both processes exit before the first measured trial.
+        if json.loads(check("javac", "--capabilities")).get("version") != 1:
+            raise ValueError("Unexpected Elide compiler capabilities")
+        check("java", "--", "-version")
+    return root
+
+
+def _workers(package: Path, key: str, kotlin: bool) -> tuple[str, str]:
+    shutil.copyfile(Path(__file__).with_name("workers.bzl"), package / "workers.bzl")
+    source = '\nbanda_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")\n'
+    runtimes = {}
+    for version, checksum in WORKER_PROTOBUF.items():
+        name = "banda_worker_protobuf_" + version.replace(".", "")
+        jar = f"protobuf-java-{version}.jar"
+        source += f"""banda_file(
+    name = "{name}",
+    urls = ["https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/{version}/{jar}"],
+    sha256 = "{checksum}",
+    downloaded_file_path = "{jar}",
+)
+"""
+        runtimes[version] = f"@{name}//file"
+    return (
+        source,
+        f"""load(":workers.bzl", "compiler_worker", "worker_protos")
+
+worker_protos(name = "exec_java_proto", runtimes = {runtimes}, kotlin = {kotlin})
+
+compiler_worker(
+    name = "native_worker",
+    elide = "@elide_{key}//:elide",
+    visibility = ["//visibility:public"],
+)
+""",
+    )
+
+
+def prepare(workspace: Path, java_version: int, *, tuned=False, kotlin=False) -> None:
     """Patch only a freshly staged full-stack copy. Leave both controls untouched."""
     if java_version not in (8, 11, 17, 21, 25):
         raise ValueError(f"unsupported Java language version {java_version}")
@@ -101,12 +194,20 @@ def prepare(workspace: Path, java_version: int) -> None:
     source = _module(module.read_text())
     package = workspace / PACKAGE
     package.mkdir()
+    workers = ""
+    binary = f"@elide_{key}//:elide"
+    settings = ""
+    if tuned:
+        repos, workers = _workers(package, key, kotlin)
+        source += repos
+        binary = ":native_worker"
+        settings = "    resident_worker = True,\n    resident_workers = 1,\n"
     build = f"""load("@rules_elide//elide/java:toolchain.bzl", "elide_java_toolchain")
-
+{workers}
 elide_java_toolchain(
     name = "elide",
-    elide = "@elide_{key}//:elide",
-    java_runtime = "{LOCAL_JDK}jdk",
+    elide = "{binary}",
+{settings}    java_runtime = "{LOCAL_JDK}jdk",
     source_version = "{java_version}",
     target_version = "{java_version}",
     log_routes = True,
@@ -118,7 +219,7 @@ elide_java_toolchain(
     module.write_text(source)
 
 
-def flags(java_version: int, *, elide: bool) -> list[str]:
+def flags(java_version: int, *, elide: bool, tuned=False) -> list[str]:
     """Select the local JDK for compilation as well as runtime, even on CEL/Data."""
     result = [
         # rules_android otherwise probes an unrelated workstation SDK.
@@ -132,11 +233,22 @@ def flags(java_version: int, *, elide: bool) -> list[str]:
     # The last flag has highest priority. The shim itself bootstraps on stock.
     if elide:
         result.append(f"--extra_toolchains=//{PACKAGE}:elide_definition")
+    if tuned:
+        if not elide:
+            raise ValueError("Worker tuning requires the Elide overlay")
+        result.extend(
+            [
+                "--host_features=banda_prebuilt_proto",
+                f"--extra_toolchains=//{PACKAGE}:exec_java_proto",
+            ]
+        )
     return result
 
 
 def routes(log: str) -> dict[str, int]:
     """Count completed shim routes in a successful, uncached build's output."""
+    if "[elide-javabuilder] resident worker failed" in log:
+        raise ValueError("Elide resident compiler failed, retried one-shot")
     # ELIDE is announced before compilation. A reduced classpath failure or
     # strict-deps check can still switch to STOCK. Only Elide emits the footer.
     return {

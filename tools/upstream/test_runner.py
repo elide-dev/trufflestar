@@ -60,8 +60,16 @@ class RunnerTest(unittest.TestCase):
                 }
             },
         ]
+        events.append(
+            {
+                "progress": {
+                    "stderr": "[elide-javabuilder] timing: compile 67 ms, outputs and deps 2 ms\n"
+                }
+            }
+        )
         path.write_text("".join(json.dumps(e) + "\n" for e in events))
         row = runner.events(path, jar.name)
+        self.assertEqual(row["elide_javac_ms"], [{"compile": 67, "outputs_deps": 2}])
         phases = dict(
             cold=row, warm=row, hot={**row, "javac": 0, "non_status_actions": 0}
         )
@@ -102,6 +110,33 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "warm"):
             runner.dispatch(rows, "elide")
 
+    def test_worker_protobuf_scope(self):
+        consumers = {}
+        action = {
+            "type": "Javac",
+            "label": next(iter(runner.PROTO_LABELS)),
+            "commandLine": [
+                "external/+http_file+banda_worker_protobuf_4362/file/protobuf-java-4.36.2-ijar.jar"
+            ],
+        }
+        runner.worker_runtime(action, consumers)
+        self.assertEqual(consumers, {action["label"]: "4.36.2"})
+        for kind in ("Javac", "Turbine", "KotlinCompile", "ElideKotlinc"):
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "leaked"):
+                runner.worker_runtime(
+                    dict(action, type=kind, label="//:app"), consumers
+                )
+        with self.assertRaisesRegex(ValueError, "Unknown"):
+            runner.worker_runtime(
+                dict(
+                    action,
+                    commandLine=[
+                        "banda_worker_protobuf_400/file/protobuf-java-4.0.0.jar"
+                    ],
+                ),
+                consumers,
+            )
+
     def test_rotation(self):
         config = {"rounds": 3, "lanes": {"one": runner.LANES, "two": runner.LANES}}
         order = list(runner.schedule(config))
@@ -139,7 +174,7 @@ class ReportTest(unittest.TestCase):
         for i, (s, b) in enumerate([(100, 50), (200, 40), (300, 600)], start=1):
             for lane, duration in [("stock", s), ("banda", b)]:
                 row = {
-                    "elapsed_ns": duration,
+                    "elapsed_ns": duration * 1_000_000,
                     "tree_peak_rss": 1000,
                     "server_peak_rss": 500,
                 }
@@ -185,25 +220,80 @@ class ReportTest(unittest.TestCase):
         lanes["x"] = lanes.pop("x")
         self.assertIn("Trend omitted", report.render(self.data, previous)[0])
 
-    def test_elide_kotlin_requires_equal_public_signatures(self):
+    def kotlin_trials(self, control="stock"):
         config = self.data["config"]
         config["projects"]["dagger"] = config["projects"].pop("x")
-        config["lanes"] = {"dagger": ["stock", "elide"]}
+        config["control"] = control
+        config["lanes"] = {"dagger": [control, "elide"]}
         for row in self.data["trials"]:
             row["project"] = "dagger"
             row["output"]["api"] = "same"
-            if row["lane"] == "banda":
-                row["lane"] = "elide"
-                row["output"]["class_names"] = "without-adapter"
-                row["routes"] = row["target_routes"] = {"elide": 2, "stock": 0}
+            row["lane"] = control if row["lane"] == "stock" else "elide"
+            elide = row["lane"] != "stock"
+            row["routes"] = row["target_routes"] = {
+                "elide": 2 if elide else 0,
+                "stock": 0 if elide else 2,
+            }
+            for phase, entry in row["phases"].items():
+                routes = {
+                    k: n // 2 if phase != "hot" else 0 for k, n in row["routes"].items()
+                }
+                row["phases"][phase] = dict(entry, routes=routes, target_routes=routes)
+
+    def test_elide_kotlin_allows_different_bytes_across_compilers(self):
+        self.kotlin_trials()
+        self.data["trials"][1]["output"]["class_bytes"] = "other compiler"
         prior = copy.deepcopy(self.data)
         prior["trials"][1]["routes"] = {"elide": 2, "stock": 1}
         summary, errors = report.render(self.data, prior)
         self.assertFalse(errors)
+        self.assertIn("same names, different class bytes", summary)
+        self.assertIn("matching public JVM signatures", summary)
         self.assertIn("routes elide / elide", summary)
         self.assertIn(" — | — |", summary)
-        self.data["trials"][1]["output"]["api"] = "different"
-        self.assertIn("API mismatch", report.render(self.data)[1][0])
+
+    def test_elide_kotlin_requires_class_names_and_public_signatures(self):
+        self.kotlin_trials()
+        for key, reason in (
+            ("class_names", "class names differ"),
+            ("api", "API mismatch"),
+        ):
+            with self.subTest(key=key):
+                data = copy.deepcopy(self.data)
+                data["trials"][3]["output"][key] = "different"
+                summary, errors = report.render(data)
+                self.assertIn(reason, errors[0])
+                self.assertNotIn("2.00×", summary)
+
+    def test_worker_control_requires_identical_class_bytes(self):
+        self.kotlin_trials("elide-defaults")
+        self.data["trials"][3]["output"]["class_bytes"] = "different"
+        summary, errors = report.render(self.data)
+        self.assertIn("compiler class bytes differ", errors[0])
+        self.assertNotIn("2.00×", summary)
+
+    def test_worker_comparison_rejects_different_compiler_routes(self):
+        self.kotlin_trials("elide-defaults")
+        self.data["trials"][0]["phases"]["warm"]["target_routes"] = {
+            "elide": 0,
+            "stock": 1,
+        }
+        summary, errors = report.render(self.data)
+        self.assertIn("warm compiler routes differ", errors[0])
+        self.assertNotIn("2.00×", summary)
+
+    def test_worker_control_labels_and_paired_median(self):
+        self.kotlin_trials("elide-defaults")
+        summary, errors = report.render(self.data)
+        self.assertFalse(errors)
+        self.assertIn("Elide defaults → candidate medians", summary)
+        self.assertNotIn("stock vs", summary)
+        self.assertIn("matching class bytes", summary)
+        for phase in report.PHASES:
+            self.assertIn(
+                f"| Tuned Elide | {phase} | 200.0 → 50.0 | 2.00× [0.50–5.00] |",
+                summary,
+            )
 
 
 if __name__ == "__main__":

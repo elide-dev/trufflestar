@@ -32,7 +32,6 @@ class KotlinTest(unittest.TestCase):
             before = module.read_bytes()
             flags = kotlin.prepare(work, elide=elide)
             self.assertEqual(module.read_bytes(), before)
-            self.assertIn("--build_event_publish_all_actions", flags)
             self.assertIn("--extra_toolchains=//banda_upstream_kotlin:dagger", flags)
             package = work / kotlin.PACKAGE
             build = (package / "BUILD.bazel").read_text()
@@ -40,14 +39,32 @@ class KotlinTest(unittest.TestCase):
                 'api_version = "2.2"',
                 'language_version = "2.2"',
                 'jvm_target = "1.8"',
+                'kotlinc_options = ":matched_opts"',
+                'name = "matched_opts"',
+                'x_lambdas = "class"',
+                'x_sam_conversions = "class"',
             ):
-                self.assertIn(setting, build)
+                self.assertEqual(build.count(setting), 1)
+            self.assertIn('"kt_kotlinc_options"', build)
             self.assertIn("@io_bazel_rules_kotlin//kotlin", build)
             self.assertEqual("@rules_elide" in build, elide)
             if elide:
                 self.assertIn('elide = "@elide_macos_arm64//:elide"', build)
                 self.assertNotIn("@platforms", build)
                 self.assertIn("exit 1", (package / "reject-fallback").read_text())
+
+    @patch("stack.host_key", return_value="macos_arm64")
+    def test_tuned_kotlin_selects_the_shared_launcher(self, _):
+        (self.root / "MODULE.bazel").write_text('module(name = "dagger")\n')
+        stack.prepare(self.root, 11, tuned=True, kotlin=True)
+        kotlin.prepare(self.root, elide=True, tuned=True)
+        build = (self.root / kotlin.PACKAGE / "BUILD.bazel").read_text()
+        self.assertIn('elide = "//banda_upstream_java:native_worker"', build)
+        self.assertIn("native_tools = True", build)
+        self.assertIn("resident_workers = 1", build)
+        self.assertIn(
+            "kotlin = True", (self.root / stack.PACKAGE / "BUILD.bazel").read_text()
+        )
 
     def events(self, launcher):
         action = {
@@ -62,6 +79,9 @@ class KotlinTest(unittest.TestCase):
                 "2.2",
                 "--kotlin_language_version",
                 "2.2",
+                "--kotlin_passthrough_flags",
+                "-Xlambdas=class",
+                "-Xsam-conversions=class",
             ],
         }
         for phase in ("cold", "warm"):
@@ -87,37 +107,56 @@ class KotlinTest(unittest.TestCase):
 
     def test_bad_compile(self):
         action = self.events("banda_upstream_kotlin/elide_launcher.sh")
+        args = action["commandLine"]
         for change in [
             {"success": False},
             {"label": "//other:ir"},
-            {"commandLine": action["commandLine"][:-1] + ["2.1"]},
+            {"commandLine": [a if a != "2.2" else "2.1" for a in args]},
         ]:
             (self.root / "warm.bep").write_text(json.dumps({"action": action | change}))
             with self.assertRaisesRegex(ValueError, "warm"):
                 kotlin.verify(self.root, self.target, elide=True)
 
+    def test_missing_or_conflicting_codegen(self):
+        for elide, launcher in (
+            (True, "banda_upstream_kotlin/elide_launcher.sh"),
+            (False, "external/rules_kotlin+/src/main/kotlin/build"),
+        ):
+            action = self.events(launcher)
+            args = action["commandLine"]
+            for flag in ("-Xlambdas=", "-Xsam-conversions="):
+                missing = [a for a in args if not a.startswith(flag)]
+                for bad in (missing, missing + [flag + "indy"], args + [flag + "indy"]):
+                    (self.root / "cold.bep").write_text(
+                        json.dumps({"action": action | {"commandLine": bad}})
+                    )
+                    with self.assertRaisesRegex(ValueError, f"cold: .*{flag}class"):
+                        kotlin.verify(self.root, self.target, elide=elide)
+
     @patch("kotlin.subprocess.check_output")
-    def test_only_known_synthetic_helper_is_ignored(self, javap):
+    def test_includes_synthetic_helpers(self, javap):
         jar = self.root / "ir.jar"
+        helper = (
+            "dagger/hilt/processor/internal/root/ir/"
+            "ComponentTreeDepsIrCreator$sam$java_util_function_Predicate$0"
+        )
         with ZipFile(jar, "w") as out:
             for name in (
                 "lib/Example.class",
                 "lib/Example$sam$0.class",
-                kotlin.PREDICATE,
+                helper + ".class",
             ):
                 out.writestr(name, b"")
-        flags = "flags: (0x1030) ACC_FINAL, ACC_SUPER, ACC_SYNTHETIC"
-        javap.side_effect = [flags, b"public signatures"]
+        javap.return_value = b"public signatures"
         self.assertEqual(
             kotlin.api_digest(jar, self.root),
             hashlib.sha256(b"public signatures").hexdigest(),
         )
+        javap.assert_called_once()
         self.assertEqual(
-            javap.call_args.args[0][-2:], ["lib.Example$sam$0", "lib.Example"]
+            javap.call_args.args[0][-3:],
+            [helper.replace("/", "."), "lib.Example$sam$0", "lib.Example"],
         )
-        javap.side_effect = ["flags: (0x0031) ACC_PUBLIC, ACC_FINAL, ACC_SUPER"]
-        with self.assertRaisesRegex(ValueError, "synthetic"):
-            kotlin.api_digest(jar, self.root)
 
 
 if __name__ == "__main__":

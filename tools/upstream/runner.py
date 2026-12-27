@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import shutil
@@ -51,7 +52,7 @@ def archive_for(name, spec, cache):
     return path
 
 
-def prepare(work, archive, spec, elide):
+def prepare(work, archive, spec, elide, *, tuned=False):
     sources = work / "src"
     with tarfile.open(archive) as source:
         source.extractall(sources, filter="data")
@@ -64,8 +65,43 @@ def prepare(work, archive, spec, elide):
     ):
         raise ValueError("Missing or unsafe incremental input")
     if elide:
-        stack.prepare(workspace, spec["java"])
+        stack.prepare(
+            workspace,
+            spec["java"],
+            tuned=tuned,
+            kotlin=spec.get("mnemonic") == "KotlinCompile",
+        )
     return workspace
+
+
+PROTO_LABELS = {
+    "@@rules_elide+//elide/kotlin/builder/proto:" + name
+    for name in ("deps_proto", "worker_protocol_proto")
+}
+
+
+def worker_runtime(action, consumers):
+    """Only compiler bootstrap actions may consume the imported protobuf runtime."""
+    kind = action.get("type")
+    if kind not in ("Javac", "Turbine", "ElideKotlinc", "KotlinCompile"):
+        return
+    for arg in action.get("commandLine", []):
+        if "banda_worker_protobuf_" not in arg:
+            continue
+        label = action.get("label", "")
+        if kind == "ElideKotlinc" and label in {
+            "@@rules_elide+//elide/private/worker:lib",
+            "@@rules_elide+//elide/java/builder:lib",
+            "@@rules_elide+//elide/kotlin/builder:lib",
+        }:
+            continue
+        if label not in PROTO_LABELS or kind not in ("Javac", "Turbine"):
+            raise ValueError(f"Compiler protobuf runtime leaked into {label}")
+        if kind == "Javac":
+            version = re.search(r"protobuf-java-([0-9.]+)(?:-ijar)?\.jar", arg)
+            if not version or version[1] not in stack.WORKER_PROTOBUF:
+                raise ValueError("Unknown compiler protobuf runtime")
+            consumers[label] = version[1]
 
 
 def events(path, jar):
@@ -73,9 +109,12 @@ def events(path, jar):
     outputs = set()
     success = False
     progress = []
+    consumers = {}
     with path.open() as stream:
         for line in stream:
             event = json.loads(line)
+            if "action" in event:
+                worker_runtime(event["action"], consumers)
             if "progress" in event:
                 progress.append(event["progress"].get("stderr", ""))
             for entry in event.get("namedSetOfFiles", {}).get("files", []):
@@ -95,6 +134,14 @@ def events(path, jar):
     }
     log = "".join(progress)
     return dict(
+        elide_javac_ms=[
+            {"compile": int(compile_ms), "outputs_deps": int(prepare_ms)}
+            for compile_ms, prepare_ms in re.findall(
+                r"\[elide-javabuilder\] timing: compile (\d+) ms, outputs and deps (\d+) ms",
+                log,
+            )
+        ],
+        worker_runtime=consumers,
         routes=stack.routes(log),
         target_routes=stack.target_routes(log, jar),
         actions=int(result.get("actionsExecuted", 0)),
@@ -123,6 +170,8 @@ def events(path, jar):
 
 def dispatch(rows, lane, kotlin_routes=None):
     """Require compiler evidence for each measured compile, never on a no-op."""
+    if lane == "elide-defaults":
+        lane = "elide"
     for phase, row in rows.items():
         if lane != "elide" and any(row["routes"].values()):
             raise ValueError(f"{phase}: control used the Elide compiler")
@@ -265,7 +314,7 @@ def profile(folder, workspace, base, prefix, options, spec, label, env):
     return rows
 
 
-def trial(args, name, lane, index):
+def trial(args, name, lane, index, *, installed=None):
     spec = PROJECTS[name]
     folder = args.output / "local" / f"{name}-{index}-{lane}"
     folder.mkdir(parents=True)
@@ -280,7 +329,9 @@ def trial(args, name, lane, index):
     ) as temporary:
         work = Path(temporary).resolve()
         base = work / "out"
-        workspace = prepare(work, archive, spec, lane == "elide")
+        tuned = lane == "elide"
+        use_elide = lane in ("elide", "elide-defaults")
+        workspace = prepare(work, archive, spec, use_elide, tuned=tuned)
         binary = args.stock if lane == "stock" else args.banda
         prefix = [str(binary), "--ignore_all_rc_files", f"--output_base={base}"]
         options = [
@@ -293,14 +344,19 @@ def trial(args, name, lane, index):
             f"--repo_env=JAVA_HOME={args.jdk}",
             "--noshow_progress",
             "--color=no",
-            *stack.flags(spec["java"], elide=lane == "elide"),
+            "--build_event_publish_all_actions",
+            *stack.flags(spec["java"], elide=use_elide, tuned=tuned),
             *spec["flags"],
         ]
         if name == "dagger":
-            options.extend(kotlin.prepare(workspace, elide=lane == "elide"))
+            options.extend(kotlin.prepare(workspace, elide=use_elide, tuned=tuned))
         if name == "truffledata" and sys.platform == "darwin":
             options.append(
                 "--extra_toolchains=@@apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains//:all"
+            )
+        if use_elide and installed:
+            options.append(
+                f"--override_repository=elide_{stack.host_key()}={installed}"
             )
         if args.repository_cache:
             options.append(f"--repository_cache={args.repository_cache}")
@@ -320,15 +376,17 @@ def trial(args, name, lane, index):
             rows = profile(
                 folder, workspace, base, prefix, options, spec, f"{name} / {lane}", env
             )
+            for phase, row in rows.items():
+                expected = PROTO_LABELS if tuned and phase == "cold" else set()
+                if set(row["worker_runtime"]) != expected:
+                    raise ValueError(f"{phase}: unexpected compiler protobuf consumers")
             output = validate(workspace, spec, rows)
             kotlin_routes = None
             if name == "dagger":
                 output["api"] = kotlin.api_digest(
                     workspace / "bazel-bin" / spec["jar"], args.jdk
                 )
-                kotlin_routes = kotlin.verify(
-                    folder, spec["target"], elide=lane == "elide"
-                )
+                kotlin_routes = kotlin.verify(folder, spec["target"], elide=use_elide)
             routes, target_routes = dispatch(rows, lane, kotlin_routes)
             return dict(
                 project=name,
