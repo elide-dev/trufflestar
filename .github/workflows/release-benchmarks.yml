@@ -46,10 +46,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Allocate a fresh home and workspace on the shared runner
-        shell: bash
-        run: |
-          dir=$(mktemp -d "$RUNNER_TEMP/bXXXXXX")
-          echo "BANDA_WORK=$dir" >> "$GITHUB_ENV"
+        id: scratch
+        run: .github/benchmark-workspace
       - name: Verify downloads and run first, unchanged and incremental builds
         if: inputs.suite == 'fixtures'
         shell: bash
@@ -75,7 +73,7 @@ jobs:
           if [[ "$FIRST_TIER" != default ]]; then args+=(--first-tier-threshold "$FIRST_TIER"); fi
           tools/upstream/bootstrap-ci "$HOST" "$BANDA_WORK" --release "$TAG" --suite "$SUITE" "${args[@]}"
       - name: Collect only the current suite's reports
-        if: ${{ !cancelled() && env.BANDA_WORK != '' }}
+        if: ${{ !cancelled() && steps.scratch.outcome == 'success' }}
         id: reports
         shell: bash
         env:

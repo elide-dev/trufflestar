@@ -97,11 +97,7 @@ jobs:
           persist-credentials: false
       - name: Allocate a fresh home and workspace on the shared runner
         id: scratch
-        shell: bash
-        run: |
-          dir=$(mktemp -d "$RUNNER_TEMP/bXXXXXX")
-          echo "BANDA_WORK=$dir" >> "$GITHUB_ENV"
-          echo "directory=$dir" >> "$GITHUB_OUTPUT"
+        run: .github/benchmark-workspace
       - name: Verify the native client and profiled server against the selected Bazel
         shell: bash
         env:
@@ -124,4 +120,5 @@ jobs:
             ${{ steps.scratch.outputs.directory }}/bin/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
-          compression-level: 0
+          # The Native Image HTML report compresses to a fraction of its original size.
+          compression-level: 6

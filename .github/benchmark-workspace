@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Shared runners can retain files from a previous job. Use a short private root
+# to keep Bazel's Unix socket paths within the macOS limit.
+set -euo pipefail
+dir=$(mktemp -d "${RUNNER_TEMP:?}/bXXXXXX")
+echo "BANDA_WORK=$dir" >> "${GITHUB_ENV:?}"
+echo "directory=$dir" >> "${GITHUB_OUTPUT:?}"

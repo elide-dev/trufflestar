@@ -174,7 +174,8 @@ jobs:
         with:
           name: ${{ inputs.bazel_version && format('qualify-banda-{0}-linux-{1}{2}', inputs.bazel_version, env.ARCH, inputs.static_musl && '-musl' || '') || inputs.qualify_arm64 && 'verified-bazel-linux-arm64' || inputs.static_musl && 'verified-bazel-linux-amd64-musl' || 'verified-bazel-linux-amd64' }}
           path: ${{ runner.temp }}/bin
-          compression-level: 0
+          # The Native Image HTML report compresses to a fraction of its original size.
+          compression-level: 6
           retention-days: 7
           if-no-files-found: error
           overwrite: true

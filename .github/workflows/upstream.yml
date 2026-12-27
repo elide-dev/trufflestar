@@ -34,12 +34,7 @@ jobs:
           persist-credentials: false
       - name: Allocate a fresh home and workspace on the shared runner
         id: scratch
-        shell: bash
-        run: |
-          dir=$(mktemp -d "$RUNNER_TEMP/bXXXXXX")
-          echo "BANDA_WORK=$dir" >> "$GITHUB_ENV"
-          echo "directory=$dir" >> "$GITHUB_OUTPUT"
-
+        run: .github/benchmark-workspace
       - name: Reuse this run's verified Linux release
         if: matrix.platform == 'linux-amd64'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1

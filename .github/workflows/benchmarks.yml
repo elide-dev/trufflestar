@@ -124,6 +124,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Allocate a fresh home and workspace on the shared runner
+        id: scratch
+        run: .github/benchmark-workspace
       - name: Verify a manually selected build came from this workflow on main
         if: inputs.verified_run_id != ''
         env:
@@ -139,7 +142,7 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: ${{ inputs.static_musl && 'verified-bazel-linux-amd64-musl' || 'verified-bazel-linux-amd64' }}
-          path: ${{ runner.temp }}/bin
+          path: ${{ steps.scratch.outputs.directory }}/bin
           github-token: ${{ github.token }}
           run-id: ${{ inputs.verified_run_id || github.run_id }}
       - name: Verify executable digests and record measurement host
@@ -150,12 +153,12 @@ jobs:
           uname -r
           cc --version
           cat /proc/sys/kernel/perf_event_paranoid || true
-          cd "$RUNNER_TEMP/bin"
+          cd "$BANDA_WORK/bin"
           sha256sum --check SHA256SUMS
           chmod +x bazel bazel-native
-          mkdir -p "$RUNNER_TEMP/home"
-          echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
-          echo "XDG_CACHE_HOME=$RUNNER_TEMP/home/.cache" >> "$GITHUB_ENV"
+          mkdir -p "$BANDA_WORK/home"
+          echo "HOME=$BANDA_WORK/home" >> "$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$BANDA_WORK/home/.cache" >> "$GITHUB_ENV"
 
       - name: Measure cold and unchanged builds
         shell: bash
@@ -169,31 +172,31 @@ jobs:
               echo "::error::Select one of held_out or diagnose."
               exit 1
             fi
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/project.tar.gz" \
+            curl -fsSL --retry 3 -o "$BANDA_WORK/project.tar.gz" \
               https://codeload.github.com/elide-dev/trufflecel/tar.gz/b2d861b04420fa6640a98fe9a3390358fb4d76a7
-            options=(--held-out "$RUNNER_TEMP/project.tar.gz" --runs 30)
+            options=(--held-out "$BANDA_WORK/project.tar.gz" --runs 30)
           elif [[ "$DIAGNOSE" == true ]]; then
             tools/check-bench --linux-perf-control
             options=(--diagnose --native-only --daemons --runs 30)
           fi
-          tools/bench-build --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
-            "${options[@]}" --require-metrics --json "$RUNNER_TEMP/build.json"
+          tools/bench-build --stock "$BANDA_WORK/bin/bazel" --native "$BANDA_WORK/bin/bazel-native" \
+            "${options[@]}" --require-metrics --json "$BANDA_WORK/build.json"
 
       - name: Compare shipping defaults with the native evaluator control
         if: ${{ !inputs.held_out && !inputs.diagnose }}
         run: |
           tools/bench-build --release --runs 9 --require-metrics \
-            --stock "$RUNNER_TEMP/bin/bazel" --native "$RUNNER_TEMP/bin/bazel-native" \
-            --json "$RUNNER_TEMP/release.json"
-          tools/report-bench "$RUNNER_TEMP/release.json" >> "$GITHUB_STEP_SUMMARY"
+            --stock "$BANDA_WORK/bin/bazel" --native "$BANDA_WORK/bin/bazel-native" \
+            --json "$BANDA_WORK/release.json"
+          tools/report-bench "$BANDA_WORK/release.json" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || (failure() && inputs.diagnose)
         with:
           name: ${{ inputs.held_out && 'held-out-project' || inputs.diagnose && 'warm-rpc-diagnostics' || 'bazel-ee-pgo-linux-amd64-hwbench' }}
           path: |
-            ${{ runner.temp }}/build.json
-            ${{ runner.temp }}/release.json
+            ${{ steps.scratch.outputs.directory }}/build.json
+            ${{ steps.scratch.outputs.directory }}/release.json
           if-no-files-found: error
           overwrite: true
           retention-days: 90
