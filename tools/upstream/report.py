@@ -2,26 +2,13 @@
 
 from statistics import median
 
-from metrics import PHASES
+from metrics import PHASES, retention_error
 
 MIB = 1024**2
-RETENTION_RSS = ("rss_before_gc", "rss_after_gc", "rss_after_idle")
 
 
 def index_rows(data):
     return {(r["project"], r["lane"], r["round"]): r for r in data["trials"]}
-
-
-def retention_error(sample):
-    if not isinstance(sample, dict):
-        return "missing retention sample"
-    for field in RETENTION_RSS:
-        if type(sample.get(field)) is not int or sample[field] <= 0:
-            return f"missing or invalid {field}"
-    before, after = sample.get("gc_count_before"), sample.get("gc_count_after")
-    if type(before) is not int or type(after) is not int or not 0 <= before < after:
-        return "unconfirmed garbage collection"
-    return ""
 
 
 def paired(data, project, lane):
@@ -33,9 +20,11 @@ def paired(data, project, lane):
         variant = rows.get((project, lane, i))
         if not control or not variant:
             return [], "incomplete"
-        if data["config"].get("retention"):
+        if protocol := data["config"].get("retention"):
             for trial in (control, variant):
-                if error := retention_error(trial.get("retention")):
+                if error := retention_error(
+                    trial.get("retention"), protocol["idle_seconds"]
+                ):
                     return [], f"{trial['lane']} round {i} — {error}"
         reference, output = control["output"], variant["output"]
         if "archive" in data["config"]["projects"][project]:
@@ -104,43 +93,65 @@ def route_label(pairs):
 
 
 def retention_table(rows, origin, idle_seconds, score):
-    lines = [
-        "### Server RSS after garbage collection",
-        "",
-        f"Arrows show {origin} → candidate medians in MiB. After all timed builds, "
-        "we sample server RSS just before the GC request, immediately when "
-        f"`bazel info` returns and after {idle_seconds} seconds without commands. "
-        "Δ idle is the median of paired idle RSS differences, candidate minus control.",
-        "",
-        f"| Project | Candidate | Before GC | After GC | After {idle_seconds} s idle | Δ idle |",
-        "|---|---|---:|---:|---:|---:|",
+    def peak(trial):
+        return max(trial["phases"][phase]["server_peak_rss"] for phase in PHASES)
+
+    def settled(trial):
+        return trial["retention"]["rss_after_idle"]
+
+    def change(trial):
+        return settled(trial) - trial["retention"]["rss_before_gc"]
+
+    table = [
+        "| Project | Candidate | Post-GC RSS | Δ vs control | Peak RSS | Before GC | At return | RSS change after GC |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
-    lower = {}
+    summaries = {}
     for project, title, pairs in rows:
-        cells = []
-        for field in RETENTION_RSS:
-            control, variant = (
-                median(pair[i]["retention"][field] for pair in pairs) / MIB
-                for i in (0, 1)
-            )
-            cells.append(f"{control:.1f} → {variant:.1f}")
-        delta = (
-            median(
-                v["retention"]["rss_after_idle"] - c["retention"]["rss_after_idle"]
-                for c, v in pairs
-            )
-            / MIB
-        )
-        lower.setdefault(title, []).append(delta < 0)
-        lines.append(f"| {project} | {title} | {' | '.join(cells)} | {delta:+.1f} |")
-    lines.append("")
+
+        def medians(read):
+            return [median(read(pair[i]) for pair in pairs) / MIB for i in (0, 1)]
+
+        control, variant = medians(settled)
+        delta = median(settled(v) - settled(c) for c, v in pairs) / MIB
+        summaries.setdefault(title, []).append((control, variant, delta))
+        cells = [f"{control:.1f} → {variant:.1f}", f"{delta:+.1f}"]
+        for read in (
+            peak,
+            lambda t: t["retention"]["rss_before_gc"],
+            lambda t: t["retention"]["rss_after_gc"],
+            change,
+        ):
+            a, b = medians(read)
+            cells.append(f"{a:.1f} → {b:.1f}")
+        table.append(f"| {project} | {title} | {' | '.join(cells)} |")
+
+    lines = ["### Post-GC RSS", ""]
     if score:
-        for title, results in lower.items():
+        for title, values in summaries.items():
+            controls, variants, deltas = zip(*values)
             lines += [
-                f"{title} had lower server RSS after idle on {sum(results)}/{len(results)} targets.",
+                f"**{title} · {median(variants):.1f} MiB** vs {median(controls):.1f} MiB for {origin} "
+                f"across target medians. {title} had lower post-GC RSS on "
+                f"{sum(d < 0 for d in deltas)}/{len(values)} targets.",
                 "",
             ]
-    return lines
+    return [
+        *lines,
+        f"Post-GC RSS measures the Bazel server alone after a confirmed GC request and "
+        f"{idle_seconds} seconds idle. Peak RSS is the highest reading across the three "
+        "timed builds in each trial. Arrows show "
+        f"{origin} → candidate medians in MiB. Δ vs control is the median paired "
+        "post-GC difference.",
+        "",
+        *table,
+        "",
+        "Before GC and At return bracket the untimed `bazel info` request. "
+        "RSS change after GC is the median of settled minus pre-request RSS for each "
+        "server. Negative values mean less resident memory. This includes idle work "
+        "and page release and does not measure the size of discarded objects.",
+        "",
+    ]
 
 
 def render(data, previous=None):
@@ -247,7 +258,11 @@ def render(data, previous=None):
             "",
         ]
         table = [
-            "| Candidate | Phase | Time (ms) | Speedup | Server RSS | Δ RSS |"
+            (
+                "| Candidate | Phase | Time (ms) | Speedup | Peak RSS | Δ RSS |"
+                if config.get("retention")
+                else "| Candidate | Phase | Time (ms) | Speedup | Server RSS | Δ RSS |"
+            )
             + (" Δ time vs prior | Δ RSS vs prior |" if comparable else ""),
             "|---|---|---:|---:|---:|---:|" + ("---:|---:|" if comparable else ""),
         ]
@@ -317,10 +332,6 @@ def render(data, previous=None):
         if len(table) > 2:
             lines.extend([*table, ""])
     scoreable = not errors and not data.get("failures") and config["rounds"] > 1
-    if retention:
-        lines[start:start] = retention_table(
-            retention, origin, config["retention"]["idle_seconds"], scoreable
-        )
     if errors:
         lines += [
             "### Excluded comparisons",
@@ -335,7 +346,9 @@ def render(data, previous=None):
             "Each count uses the paired median for one target and phase. Ties do not count. "
             "Check the ranges below for variation between rounds.",
             "",
-            "| Candidate | Phase | Faster | Lower server RSS | Both |",
+            "| Candidate | Phase | Faster | Lower peak RSS | Both |"
+            if retention
+            else "| Candidate | Phase | Faster | Lower server RSS | Both |",
             "|---|---|---:|---:|---:|",
         ]
         for (title, phase), rows in outcomes.items():
@@ -347,4 +360,8 @@ def render(data, previous=None):
                 f"| {title} | {phase} | {faster}/{count} | {smaller}/{count} | {both}/{count} |"
             )
         lines[start:start] = [*score, ""]
+    if retention:
+        lines[start:start] = retention_table(
+            retention, origin, config["retention"]["idle_seconds"], scoreable
+        )
     return "\n".join(lines), errors

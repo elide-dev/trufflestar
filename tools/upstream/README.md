@@ -89,9 +89,11 @@ The worker comparison rejects changes to compiler route counts or output class b
 
 Each run writes `results.json` with binary hashes, source pins, per-round time in nanoseconds, RSS in bytes, sample counts, Bazel analysis and execution times, critical paths and output hashes. Look in `local/<project>-<round>-<lane>/` for fetch and run logs, build events and `profile/samply-profile.json.gz`.
 
-## Memory after collection
+## Post-GC RSS and peak RSS
 
-**Peak RSS** tells you how much memory the operating system saw during each command. **Retained RSS** tells you how much stayed resident after all three commands, a collection request and a fixed idle period. The third observation is often the most useful for a developer keeping a Bazel server open.
+**Post-GC RSS** is the main memory comparison. It measures how much of the Bazel server stays resident after a confirmed collection and 12 seconds without commands. Each target gets the median of three trials. The headline gives the median of those target medians, with each target weighted equally.
+
+**Peak RSS** is the highest sampled server RSS across all three build commands in one trial. Take the maximum first, then the median of the three trials. The phase tables also show separate peaks for the first build, source edit and unchanged build.
 
 Once CodSpeed has closed all three timing windows, the harness samples the daemon, then sends one ordered request with the same startup options and output base.
 
@@ -101,6 +103,8 @@ bazel info server_pid used-heap-size committed-heap-size gc-count \
 ```
 
 [Bazel processes these keys in order](https://github.com/bazelbuild/bazel/blob/9.4.0/src/main/java/com/google/devtools/build/lib/runtime/commands/InfoCommand.java#L239-L251). [The middle item calls System.gc()](https://github.com/bazelbuild/bazel/blob/9.4.0/src/main/java/com/google/devtools/build/lib/runtime/commands/info/UsedHeapSizeAfterGcInfoItem.java). We require the same PID and a higher collection count in that request. A single request can advance the counter more than once. We record RSS when the command returns and again after 12 seconds without any commands. This gives the runtime time to release pages. Bazel’s normal idle tasks remain enabled and can perform additional work.
+
+**RSS change after GC** subtracts the pre-request reading from the settled reading in each trial. A negative number means fewer pages were resident. The difference also reflects work during idle time and when the runtime returns pages to the OS. It cannot tell us how much garbage was collected. The terms cold, warm and hot describe the build commands only.
 
 The per-trial `retention` object records all three RSS observations in bytes, GC counts, elapsed time for the entire info request, the idle interval and Bazel’s rounded heap readings. The heap numbers exclude some native and mapped memory that contributes to RSS. Server RSS excludes the client, compiler workers and actions throughout. Results predating schema 4 have no post-collection measurement. Each trial adds at least 12 seconds outside the benchmark timings.
 

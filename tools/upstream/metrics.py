@@ -9,6 +9,7 @@ from bench_metrics import resident_bytes
 
 PHASES = ("cold", "warm", "hot")
 IDLE_SECONDS = 12
+RETENTION_RSS = ("rss_before_gc", "rss_after_gc", "rss_after_idle")
 GC_KEYS = (
     "server_pid",
     "used-heap-size",
@@ -18,6 +19,21 @@ GC_KEYS = (
     "gc-count",
     "committed-heap-size",
 )
+
+
+def retention_error(sample, idle_seconds):
+    if not isinstance(sample, dict):
+        return "missing retention sample"
+    for field in RETENTION_RSS:
+        if type(sample.get(field)) is not int or sample[field] <= 0:
+            return f"missing or invalid {field}"
+    before, after = sample.get("gc_count_before"), sample.get("gc_count_after")
+    if type(before) is not int or type(after) is not int or not 0 <= before < after:
+        return "unconfirmed garbage collection"
+    idle_ns = sample.get("idle_ns")
+    if type(idle_ns) is not int or idle_ns < idle_seconds * 10**9:
+        return "incomplete idle interval"
+    return ""
 
 
 def retention(pidfile, pid, info):

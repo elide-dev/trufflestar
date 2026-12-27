@@ -345,9 +345,11 @@ The build checks the client, server and all six embedded ELF tools for a program
 For public comparisons, measure the distribution as installed. `--release` runs stock Bazel, Banda defaults and the same native binary with TruffleStar disabled. The untimed preflight checks the workspace evaluator trace and opt-out. Add `--baseline-native /path/to/previous` for an earlier distribution with its defaults. Choose a multiple of the number of configurations to balance the rotation.
 
 ```sh
-tools/bench-build --release --native dist/bazel-native-opt --runs 9 --require-metrics --json dist/release.json
+tools/bench-build --release --native dist/bazel-native-opt --runs 9 --require-metrics --retention --json dist/release.json
 tools/report-bench dist/release.json
 ```
+
+Use `--retention` with `--release` or an unpaired `--held-out` run for [post-GC RSS and peak RSS](../../tools/upstream#post-gc-rss-and-peak-rss). After the final timed command, each daemon receives one collection request. The harness checks its PID and GC counters, then leaves the server idle for 12 seconds before reading post-GC RSS. The release matrix uses the median across trials. The held-out edit series takes one reading per daemon.
 
 For two local Banda builds, use [the held-out project archive](../../tools/codspeed#trufflecel-edits-and-server-profiles) and an even number of paired cycles. Omit `--baseline-native` to pair Banda directly with stock Bazel. This needs memory for two simultaneous daemons. Each gets an independent checkout and output base. The preflight verifies both against stock Bazel and primes both lockfiles. Timed builds block downloads, check each output and reject daemon restarts. Each cycle runs an unchanged build, a BUILD edit and a module edit, alternating which binary goes first.
 

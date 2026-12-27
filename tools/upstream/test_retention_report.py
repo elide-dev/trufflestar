@@ -55,6 +55,7 @@ def fixture(control="stock", candidate="banda"):
                         "rss_after_gc": (idle + 20) * report.MIB,
                         "rss_after_idle": idle * report.MIB,
                         "gc_count_before": 0,
+                        "idle_ns": 12_000_000_000,
                         "gc_count_after": 1,
                         "used_heap_after_gc": "9MB",
                     },
@@ -74,13 +75,24 @@ class RetentionReportTest(unittest.TestCase):
         data = fixture()
         text, errors = report.render(data)
         self.assertFalse(errors)
-        self.assertIn("After 12 s idle", text)
+        self.assertIn("12 seconds idle", text)
         self.assertIn(
-            "| demo | Banda | 250.0 → 170.0 | 220.0 → 140.0 | 200.0 → 120.0 | +10.0 |",
+            "| demo | Banda | 200.0 → 120.0 | +10.0 | 900.0 → 900.0 | 250.0 → 170.0 | 220.0 → 140.0 | -50.0 → -50.0 |",
             text,
         )
-        self.assertIn("Banda had lower server RSS after idle on 0/1 targets", text)
+        self.assertIn("Banda had lower post-GC RSS on 0/1 targets", text)
         self.assertIn("900 → 900 | +0 |", text)
+
+    def test_post_gc_leads_and_peak_is_median_of_trial_maxima(self):
+        data = fixture()
+        for row in data["trials"]:
+            phase = report.PHASES[row["round"] - 1]
+            row["phases"][phase]["server_peak_rss"] = 1000 * report.MIB
+        text, errors = report.render(data)
+        self.assertFalse(errors)
+        self.assertLess(text.index("### Post-GC RSS"), text.index("### Targets ahead"))
+        self.assertIn("**Banda · 120.0 MiB** vs 200.0 MiB", text)
+        self.assertIn("| 1000.0 → 1000.0 |", text)
 
     def test_cosmo_uses_native_banda_and_configured_idle_time(self):
         data = fixture("banda", "cosmo")
@@ -91,8 +103,8 @@ class RetentionReportTest(unittest.TestCase):
         text, errors = report.render(data)
         self.assertFalse(errors)
         self.assertIn("native Banda → candidate medians", text)
-        self.assertIn("After 6 s idle", text)
-        self.assertIn("Cosmo had lower server RSS after idle on 1/1 targets", text)
+        self.assertIn("6 seconds idle", text)
+        self.assertIn("Cosmo had lower post-GC RSS on 1/1 targets", text)
 
     def test_multiple_candidates_use_the_same_control_and_ignore_ties(self):
         data = fixture()
@@ -109,10 +121,8 @@ class RetentionReportTest(unittest.TestCase):
                 trial["retention"]["rss_after_idle"] = 80 * report.MIB
         text, errors = report.render(data)
         self.assertFalse(errors)
-        self.assertIn("Banda had lower server RSS after idle on 1/1 targets", text)
-        self.assertIn(
-            "Banda + Elide had lower server RSS after idle on 0/1 targets", text
-        )
+        self.assertIn("Banda had lower post-GC RSS on 1/1 targets", text)
+        self.assertIn("Banda + Elide had lower post-GC RSS on 0/1 targets", text)
         self.assertIn("200.0 → 200.0 | +0.0 |", text)
 
     def test_missing_or_unconfirmed_samples_exclude_the_entire_comparison(self):
@@ -123,6 +133,7 @@ class RetentionReportTest(unittest.TestCase):
                 {"rss_after_gc": -1},
                 {"rss_after_idle": None},
                 {"rss_after_idle": True},
+                {"idle_ns": 11_999_999_999},
                 {"gc_count_before": -1},
                 {"gc_count_after": "2"},
                 {"gc_count_after": 0},
@@ -138,7 +149,7 @@ class RetentionReportTest(unittest.TestCase):
                     text, errors = report.render(data)
                     self.assertIn(f"{trial['lane']} round 2", errors[0])
                     self.assertNotIn("Targets ahead", text)
-                    self.assertNotIn("After 12 s idle", text)
+                    self.assertNotIn("12 seconds idle", text)
                     self.assertNotIn("| Banda | cold", text)
 
     def test_valid_rows_remain_visible_but_partial_suites_are_not_scored(self):
@@ -146,7 +157,7 @@ class RetentionReportTest(unittest.TestCase):
         data["failures"] = ["incomplete"]
         text, _ = report.render(data)
         self.assertIn("| demo | Banda |", text)
-        self.assertNotIn("lower server RSS after idle", text)
+        self.assertNotIn("lower post-GC RSS", text)
         self.assertNotIn("Targets ahead", text)
 
     def test_legacy_reports_ignore_unconfigured_samples_and_do_not_trend(self):

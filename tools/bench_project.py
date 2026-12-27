@@ -14,6 +14,7 @@ import tarfile
 from bench_host import cpu_name, digest
 from bench_metrics import measure, resident_bytes, server_log_timings
 from bench_sample import BUILTIN, VERSION
+from upstream.metrics import GC_KEYS, IDLE_SECONDS, retention
 
 REV = "b2d861b04420fa6640a98fe9a3390358fb4d76a7"
 SHA = "1b2da24e53fe650b1138540a71b7c7a790e4051e9e02fdc1b45d7f49a73fbfa3"
@@ -33,6 +34,11 @@ HEAP_KEYS = (
     "gc-count",
     "gc-time",
 )
+RETENTION_CONFIG = {
+    "idle_seconds": IDLE_SECONDS,
+    "info_keys": GC_KEYS,
+    "rss_unit": "bytes",
+}
 
 
 def heap_diagnostics(invoke, pid):
@@ -164,6 +170,8 @@ def benchmark(work, args, stock_binary):
         "observations": {},
         "summary": {},
     }
+    if args.retention:
+        report["retention"] = dict(RETENTION_CONFIG, samples={})
 
     if args.baseline_native:
         previous = args.baseline_native[0].resolve()
@@ -322,6 +330,10 @@ def benchmark(work, args, stock_binary):
                     "Expected a Shenandoah GC log on both native daemons"
                 )
             yield cycle, rows
+            if args.retention and not preflight:
+                report["retention"]["samples"][mode] = retention(
+                    pid_file, pid, lambda *keys: invoke("info", *keys).stdout
+                )
             if args.diagnose and not preflight:
                 report["heap"][mode] = heap_diagnostics(invoke, pid)
                 report["heap"][mode]["replace_targets"] = replace_targets(

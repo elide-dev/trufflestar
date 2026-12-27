@@ -69,6 +69,7 @@ def replay(work, output, tag, baseline):
                 "--runs",
                 str(count),
                 "--require-metrics",
+                "--retention",
                 "--stock",
                 stock,
                 "--native",
@@ -81,8 +82,8 @@ def replay(work, output, tag, baseline):
             check=True,
         )
         report = json.loads(path.read_text())
+        subprocess.run([sys.executable, TOOLS / "report-bench", path], check=True)
         if name == "build":
-            subprocess.run([sys.executable, TOOLS / "report-bench", path], check=True)
             report = report["metadata"]
         print(host, report["cpu"], report["kernel"], report["sha256"], flush=True)
 

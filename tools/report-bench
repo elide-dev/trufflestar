@@ -7,6 +7,8 @@ import math
 from pathlib import Path
 from statistics import median
 
+from upstream.metrics import IDLE_SECONDS, RETENTION_RSS, retention_error
+
 
 METRICS = (
     ("s", "Median (ms)", 1000),
@@ -19,12 +21,65 @@ METRICS = (
 )
 
 
+def retention_row(trials):
+    """Reduce one sample per daemon, keeping peak and change paired by trial."""
+    values = []
+    for builds, sample in trials:
+        if error := retention_error(sample, IDLE_SECONDS):
+            raise ValueError(error)
+        peaks = [build["server"]["peak_rss_bytes"] for build in builds]
+        if not peaks or any(type(p) is not int or p <= 0 for p in peaks):
+            raise ValueError("Missing server RSS peak")
+        before, after, idle = (sample[k] for k in RETENTION_RSS)
+        values.append((idle, max(peaks), before, after, idle - before))
+    return [median(column) for column in zip(*values)]
+
+
+def read_retention(data, names, runs=None):
+    edits = runs is None
+    config = (data if edits else data["metadata"])["retention"]
+    if config.get("idle_seconds") != IDLE_SECONDS or config.get("rss_unit") != "bytes":
+        raise ValueError("Unexpected retention measurement settings")
+    observations = data.get("observations", {})
+    if not observations or set(observations) != set(names):
+        raise ValueError("Incomplete retention matrix")
+    values = {}
+    cycles = set()
+    for name, trials in observations.items():
+        if edits:
+            # All edit cycles in a configuration share a single daemon.
+            phases = ("unchanged", "build_edit", "module_edit")
+            cycles.update(len(trials.get(phase, [])) for phase in phases)
+            if len(cycles) != 1 or 0 in cycles:
+                raise ValueError("Incomplete TruffleCEL edit series")
+            builds = (row for phase in phases for row in trials[phase])
+            values[name] = retention_row([(builds, config["samples"][name])])
+        else:
+            if len(trials) != runs:
+                raise ValueError(f"Incomplete retention trials for {name}")
+            values[name] = retention_row(
+                ((trial["cold"], trial["warm"]), trial.get("retention"))
+                for trial in trials
+            )
+    return values
+
+
 def read(path):
     data = json.loads(path.read_text())
     if data.get("metadata", {}).get("complete") is False:
         raise ValueError("Incomplete runs cannot be used for performance comparisons")
     if data.get("metadata", {}).get("diagnostic"):
         raise ValueError("Diagnostic traces cannot be used for performance comparisons")
+    if "retention" in data:
+        if data.get("diagnostic") or data.get("schedule"):
+            raise ValueError("Expected a non-diagnostic unpaired TruffleCEL run")
+        results = read_retention(data, data["retention"].get("samples", {}))
+        host = tuple(data.get(key) for key in ("os", "arch", "cpu"))
+        return host, 1, {}, (data["bazel"], "TruffleCEL"), results
+    if "columns" not in data and "observations" in data:
+        raise ValueError(
+            "Use --paired for paired edits or record edits with --retention"
+        )
     columns = data["columns"]
     if len(set(columns)) != len(columns) or not {"cold_s", "warm_s"} <= set(columns):
         raise ValueError(f"Invalid benchmark columns in {path}")
@@ -32,6 +87,7 @@ def read(path):
     counts = {len(rows) for rows in samples.values()}
     if len(counts) != 1 or 0 in counts:
         raise ValueError(f"Expected equal, nonempty trial counts in {path}")
+    runs = counts.pop()
     results = {}
     for name, rows in samples.items():
         if any(len(row) != len(columns) for row in rows):
@@ -54,7 +110,11 @@ def read(path):
     metadata = data.get("metadata", {})
     host = tuple(metadata.get(key) for key in ("os", "arch", "cpu"))
     context = (metadata.get("bazel"), metadata.get("matrix", "exact-package"))
-    return host, counts.pop(), results, context
+    retention = {}
+    if "retention" in metadata:
+        context += (metadata["retention"],)
+        retention = read_retention(data, samples, runs)
+    return host, runs, results, context, retention
 
 
 def cell(value, prior, scale):
@@ -66,13 +126,44 @@ def cell(value, prior, scale):
     return text
 
 
+def retention_table(rows, edits):
+    print("\n### Post-GC RSS (MiB)\n")
+    if edits:
+        print("One sample per configuration. Peak RSS spans all timed edit cycles.")
+    else:
+        print(
+            "Medians across trials. Each trial uses the higher sampled peak of its two builds."
+        )
+    print(
+        f"Post-GC RSS measures the server after a confirmed collection and {IDLE_SECONDS} "
+        "seconds idle. Before GC and At return bracket the untimed `bazel info` request. "
+        "RSS change after GC is Post-GC RSS minus Before GC for the same daemon.\n"
+    )
+    print(
+        "| Configuration | Post-GC RSS | Peak RSS | Before GC | At return | RSS change after GC |"
+    )
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
+    for name, row in rows.items():
+        idle, peak, before, after, delta = row
+        cells = [name.replace("|", r"\|")]
+        cells.extend(f"{x / 2**20:,.2f}" for x in (idle, peak, before, after))
+        cells.append(f"{delta / 2**20:+,.2f}")
+        print("| " + " | ".join(cells) + " |")
+
+
 def report(current, baseline):
-    host, runs, rows, context = read(current)
+    host, runs, rows, context, retention = read(current)
+    edits = context[1] == "TruffleCEL"
+    if edits and baseline:
+        raise ValueError("TruffleCEL retention does not support --baseline")
     print("## Native Bazel benchmarks")
     if any(host):
         print("\n" + " · ".join(str(field) for field in host if field))
     if context[0]:
         print(f"\nBazel {context[0]} · {context[1]}")
+    if edits:
+        retention_table(retention, True)
+        return
     print(
         f"\nWall time range and medians from {runs} trials. A dash marks missing counters."
     )
@@ -81,7 +172,7 @@ def report(current, baseline):
         print("Linux counts user instructions from counter attachment.")
     prior = {}
     if baseline:
-        old_host, _, previous, old_context = read(baseline)
+        old_host, _, previous, old_context, _ = read(baseline)
         if old_host == host and all(host) and context == old_context and all(context):
             prior = previous
             print("Percentages show changes from the baseline. Lower is better.")
@@ -89,6 +180,8 @@ def report(current, baseline):
             print(
                 "Host, Bazel version or workload differs or is incomplete. Changes are omitted."
             )
+    if retention:
+        retention_table(retention, False)
     for phase, title in (("cold", "Cold build"), ("warm", "Unchanged build")):
         print(f"\n### {title}\n")
         print("| Configuration | " + " | ".join(m[1] for m in METRICS) + " |")

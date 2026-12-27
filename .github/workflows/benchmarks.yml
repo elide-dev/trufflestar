@@ -174,18 +174,21 @@ jobs:
             fi
             curl -fsSL --retry 3 -o "$BANDA_WORK/project.tar.gz" \
               https://codeload.github.com/elide-dev/trufflecel/tar.gz/b2d861b04420fa6640a98fe9a3390358fb4d76a7
-            options=(--held-out "$BANDA_WORK/project.tar.gz" --runs 30)
+            options=(--held-out "$BANDA_WORK/project.tar.gz" --runs 30 --retention)
           elif [[ "$DIAGNOSE" == true ]]; then
             tools/check-bench --linux-perf-control
             options=(--diagnose --native-only --daemons --runs 30)
           fi
           tools/bench-build --stock "$BANDA_WORK/bin/bazel" --native "$BANDA_WORK/bin/bazel-native" \
             "${options[@]}" --require-metrics --json "$BANDA_WORK/build.json"
+          if [[ "$HELD_OUT" == true ]]; then
+            tools/report-bench "$BANDA_WORK/build.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Compare shipping defaults with the native evaluator control
         if: ${{ !inputs.held_out && !inputs.diagnose }}
         run: |
-          tools/bench-build --release --runs 9 --require-metrics \
+          tools/bench-build --release --runs 9 --require-metrics --retention \
             --stock "$BANDA_WORK/bin/bazel" --native "$BANDA_WORK/bin/bazel-native" \
             --json "$BANDA_WORK/release.json"
           tools/report-bench "$BANDA_WORK/release.json" >> "$GITHUB_STEP_SUMMARY"

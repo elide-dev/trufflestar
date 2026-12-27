@@ -58,6 +58,7 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
           python3 tools/banda/benchmark_release.py "$BANDA_WORK/replay" --tag "$TAG" --baseline "$BASELINE"
           tools/report-bench "$BANDA_WORK/replay/build.json" >> "$GITHUB_STEP_SUMMARY"
+          tools/report-bench "$BANDA_WORK/replay/edits.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Compare published binaries on upstream projects
         if: inputs.suite != 'fixtures'
         shell: bash

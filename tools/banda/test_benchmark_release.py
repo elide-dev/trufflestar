@@ -1,5 +1,6 @@
 """Offline checks for the published benchmark's trust boundary."""
 
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +10,38 @@ import benchmark_release as replay
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_replay_requests_and_reports_retention_for_both_fixtures(self):
+        calls = []
+
+        def run(command, check):
+            self.assertTrue(check)
+            if command[1].name == "bench-build":
+                self.assertIn("--retention", command)
+                path = command[command.index("--json") + 1]
+                host = dict(cpu="cpu", kernel="os", sha256={})
+                data = {"metadata": host} if "--release" in command else host
+                path.write_text(json.dumps(data))
+            calls.append((command[1].name, command[-1].name))
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(replay.matrix, "host_name", return_value="darwin-arm64"),
+            patch.object(replay.matrix, "fetch"),
+            patch.object(replay.matrix, "download"),
+            patch.object(replay, "release", return_value=Path("banda")),
+            patch.object(replay.subprocess, "run", side_effect=run),
+            patch("builtins.print"),
+        ):
+            replay.replay(Path(tmp), Path(tmp) / "results", "new", "old")
+        self.assertEqual(
+            calls,
+            [
+                (tool, path)
+                for path in ("build.json", "edits.json")
+                for tool in ("bench-build", "report-bench")
+            ],
+        )
+
     def test_rejects_unpinned_and_unrelated_versions(self):
         with patch.object(replay.matrix, "download") as fetch:
             for tag in ("../main", "v8.9.0-trufflestar.7", "v9.4.0-trufflestar.100000"):

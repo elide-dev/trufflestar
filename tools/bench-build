@@ -12,9 +12,11 @@ import subprocess
 import sys
 import tempfile
 
+import bench_project
 from bench_host import cpu_name, digest
 from bench_metrics import measure, server_log_timing
 from bench_sample import BUILTIN, ROOT, SELECT, VERSION, build_options, sample
+from upstream.metrics import retention
 
 
 def stock_binary(path, workspace, env):
@@ -256,6 +258,8 @@ def benchmark(work, args):
             for key, binary in binaries.items()
             if key.startswith("baseline-")
         }
+    if args.retention:
+        metadata["retention"] = bench_project.RETENTION_CONFIG
     measurements = {name: [] for name in variants}
     observations = {name: [] for name in variants}
     notes = set()
@@ -274,6 +278,20 @@ def benchmark(work, args):
                 warm = build(startup, False, output)
                 if daemon and pid_file.read_text() != pid:
                     sys.exit(f"{name} restarted between builds")
+                observation = {"cold": cold, "warm": warm}
+                if args.retention:
+                    # Only stdout contains Bazel's ordered info items. Diagnostics
+                    # on stderr must not become part of the measurements.
+                    def info(*keys):
+                        return subprocess.check_output(
+                            [*startup, "info", *keys],
+                            cwd=workspace,
+                            env=env,
+                            text=True,
+                            timeout=120,
+                        )
+
+                    observation["retention"] = retention(pid_file, int(pid), info)
             finally:
                 if daemon:
                     # A failed RPC can leave the useful error in jvm.out. Save
@@ -292,7 +310,7 @@ def benchmark(work, args):
                 warm["command_thread"] = server_log_timing(output / "java.log")
             pair = row(cold, warm)
             measurements[name].append(pair)
-            observations[name].append({"cold": cold, "warm": warm})
+            observations[name].append(observation)
             notes.update(cold["notes"] + warm["notes"])
             if None in (pair if daemon else pair[:6]):
                 missing = True
@@ -361,6 +379,11 @@ if __name__ == "__main__":
         help="compare stock, default Banda and Banda with workspace evaluation disabled",
     )
     parser.add_argument(
+        "--retention",
+        action="store_true",
+        help="record server RSS after GC and idle on each release or held-out daemon",
+    )
+    parser.add_argument(
         "--paired",
         action="store_true",
         help="alternate Banda with stock Bazel or a native baseline on each held-out cycle",
@@ -388,6 +411,10 @@ if __name__ == "__main__":
         parser.error(
             "provide a stock Bazel binary or --native-only and at least one run"
         )
+    if options.retention and (
+        not options.json or options.paired or not (options.release or options.held_out)
+    ):
+        parser.error("--retention requires --json and --release or unpaired --held-out")
     if options.paired and (
         not options.held_out or len(options.baseline_native) > 1 or options.runs % 2
     ):
@@ -424,8 +451,6 @@ if __name__ == "__main__":
                     "--held-out requires --json and permits one native baseline. "
                     "Add --paired for --diagnose."
                 )
-            import bench_project
-
             bench_project.benchmark(Path(temp), options, stock_binary)
         else:
             benchmark(Path(temp), options)
