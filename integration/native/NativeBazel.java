@@ -60,6 +60,12 @@ public final class NativeBazel {
     if (constrained && options.getProperty("trufflestar.package", "").isBlank()) {
       throw new IllegalArgumentException("constrainPackage requires an exact trufflestar.package");
     }
+    if (!options.containsKey("trufflestar.package")
+        && (Boolean.getBoolean("trufflestar.workspace") || Boolean.getBoolean("trufflestar.bzl"))) {
+      // Loading a workspace calls many macros in a single burst. Let Skyframe
+      // cache those results before spending compiler memory on repeated calls.
+      options.putIfAbsent("polyglot.engine.FirstTierCompilationThreshold", "5000");
+    }
     if (System.getProperty("trufflestar.package") != null) {
       if (!constrained) {
         // A BUILD root normally runs only once. These options require a trusted engine.

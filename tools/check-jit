@@ -29,11 +29,15 @@ def check(work, args, resolved=False):
             ]
         )
     if resolved:
-        # A hot resolved function must actually reach the optimizing tier.
+        # Both statement and expression branches must keep their child nodes
+        # constant during partial evaluation or compilation can fail at depth 1000.
         (workspace / "MODULE.bazel").write_text('module(name = "jit_test")\n')
         (package / "hot.bzl").write_text(
             """def plus(i):
-    return i + 1
+    if i % 2:
+        return i + 1
+    else:
+        return i + 2 if i % 4 else i + 3
 
 def total():
     n = 0
@@ -58,7 +62,7 @@ def total():
             "query",
             "//hot:all",
         ]
-        expected = "//hot:1250025000"
+        expected = "//hot:1250062500"
         root, source = "TruffleStar ", "/hot/hot.bzl%plus"
     elif args.bazel or args.native_bazel:
         # In the native fork, test the default policy for single-use BUILD roots.

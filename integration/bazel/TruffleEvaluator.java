@@ -517,8 +517,10 @@ final class TruffleEvaluator extends ResolvedProgram {
       if (fr.dbg != null) before(fr);
       count(fr);
       if (statement instanceof IfStatement) {
-        Block chosen = truth(value.run(fr)) ? first : second;
-        return chosen == null ? TokenKind.PASS : chosen.run(fr);
+        // Each call must see a constant child during partial evaluation. Merging
+        // blocks first loses the syntax and makes Expr.run inline recursively.
+        if (truth(value.run(fr))) return first.run(fr);
+        return second == null ? TokenKind.PASS : second.run(fr);
       }
       if (statement instanceof ForStatement loop) {
         Object collection = value.run(fr);
@@ -945,7 +947,8 @@ final class TruffleEvaluator extends ResolvedProgram {
       if (closure != null) return closure.create(fr);
       if (syntax instanceof BinaryOperatorExpression || syntax instanceof ConditionalExpression) {
         Object left = inputs[0].run(fr);
-        if (syntax instanceof ConditionalExpression) return inputs[truth(left) ? 1 : 2].run(fr);
+        if (syntax instanceof ConditionalExpression)
+          return truth(left) ? inputs[1].run(fr) : inputs[2].run(fr);
         if (syntax instanceof BinaryOperatorExpression op) {
           if (op.getOperator() == TokenKind.AND) return truth(left) ? inputs[1].run(fr) : left;
           if (op.getOperator() == TokenKind.OR) return truth(left) ? left : inputs[1].run(fr);

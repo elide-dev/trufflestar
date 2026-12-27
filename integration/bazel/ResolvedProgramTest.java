@@ -177,6 +177,21 @@ public final class ResolvedProgramTest {
         events = list(log)
         """,
         null);
+    compare(
+        """
+        events = []
+        def record(x):
+            events.append(x)
+            return x
+        def choose(x):
+            if record(x):
+                return record(1) if record(x > 0) else record(2)
+            else:
+                return record(3)
+        results = [choose(x) for x in (0, 1, -1)]
+        observed = list(events)
+        """,
+        null);
     compare("load(\"missing\", \"item\")", "not found");
     compare("load(\"lib\", \"answe\")", "does not contain symbol");
     compare("x, y = [1]", "too few values");
