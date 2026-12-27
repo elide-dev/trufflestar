@@ -1,17 +1,38 @@
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { readFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { build } from "esbuild";
 
 // Test the actual TypeScript without loading an editor or touching any user profile.
-async function load(source) {
-  const bundle = await build({ entryPoints: [source], platform: "node", format: "esm", bundle: true, write: false });
+async function load(source, define = {}) {
+  const bundle = await build({ entryPoints: [source], platform: "node", format: "esm", bundle: true, write: false, define });
   return import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 }
 const runtime = await load("src/runtime.ts");
 const tern = await load("src/tern.ts");
+
+test("Windows discovery accepts bazel and bazel.exe and keeps the configured path first", async () => {
+  const windows = await load("src/runtime.ts", { "process.platform": '"win32"' });
+  const dir = await mkdtemp(join(tmpdir(), "Banda discovery "));
+  const previous = process.env.PATH;
+  try {
+    const bazel = join(dir, "bazel.exe");
+    const banda = join(dir, "banda.exe");
+    const selected = join(dir, "my bazel.exe");
+    for (const path of [bazel, banda, selected]) await writeFile(path, "", { mode: 0o755 });
+    process.env.PATH = dir;
+    assert.equal(await windows.executable("bazel.exe"), bazel);
+    assert.deepEqual(await windows.bandaCandidates("bazel", []), [bazel, banda]);
+    assert.deepEqual(await windows.bandaCandidates("bazel.exe", []), [bazel, banda]);
+    assert.deepEqual(await windows.bandaCandidates(selected, []), [selected, bazel, banda]);
+    assert.deepEqual(await windows.bandaCandidates(selected, [dir]), []);
+  } finally {
+    process.env.PATH = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("launch Java with one classpath argument and separate service entry points", () => {
   const jar = resolve("directory with spaces", "servers.jar");

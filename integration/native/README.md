@@ -4,9 +4,9 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 [Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs resolved Starlark with Bazel’s parser and binder. Preview 7 also selects programs without the usual filename extensions, including REPO.bazel and inline `cquery` formatters. Native Bazel selects this mode by default from `9.3.3-trufflestar.2` onward. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command for the built-in evaluator. Explicit package and extension selectors retain their narrower scope. [The release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
-The Bazel 9.4.0 Preview 7 client also supports [`banda mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
+Banda normally runs as `bazel`. The Bazel 9.4.0 Preview 7 client reports `bazel 9.4.0-trufflestar.7` and supports [`bazel mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
 
-In [Tern](tern) with the Bazel plugin, ordinary commands such as `banda build //...` open a dashboard automatically. Use `TERN_TSP=0` for plain output. The [VS Code extension](../../editors/vscode) can install the verified plugin, select a Banda executable and enable MCP per folder.
+In [Tern](tern) with the Bazel plugin, ordinary commands such as `bazel build //...` open a dashboard automatically. Use `TERN_TSP=0` for plain output. The [VS Code extension](../../editors/vscode) can install the verified plugin, select a Banda executable and enable MCP per folder.
 
 ## Linux virtual threads
 
@@ -19,6 +19,13 @@ The [documentation check](check-doc-extract) reproduces [Banda #2](https://githu
 ## Build and run
 
 Use the [Bazel 9.4.0 source archive and checksum](../../README.md#build-banda-from-source). Build on a machine with Bazelisk or Bazel 9.4.0, Python 3.9+, `curl`, `patch`, `tar`, and a local C/C++ toolchain. Use trusted sources and a temporary directory with room for the Bazel checkout, external dependencies, compiler and intermediates. Native Image uses up to 18 GiB of Java heap and nine compiler threads. The default build uses the checksummed Elide CE distribution in `//:elide_jdk`. On glibc Linux, install `libc++-dev libc++abi-dev` alongside GCC for a system-toolchain build. The [optimized build](#optimized-build) selects the Elide C++ archives instead.
+
+The native builder needs the upstream server JAR and JVM training agent. If your normal `bazel` is Banda, point `BANDA_STOCK_BAZEL` at an upstream executable for the build and comparison checks. The [fetcher](release_matrix.py) verifies the pinned binary. This leaves your normal PATH and workspace settings intact. On Windows, use the path ending in `bazel.exe`.
+
+```sh
+python3 integration/native/release_matrix.py fetch dist/stock --binary-only
+export BANDA_STOCK_BAZEL="$PWD/dist/stock/bin/bazel"
+```
 
 ```sh
 integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz --output dist/bazel-native

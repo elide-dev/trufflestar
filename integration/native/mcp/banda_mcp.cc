@@ -360,7 +360,8 @@ class Session {
         Error(call.id, -32800, "Command cancelled");
       } else if (!status.ok() || !finished) {
         // A blind retry could execute a test or action twice.
-        Error(call.id, -32603, "Bazel daemon disconnected. Restart banda mcp.");
+        Error(call.id, -32603,
+              "Bazel daemon disconnected. Restart the MCP session.");
       } else {
         Send(call.id, "result", output.Result());
       }

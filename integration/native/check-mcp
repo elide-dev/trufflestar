@@ -3,8 +3,10 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 from queue import Empty, Queue
+import shutil
 import subprocess
 import tempfile
 from threading import Thread
@@ -111,17 +113,38 @@ def check(binary, root):
         "--incompatible_autoload_externally=",
         "--noshow_progress",
     ]
-    startup = [binary, "--ignore_all_rc_files", f"--output_base={root / 'output'}"]
 
-    def cli(*args):
+    # Exercise both installation names against one output base. Windows
+    # symlinks can require Developer Mode, so use hard links or a copy there.
+    def alias(name):
+        if os.name == "nt":
+            path = root / f"{name}.exe"
+            try:
+                os.link(binary, path)
+            except OSError:
+                shutil.copy2(binary, path)
+        else:
+            path = root / name
+            path.symlink_to(binary)
+        return path
+
+    bazel, banda = alias("bazel"), alias("banda")
+    startup = [bazel, "--ignore_all_rc_files", f"--output_base={root / 'output'}"]
+
+    def cli(*args, executable=banda):
         result = subprocess.run(
-            [*startup, *args], cwd=workspace, capture_output=True, text=True, timeout=45
+            [executable, *startup[1:], *args],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=45,
         )
         require(result.returncode == 0, f"CLI {args} failed: {result.stderr}")
         return result.stdout.strip()
 
-    usage = cli("mcp", "--help")
-    require("Usage:" in usage and "\n" in usage, "Expected two-line MCP help")
+    for name in (bazel, banda):
+        usage = cli("mcp", "--help", executable=name)
+        require(usage.startswith(f"Usage: {name.name} [startup options] mcp\n"), usage)
     for args in (("--batch", "mcp"), ("mcp", "query")):
         result = subprocess.run(
             [*startup, *args],
@@ -146,6 +169,7 @@ def check(binary, root):
             },
         )
         require(initialized["protocolVersion"] == PROTOCOL, "MCP protocol mismatch")
+        require(initialized["serverInfo"]["name"] == "banda", "MCP identity changed")
         require("tools" in initialized["capabilities"], "Missing tools capability")
         session.request("notifications/initialized", notify=True)
         require(session.request("ping") == {}, "Unexpected ping response")
@@ -222,7 +246,11 @@ def check(binary, root):
             "Expected a successful, truncated query",
         )
         # Keep stdin open while another client acquires the same output-base lock.
-        require(cli("info", "server_pid") == server, "CLI reached a different daemon")
+        for name in (bazel, banda):
+            require(
+                cli("info", "server_pid", executable=name) == server,
+                f"{name.name} reached a different daemon",
+            )
         require(pid() == server, "MCP did not resume on the same daemon")
 
         # No replay on disconnect. A new session is required to discover the

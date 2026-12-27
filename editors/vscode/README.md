@@ -44,13 +44,23 @@ The language server works on open buffers without evaluating code. Definitions r
 
 ## Connect Banda
 
-Install [Banda](https://github.com/elide-dev/banda) separately. Run **TruffleStar: Select Banda Executable** once for each workspace folder. The selection stays in local extension storage. An absolute `trufflestar.bandaPath` setting takes precedence. Otherwise the extension checks for `banda` on PATH.
+Install [Banda](https://github.com/elide-dev/banda) separately. **Banda can be installed as `bazel` or `bazel.exe`.** If `bazel --version` reports a version such as `bazel 9.4.0-trufflestar.7` in your workspace, try **TruffleStar: Build Target with Banda**. Bazelisk and mise shims work when the VS Code extension host can find them.
+
+The extension checks the following in order.
+
+1. An absolute `trufflestar.bandaPath` setting.
+2. The executable chosen with **TruffleStar: Select Banda Executable**, stored locally for that workspace folder.
+3. The official Bazel extension's `bazel.executable`, then `bazel` and `banda` on the extension host's PATH. Windows adds `.exe` when needed.
+
+An explicit selection takes priority even if it stops working. During automatic discovery, stock Bazel and broken shims are skipped. Only absolute PATH directories are searched. Automatic discovery skips executables inside open workspaces. To use a trusted workspace executable, select it explicitly. Shell aliases and functions are unavailable to the extension. Select their underlying executable instead.
+
+Invoking a Banda command checks `--version` in the trusted workspace so version managers see the project's settings. This can run a workspace wrapper or install a pinned tool version. Opening a folder or listing MCP servers does not probe Bazel. MCP approval stays with the chosen absolute path, which is checked again when VS Code resolves the server.
 
 - **Build Target with Banda** and **Test Target with Banda** prompt for one target or pattern and run a VS Code task in the active workspace folder.
 - **Use Banda with the Bazel Extension** opens the official [Bazel extension](https://marketplace.visualstudio.com/items?itemName=BazelBuild.vscode-bazel) if missing. Once installed, the command offers to set `bazel.executable` in the folder's settings. Review that local path before committing settings. In a single folder you can also turn off Bazel's built-in navigation to prevent duplicate completions. To undo, remove the changed settings or restore their previous values. Other Bazel and Buildifier settings are preserved.
-- **Toggle Banda MCP for This Folder** registers or removes a workspace-scoped [Banda MCP server](https://github.com/elide-dev/trufflestar/tree/main/integration/native/mcp) in VS Code. Use **MCP: List Servers** to start or stop it. This requires a Preview 7 development executable with `banda mcp`. Grant access only to trusted callers. Builds and tests can run code, access the network and write files. Stop a running server before changing the binary.
+- **Toggle Banda MCP for This Folder** registers or removes a workspace-scoped [Banda MCP server](https://github.com/elide-dev/trufflestar/tree/main/integration/native/mcp) in VS Code. Use **MCP: List Servers** to start or stop it. This requires a Preview 7 development executable supporting `bazel mcp` or `banda mcp`. Grant access only to trusted callers. Builds and tests can run code, access the network and write files. Stop a running server before changing the binary.
 - **Set Up Bazel in Tern** checks for an existing [bazel-tern](https://github.com/sgammon/bazel-tern) installation. When started inside Tern, the extension offers setup once per workspace. With approval it verifies the pinned plugin archive and installs via the Tern CLI. Existing installations remain in place. Set `trufflestar.tern.offerSetup` to false to suppress the prompt.
-- **Build Target in Tern** opens a new Tern tab with the plugin and the selected Banda executable. Use Node.js 22+ and a running local Tern. In a new Tern zsh tab with the plugin, Preview 7 automatically shows a [dashboard](https://github.com/elide-dev/trufflestar/tree/main/integration/native/tern) for commands like `banda build //...`. Set `TERN_TSP=0` for plain output.
+- **Build Target in Tern** opens a new Tern tab with the plugin and the selected Banda executable. Use Node.js 22+ and a running local Tern. In a new Tern zsh tab with the plugin, Preview 7 automatically shows a [dashboard](https://github.com/elide-dev/trufflestar/tree/main/integration/native/tern) for commands like `bazel build //...`. Set `TERN_TSP=0` for plain output.
 
 ## Build and test
 

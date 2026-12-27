@@ -272,7 +272,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "description": "Absolute path to Banda. Overrides the local selection for this folder. Otherwise uses banda on PATH."
+          "description": "Absolute path to Banda, including installations named bazel or bazel.exe. Overrides the local selection. Automatic discovery checks bazel.executable, then bazel and banda on PATH."
         },
         "trufflestar.tern.offerSetup": {
           "type": "boolean",

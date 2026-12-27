@@ -20,9 +20,18 @@ def check(binary, root):
     (root / "MODULE.bazel").touch()
     marker = "--invalid_startup_option_for_tern_check"
     (root / ".bazelrc").write_text(f"startup {marker}\n")
-    (root / "banda link").symlink_to(binary)
+    # The installed command is usually bazel. Keep a second alias and a
+    # competing PATH entry to catch accidental lookups by the dispatcher.
+    (root / "bazel").symlink_to(binary)
+    (root / "banda link").symlink_to("bazel")
     plugin = root / "fake plugin"
     plugin.mkdir()
+    (plugin / "bazel").symlink_to(binary)
+    stock = root / "stock"
+    stock.mkdir()
+    decoy = stock / "bazel"
+    decoy.write_text("#!/bin/sh\nexit 57\n")
+    decoy.chmod(0o755)
     (plugin / "node").symlink_to(sys.executable)
     record = root / "invocation"
     script = plugin / "dispatch.mjs"
@@ -47,12 +56,12 @@ def check(binary, root):
         TERM_PROGRAM="tern",
     )
 
-    def invoke(*args, tty="ioe", dispatch=None, **overrides):
+    def invoke(*args, launcher="./bazel", tty="ioe", dispatch=None, **overrides):
         record.unlink(missing_ok=True)
         master, slave = os.openpty()
         try:
             with subprocess.Popen(
-                ["./banda link", *args],
+                [launcher, *args],
                 cwd=root,
                 env={**env, **overrides},
                 stdin=slave if "i" in tty else subprocess.DEVNULL,
@@ -92,11 +101,27 @@ def check(binary, root):
         invoke(*args, dispatch=[str(script), str(binary), *args], **overrides)
 
     for command in ("build", "test", "coverage", "run", "query", "cquery"):
-        dashboard(command, "deps(//:x)", "--", "a b", "", "$(touch wrong)", "λ")
+        dashboard(
+            command,
+            "deps(//:x)",
+            "--",
+            "a b",
+            "",
+            "$(touch wrong)",
+            "λ",
+            launcher="bazel",
+        )
     require(not (root / "wrong").exists(), "Argument reached a shell")
     dashboard("query", "--output", "package", "//...", TERM_PROGRAM="Tern")
     dashboard("cquery", "--output=label_kind", "//...", TERM_PROGRAM="", TERN_PANE="1")
-    dashboard("test", "//...", CHECK_REENTER="1")
+    for launcher in ("./bazel", "./banda link", str(binary)):
+        dashboard(
+            "test",
+            "//...",
+            launcher=launcher,
+            CHECK_REENTER="1",
+            PATH=os.pathsep.join([str(stock), str(plugin)]),
+        )
     invoke(
         "--batch",
         "--output_base",

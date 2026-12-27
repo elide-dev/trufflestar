@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import select
+import shutil
 import subprocess
 import tempfile
 import time
@@ -15,6 +16,8 @@ import time
 
 # dispatch.mjs in the official sgammon/bazel-tern v0.5.0 plugin archive.
 DISPATCH_SHA256 = "5602626425b87c48615c63dbfc7ef41eb9eb6b4b8d4867cabba33954b9f752fd"
+ZSH_FILES = (".zshenv", ".zshrc", "forward.zsh", "activate.zsh")
+ZSH_SHA256 = "7742742600ceec01ca7243a9edf50791ce937cc3808dc7190fb2ff09ab68559f"
 TARGETS = ("surface_amber", "surface_jade")
 APC, ST = b"\x1b_tsp;", b"\x1b\\"
 
@@ -114,12 +117,15 @@ def serve(master, command):
                     target_visible = True
                 if command == "query" and op[0] == "add":
                     rows.extend(table_rows(op[4]))
-                if op[0] == "set" and op[2].get("text") == "Complete":
-                    complete = command == "query" or op[2].get("tone") == "success"
+                if op[0] == "set" and op[1].endswith(".phase"):
+                    complete = (
+                        op[2].get("text") == "Complete"
+                        and op[2].get("tone") == "success"
+                    )
             send(b"e", {"ev": "ack", "sf": surface, "s": frames})
         elif verb == b"x":
             require(
-                surface and body["id"] == surface and body["keep"],
+                surface and not closed and body["id"] == surface and body["keep"],
                 "Expected the result to remain visible",
             )
             closed = True
@@ -132,7 +138,7 @@ def serve(master, command):
     require(sorted(rows) == expected, f"Unexpected Tern result rows {rows!r}")
 
 
-def check(binary, plugin, root, command):
+def check(binary, plugin, root, command, *, shell, bazelisk):
     workspace = root / "workspace"
     workspace.mkdir()
     (workspace / "MODULE.bazel").write_text('module(name="surface_fixture")\n')
@@ -147,8 +153,16 @@ def check(binary, plugin, root, command):
     (tools / "MODULE.bazel").write_text('module(name="bazel_tools")\n')
     policy = root / "offline"
     policy.write_text("block *\n")
+    # Put Banda first on PATH for both native dispatch and the plugin's zsh
+    # function. Count dispatcher starts even if a second one emits no UI.
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "bazel").symlink_to(bazelisk or binary)
+    (workspace / "trace.cjs").write_text(
+        "require('node:fs').appendFileSync('starts.jsonl', "
+        "JSON.stringify(process.argv.slice(1, 3)) + '\\n');\n"
+    )
     args = [
-        binary,
         command,
         "--lockfile_mode=off",
         "--repository_disable_download",
@@ -177,12 +191,37 @@ def check(binary, plugin, root, command):
         TERM="xterm-256color",
         TERM_PROGRAM="tern",
         HOME=str(root),
+        PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
+        NODE_OPTIONS="--require=./trace.cjs",
         TEST_TMPDIR=str(root),
         TMPDIR=str(root),
         TERN_BAZEL_ROOT=str(plugin),
         TERN_BAZEL_LOG=str(root / "build.log"),
         TERN_PANE="1",
     )
+    if bazelisk:
+        # Bazelisk accepts an absolute local version. Keep the test offline.
+        env.update(USE_BAZEL_VERSION=str(binary), BAZELISK_HOME=str(root / "cache"))
+    if shell:
+        # Match host.luau's zsh spawn hook. Suppress system startup files
+        # and forward only to a private, empty user configuration.
+        env.update(
+            ZDOTDIR=str(plugin / "zsh"),
+            TERN_BAZEL_ORIGINAL_ZDOTDIR=str(root),
+            HISTFILE=str(root / "history"),
+        )
+        args = [
+            "zsh",
+            "-di",
+            "+m",
+            "-c",
+            '(( $+functions[bazel] )) && [[ $commands[bazel] == "$HOME/bin/bazel" ]] '
+            '|| exit 70; bazel "$@"',
+            "check-surface",
+            *args,
+        ]
+    else:
+        args.insert(0, "bazel")
     master, slave = os.openpty()
     try:
         try:
@@ -200,6 +239,16 @@ def check(binary, plugin, root, command):
         try:
             serve(master, command)
             require(proc.wait(timeout=5) == 0, f"{command} exited {proc.returncode}")
+            starts = (workspace / "starts.jsonl").read_text().splitlines()
+            require(
+                len(starts) == 1, f"Expected one dispatcher start, saw {len(starts)}"
+            )
+            script, executable = json.loads(starts[0])
+            require(Path(script).samefile(plugin / "dispatch.mjs"), "Wrong dispatcher")
+            require(
+                executable == "bazel" if shell else Path(executable).samefile(binary),
+                f"Unexpected Bazel executable {executable!r}",
+            )
             if command == "build":
                 log = (root / "build.log").read_text()
                 require(
@@ -222,6 +271,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("plugin", type=Path)
+    parser.add_argument(
+        "--bazelisk", type=Path, help="Route bazel through this Bazelisk executable"
+    )
     args = parser.parse_args()
     if not hasattr(os, "openpty"):
         parser.error("A POSIX PTY is required")
@@ -229,10 +281,27 @@ if __name__ == "__main__":
         parser.error(
             "Provide absolute paths to Banda and the installed plugin directory"
         )
+    if args.bazelisk and not args.bazelisk.is_absolute():
+        parser.error("Provide an absolute Bazelisk path")
+    if not args.binary.is_file() or not os.access(args.binary, os.X_OK):
+        parser.error("Expected an executable Banda binary")
     script = args.plugin / "dispatch.mjs"
     if hashlib.sha256(script.read_bytes()).hexdigest() != DISPATCH_SHA256:
         parser.error("Expected the official bazel-tern v0.5.0 dispatcher")
-    for command in ("query", "build"):
-        with tempfile.TemporaryDirectory(prefix="banda-surface-") as tmp:
-            check(args.binary, args.plugin, Path(tmp).resolve(), command)
-        print(f"Verified automatic Banda {command} surface in Tern")
+    if not shutil.which("zsh"):
+        parser.error("Install zsh to check the plugin's shell integration")
+    startup = b"".join((args.plugin / "zsh" / name).read_bytes() for name in ZSH_FILES)
+    if hashlib.sha256(startup).hexdigest() != ZSH_SHA256:
+        parser.error("Expected the official bazel-tern v0.5.0 zsh integration")
+    for shell, mode in ((False, "direct"), (True, "zsh")):
+        for command in ("query", "build"):
+            with tempfile.TemporaryDirectory(prefix="banda-surface-") as tmp:
+                check(
+                    args.binary,
+                    args.plugin,
+                    Path(tmp).resolve(),
+                    command,
+                    shell=shell,
+                    bazelisk=args.bazelisk,
+                )
+            print(f"Verified one automatic Banda {command} surface via {mode}")

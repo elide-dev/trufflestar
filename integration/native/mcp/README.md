@@ -1,18 +1,18 @@
 # Use Banda as a local MCP server
 
-With a [Preview 7 development build](../../../README.md#build-banda-from-source) of Banda for Bazel 9.4.0, run `banda mcp` in the workspace where you usually run Bazel. The native launcher keeps one gRPC channel open to the normal Bazel server. Each tool call gets a new command, with Bazel's usual filesystem checks, action cache and command lock. A CLI can use that same daemon between calls.
+With a [Preview 7 development build](../../../README.md#build-banda-from-source) of Banda for Bazel 9.4.0, run `bazel mcp` in your workspace. Check that `bazel --version` reports `bazel 9.4.0-trufflestar.7`. If you installed the same build as `banda`, run `banda mcp`. Both names expose the same tools. The native launcher keeps one gRPC channel open to the normal Bazel server. Each tool call gets a new command, with Bazel's usual filesystem checks, action cache and command lock. A CLI can use that same daemon between calls.
 
 **Grant this access only to a trusted client in a trusted workspace.** Tool calls run with your account's permissions. Bazel arguments, rc files, repository rules, builds and tests can read and write files, access the network and execute programs. Review tool approvals and consider a separate account or container for isolation. This command opens no MCP network listener.
 
 ## Connect a client
 
-Set your host's working directory to the workspace root. A host that uses `mcpServers` can use a configuration like this, with the actual absolute path to your build.
+Set your host's working directory to the workspace root. A host that uses `mcpServers` can use a configuration like this, with the absolute path to your executable. For a version manager, use its `bazel` shim and keep the workspace working directory so it selects the same build as the CLI. Shell functions and aliases are unavailable to a stdio host.
 
 ```json
 {
   "mcpServers": {
     "banda": {
-      "command": "/absolute/path/to/banda",
+      "command": "/absolute/path/to/bazel",
       "args": ["mcp"]
     }
   }
@@ -52,7 +52,7 @@ The allowlist omits `run`, `mobile-install`, `dump`, `clean` and `shutdown`. Use
 
 ## Verify and profile
 
-Run from the TruffleStar checkout with the path to the compiled executable. Use a fresh output directory per run. The check uses a temporary offline workspace and also exercises edits, command errors, output limits and a second CLI connection.
+Run from the TruffleStar checkout with the path to the compiled executable. Use a fresh output directory per run. The check uses a temporary offline workspace and also exercises edits, command errors, output limits and connections through both the `bazel` and `banda` executable names.
 
 ```sh
 bin="$PWD/dist/bazel-native"

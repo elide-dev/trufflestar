@@ -34,7 +34,11 @@ The [LSP 3.17](https://microsoft.github.io/language-server-protocol/specificatio
 
 [Install Banda Preview 6](https://github.com/elide-dev/banda#install-preview-6) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmark results and reproduction steps](integration/native/results/release.md) cover first builds, repeated builds and edits.
 
-This checkout builds [**Preview 7 in development**](CHANGELOG.md). On a small TruffleCEL target on macOS ARM64, [median elapsed time fell 56%, instructions fell 64% and daemon RSS fell 54%](integration/native/results/instructions/launcher.md#latest-trufflecel-comparison) against stock Bazel across 180 paired commands. See the [memory experiments](integration/native/results/memory) and [standalone TruffleStar profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar).
+Banda normally runs as `bazel`, including through Bazelisk or mise. This checkout builds [**Preview 7 in development**](CHANGELOG.md). When `bazel --version` reports `bazel 9.4.0-trufflestar.7`, you can use [`bazel mcp`](integration/native/mcp) and automatic [Tern dashboards](integration/native/tern). The `banda` executable name works too.
+
+If your usual `bazel` is Banda, [set `BANDA_STOCK_BAZEL`](integration/native/README.md#build-and-run) when building the native distribution or running parity checks.
+
+On a small TruffleCEL target on macOS ARM64, [median elapsed time fell 56%, instructions fell 64% and daemon RSS fell 54%](integration/native/results/instructions/launcher.md#latest-trufflecel-comparison) against stock Bazel across 180 paired commands. See the [memory experiments](integration/native/results/memory) and [standalone TruffleStar profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar).
 
 The [upstream Java and Kotlin suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler. The [macOS results](integration/native/results/upstream) include first builds, incremental edits, unchanged rebuilds and peak RSS for the server and its workers. The [worker comparison](integration/native/results/upstream/workers.md) holds Banda and Elide fixed and changes compiler settings and setup.
 

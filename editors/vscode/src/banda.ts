@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { access } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { defaultTarget, executable, execute, findTern, verifyBanda } from "./runtime";
+import { bandaCandidates, defaultTarget, execute, findTern, verifyBanda } from "./runtime";
 import * as tern from "./tern";
 
 type Folder = vscode.WorkspaceFolder;
@@ -27,7 +27,8 @@ export class Banda {
             this.changed,
             workspace.onDidChangeWorkspaceFolders(() => this.changed.fire()),
             workspace.onDidChangeConfiguration(event => {
-                if (event.affectsConfiguration("trufflestar.bandaPath")) this.changed.fire();
+                if (event.affectsConfiguration("trufflestar.bandaPath") ||
+                    event.affectsConfiguration("bazel.executable")) this.changed.fire();
             }),
             vscode.lm.registerMcpServerDefinitionProvider("trufflestar.banda", {
                 onDidChangeMcpServerDefinitions: this.changed.event,
@@ -36,7 +37,7 @@ export class Banda {
                     if (!("cwd" in server) || !server.cwd || !workspace.isTrusted) return;
                     const folder = workspace.getWorkspaceFolder(server.cwd);
                     if (folder && this.state.get("mcp:" + folder.uri.toString()) === server.command &&
-                        await this.selected(folder) === server.command) {
+                        (await this.candidates(folder)).includes(server.command)) {
                         await this.supportsMcp(server.command, server.cwd.fsPath);
                         return server;
                     }
@@ -45,9 +46,12 @@ export class Banda {
         );
     }
 
-    private async selected(folder: Folder) {
-        return workspace.getConfiguration("trufflestar", folder.uri).get<string>("bandaPath") ||
-            this.state.get<string>("binary:" + folder.uri.toString()) || await executable("banda");
+    private async candidates(folder: Folder) {
+        const selected = workspace.getConfiguration("trufflestar", folder.uri).get<string>("bandaPath") ||
+            this.state.get<string>("binary:" + folder.uri.toString());
+        if (selected) return [selected];
+        const bazel = workspace.getConfiguration("bazel", folder.uri).get<string>("executable") || "bazel";
+        return bandaCandidates(bazel, (workspace.workspaceFolders ?? []).map(f => f.uri.fsPath));
     }
 
     private async choose(folder: Folder) {
@@ -58,7 +62,7 @@ export class Banda {
         }
         const picked = await window.showOpenDialog({
             canSelectMany: false, canSelectFiles: true, canSelectFolders: false,
-            title: "Select the Banda executable", openLabel: "Use Banda"
+            title: "Select Banda (bazel or banda)", openLabel: "Use Banda"
         });
         if (!picked?.length) return;
         const path = picked[0].fsPath;
@@ -70,8 +74,7 @@ export class Banda {
     }
 
     private async binary(folder: Folder) {
-        const path = await this.selected(folder);
-        if (path) {
+        for (const path of await this.candidates(folder)) {
             try {
                 await verifyBanda(path, folder.uri.fsPath);
                 return path;
@@ -98,7 +101,7 @@ export class Banda {
         const definitions: vscode.McpStdioServerDefinition[] = [];
         for (const folder of workspace.workspaceFolders ?? []) {
             const path = this.state.get<string>("mcp:" + folder.uri.toString());
-            if (!workspace.isTrusted || !path || path !== await this.selected(folder)) continue;
+            if (!workspace.isTrusted || !path || !(await this.candidates(folder)).includes(path)) continue;
             const server = new vscode.McpStdioServerDefinition("Banda · " + folder.name, path, ["mcp"]);
             server.cwd = folder.uri;
             definitions.push(server);
@@ -109,7 +112,7 @@ export class Banda {
     private async toggleMcp(folder: Folder) {
         const key = "mcp:" + folder.uri.toString();
         const current = this.state.get<string>(key);
-        if (current && current === await this.selected(folder)) {
+        if (current && (await this.candidates(folder)).includes(current)) {
             await this.state.update(key, undefined);
             this.changed.fire();
             void window.showInformationMessage("Banda MCP registration removed for " + folder.name + ".");
@@ -185,6 +188,7 @@ export class Banda {
     }
 
     async command(id: string) {
+        if (!workspace.isTrusted) throw Error("Trust this workspace before running Banda commands.");
         if (id === "tern") return this.setupTern();
         if (!workspace.workspaceFolders?.length) throw Error("Open a Bazel workspace folder first.");
         const folder = await folderForCommand();

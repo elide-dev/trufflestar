@@ -42,15 +42,16 @@
 
    // Wall clock time since process startup.
    const DurationMillis client_startup_duration(logging_info->start_time_ms,
-@@ -1643,6 +1657,19 @@
+@@ -1643,6 +1657,20 @@
      startup_options->batch = true;
    }
 
 +  if (option_processor->GetCommand() == "mcp") {
 +    const auto args = option_processor->GetExplicitCommandArguments();
 +    if (args == vector<string>{"--help"}) {
-+      printf("Usage: banda [startup options] mcp\n"
-+             "Serve MCP over stdio in a trusted Bazel workspace.\n");
++      printf("Usage: %s [startup options] mcp\n"
++             "Serve MCP over stdio in a trusted Bazel workspace.\n",
++             blaze_util::Basename(argv[0]).c_str());
 +      return 0;
 +    }
 +    if (startup_options->batch || !args.empty()) {
@@ -62,7 +63,7 @@
    vector<string> archive_contents;
    string install_md5;
    DetermineArchiveContents(self_path, &archive_contents, &install_md5);
-@@ -1961,6 +1988,47 @@
+@@ -1961,6 +1989,47 @@
    }
  }
 
@@ -110,7 +111,7 @@
  unsigned int BlazeServer::Communicate(
      const string &command, const vector<string> &command_args,
      const string &invocation_policy,
-@@ -1981,29 +2049,8 @@
+@@ -1981,29 +2050,8 @@
 
    arg_vector.insert(arg_vector.end(), command_args.begin(), command_args.end());
 

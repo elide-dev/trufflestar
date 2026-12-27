@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, stat } from "node:fs/promises";
+import { access, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
@@ -11,17 +11,46 @@ export async function execute(command: string, args: string[], cwd?: string, tim
     return run(command, args, { cwd, timeout, windowsHide: true, maxBuffer: 1024 * 1024 });
 }
 
-export async function executable(name: string, extra: string[] = []): Promise<string | undefined> {
-    const file = process.platform === "win32" ? name + ".exe" : name;
+export async function executable(name: string, extra: string[] = [], excluded: string[] = []): Promise<string | undefined> {
+    const file = process.platform === "win32" && !/\.exe$/i.test(name) ? name + ".exe" : name;
     const dirs = [...(process.env.PATH ?? "").split(delimiter), ...extra];
     for (const dir of dirs) {
         if (!isAbsolute(dir)) continue;
         const path = join(dir, file);
         try {
             await access(path, constants.X_OK);
-            if ((await stat(path)).isFile()) return path;
+            if ((await stat(path)).isFile() && await outsideWorkspace(path, excluded)) return path;
         } catch { /* Try the next directory. */ }
     }
+}
+
+async function outsideWorkspace(path: string, roots: string[]) {
+    if (!roots.length) return true;
+    const actual = await realpath(path);
+    return roots.every(root => [path, actual].every(candidate => {
+        const part = relative(root, candidate);
+        return isAbsolute(part) || part === ".." || part.startsWith(".." + sep);
+    }));
+}
+
+// Discovery is filesystem-only. Never invoke a shim when VS Code enumerates MCP servers.
+export async function bandaCandidates(bazel: string, workspaces: string[]): Promise<string[]> {
+    const roots = [...workspaces];
+    for (const root of workspaces) {
+        try { roots.push(await realpath(root)); } catch { /* Keep the logical workspace path. */ }
+    }
+    const candidates = new Set<string>();
+    for (const name of new Set([bazel, "bazel", "banda"])) {
+        if (isAbsolute(name)) {
+            try {
+                if ((await stat(name)).isFile() && await outsideWorkspace(name, roots)) candidates.add(name);
+            } catch { /* The configured Bazel may no longer be installed. */ }
+        } else if (/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(name)) {
+            const path = await executable(name, [], roots);
+            if (path) candidates.add(path);
+        }
+    }
+    return [...candidates];
 }
 
 export function javaVersion(output: string): number {
@@ -60,8 +89,8 @@ export function serverArgs(jar: string, service: "lsp" | "dap") {
 
 export async function verifyBanda(path: string, cwd: string) {
     if (!isAbsolute(path)) throw Error("Choose an absolute path to Banda.");
-    const { stdout } = await execute(path, ["--version"], cwd);
-    const version = /^bazel (\S+-trufflestar\.\d+)\s*$/m.exec(stdout)?.[1];
+    const { stdout } = await execute(path, ["--version"], cwd, 30000);
+    const version = /^bazel (\d+\.\d+\.\d+(?:rc\d+)?-trufflestar\.\d+)$/.exec(stdout.trim())?.[1];
     if (!version) throw Error("This executable did not report a Banda version. Choose a TruffleStar build of Bazel.");
     return version;
 }
