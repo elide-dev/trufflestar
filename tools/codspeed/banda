@@ -230,6 +230,11 @@ def main():
         "--project", type=Path, help="profile edits from the pinned TruffleCEL archive"
     )
     selection.add_argument(
+        "--large-glob",
+        action="store_true",
+        help="repeat a build over a 12,800-file glob in one daemon",
+    )
+    selection.add_argument(
         "--disk-tree",
         action="store_true",
         help="restore output trees from Bazel's disk cache",
@@ -283,9 +288,9 @@ def main():
     if args.profile_server and not args.project:
         parser.error("--profile-server requires --project")
     if args.filesystem or args.tlab_kib or args.daemon_metrics:
-        if not (args.project or args.warm) or args.profile_server:
+        if not (args.project or args.warm or args.large_glob) or args.profile_server:
             parser.error(
-                "filesystem, TLAB and daemon metrics options require warm --project or --warm"
+                "filesystem, TLAB and daemon metrics options require warm --project, --warm or --large-glob"
             )
     if args.filesystem and len(args.filesystem) != len(set(args.filesystem)):
         parser.error("duplicate --filesystem setting")
@@ -318,6 +323,10 @@ def main():
             startup.append(f"--host_jvm_args=-XX:TLABSize={args.tlab_kib * 1024}")
         if args.project:
             project(args, work, startup, profile if args.profile_server else warm_cases)
+        elif args.large_glob:
+            from large_glob import large_glob
+
+            large_glob(args, work, startup, warm_cases)
         elif args.disk_tree:
             from disk_tree import disk_tree
 
@@ -326,7 +335,12 @@ def main():
             (warm if args.warm else batch)(args, work, startup)
 
     if args.config_dir:
-        if (args.project and not args.profile_server) or args.warm or args.disk_tree:
+        if (
+            (args.project and not args.profile_server)
+            or args.warm
+            or args.large_glob
+            or args.disk_tree
+        ):
             parser.error(
                 "--config-dir requires batch queries or --project with --profile-server"
             )

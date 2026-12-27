@@ -73,6 +73,7 @@ class ReleaseChecks(unittest.TestCase):
             ["--filesystem=8", "--filesystem=08", "--warm"],
             ["--tlab-kib=8", "--disk-tree"],
             ["--cold", "--warm"],
+            ["--large-glob", "--config-dir=unused"],
             ["--cold", "--profile-server", "--project=x"],
             ["--daemon-metrics=x", "--warm", "--check-only"],
         ):
