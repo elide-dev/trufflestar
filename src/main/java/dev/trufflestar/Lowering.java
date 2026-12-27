@@ -28,21 +28,25 @@ final class Lowering {
   private final Targets targets;
   private final Lowering parent;
   private final Execution state;
+  private final TypeSyntax types;
 
-  private Lowering(StarLanguage language, Source source, Scope scope, Lowering parent) {
+  private Lowering(
+      StarLanguage language, Source source, Scope scope, Lowering parent, boolean typeSyntax) {
     this.language = language;
     this.source = source;
     this.scope = scope;
     this.parent = parent;
+    types = typeSyntax ? new TypeSyntax(this) : null;
     targets = new Targets(this, scope == Scope.FUNCTION);
     state = StarLanguage.MODULES.get(null);
   }
 
-  static RootCallTarget compile(StarLanguage language, Source source, ModTy.Module module) {
+  static RootCallTarget compile(
+      StarLanguage language, Source source, ModTy.Module module, boolean typeSyntax) {
     String name = source.getName();
     Scope scope =
         name.endsWith(".bzl") ? Scope.MODULE : name.endsWith(".star") ? Scope.SCRIPT : Scope.BUILD;
-    var file = new Lowering(language, source, scope, null);
+    var file = new Lowering(language, source, scope, null, typeSyntax);
     file.resolve(module.body);
     var exports = Map.copyOf(file.targets.locals()); // Loaded names are file-local.
     var body = file.block(module.body, 0);
@@ -72,9 +76,18 @@ final class Lowering {
     for (var stmt : items(statements)) {
       if (stmt instanceof StmtTy.Assign assign) {
         targets.resolve(assign);
-      } else if (stmt instanceof StmtTy.FunctionDef def
-          && (scope == Scope.MODULE || scope == Scope.SCRIPT)) {
-        targets.declare(def.name, def);
+      } else if (stmt instanceof StmtTy.AnnAssign assign) {
+        if (types == null) throw error(assign, "type annotations are disallowed");
+        if (!(assign.target instanceof ExprTy.Name id))
+          throw error(assign, "type annotations must have a single identifier on the left");
+        types.annotation(assign.annotation);
+        if (targets.slot(id.id) != null)
+          throw error(
+              id, "type annotation on '" + id.id + "' may only appear at its first declaration");
+        targets.declare(id.id, id);
+      } else if (stmt instanceof StmtTy.FunctionDef def && scope != Scope.BUILD) {
+        if (scope != Scope.FUNCTION || targets.slot(def.name) == null)
+          targets.declare(def.name, def);
       } else if (scope == Scope.FUNCTION) {
         if (stmt instanceof StmtTy.For loop) {
           targets.resolve(loop);
@@ -109,6 +122,17 @@ final class Lowering {
       var site = at(stmt);
       if (stmt instanceof StmtTy.Assign assign) {
         body.add(new Statement.Assign(site, targets.binding(assign), expression(assign.value)));
+      } else if (stmt instanceof StmtTy.AnnAssign assign) {
+        if (assign.value != null) {
+          var target = new Targets.SlotBinding(targets.slot(((ExprTy.Name) assign.target).id));
+          body.add(new Statement.Assign(site, target, expression(assign.value)));
+        }
+      } else if (stmt instanceof StmtTy.TypeAlias alias) {
+        if (types == null || scope != Scope.MODULE)
+          throw error(alias, "type alias statement not at top level");
+        // As in Bazel with syntax enabled and checking off, type aliases bind no runtime values.
+        types.parameters(alias.typeParams);
+        types.annotation(alias.value);
       } else if (stmt instanceof StmtTy.AugAssign assign
           && (assign.target instanceof ExprTy.Subscript || scope == Scope.FUNCTION)) {
         checkOperator(site, assign.op);
@@ -119,8 +143,7 @@ final class Lowering {
                 targets.binding(assign),
                 assign.target instanceof ExprTy.Subscript ? null : expression(assign.target),
                 expression(assign.value)));
-      } else if (stmt instanceof StmtTy.FunctionDef def
-          && (scope == Scope.MODULE || scope == Scope.SCRIPT)) {
+      } else if (stmt instanceof StmtTy.FunctionDef def && scope != Scope.BUILD) {
         body.add(function(def));
       } else if (stmt instanceof StmtTy.Expr expr) {
         body.add(new Statement.Assign(site, null, expression(expr.value)));
@@ -184,9 +207,12 @@ final class Lowering {
 
   private Statement function(StmtTy.FunctionDef def) {
     var args = def.args;
-    if (!items(def.decoratorList).isEmpty()
-        || def.returns != null
-        || !items(def.typeParams).isEmpty()) throw error(def, "unsupported function signature");
+    if (!items(def.decoratorList).isEmpty()) throw error(def, "unsupported function signature");
+    if (types != null) {
+      types.parameters(def.typeParams);
+      types.annotation(def.returns);
+    } else if (def.returns != null || !items(def.typeParams).isEmpty())
+      throw error(def, "type annotations are disallowed");
     return new Statement.Assign(
         at(def),
         new Targets.SlotBinding(targets.slot(def.name)),
@@ -196,7 +222,7 @@ final class Lowering {
   private Expression closure(
       SSTNode node, String name, ArgumentsTy args, StmtTy[] statements, ExprTy result) {
     if (!items(args.posOnlyArgs).isEmpty()) throw error(node, "unsupported function signature");
-    var function = new Lowering(language, source, Scope.FUNCTION, this);
+    var function = new Lowering(language, source, Scope.FUNCTION, this, types != null);
     var params = new ArrayList<String>();
     var all = new ArrayList<>(items(args.args));
     int positional = all.size();
@@ -230,7 +256,10 @@ final class Lowering {
   }
 
   private void parameter(ArgTy arg) {
-    if (arg.annotation != null) throw error(arg, "unsupported parameter annotation");
+    if (arg.annotation != null) {
+      if (types == null) throw error(arg, "unsupported parameter annotation");
+      types.annotation(arg.annotation);
+    }
     targets.declare(arg.arg, arg);
   }
 
@@ -255,6 +284,9 @@ final class Lowering {
   }
 
   private Expression call(ExprTy.Call call) {
+    if (types != null && named(call.func, "cast")) return expression(types.cast(call));
+    if (types != null && named(call.func, "isinstance"))
+      throw error(call, "isinstance() is not yet supported");
     var callee = expression(call.func);
     var values = new ArrayList<Expression>();
     var names = new ArrayList<String>();
@@ -363,7 +395,7 @@ final class Lowering {
         if (captured != null) return new Expression.Read(section, captured, depth);
       }
       if (state.host.isPredeclared(name.id)) return new Expression.Predeclared(section, name.id);
-      if (Values.isBuiltin(name.id))
+      if (Values.isBuiltin(name.id) || state.standaloneBuiltin(name.id))
         return new Expression.Literal(section, new Expression.Builtin(name.id));
       throw error(expr, "undefined name: " + name.id);
     }

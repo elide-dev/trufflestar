@@ -11,7 +11,9 @@ import dev.trufflestar.StarlarkEngine.HostException;
 import dev.trufflestar.StarlarkEngine.Location;
 import dev.trufflestar.StarlarkEngine.PendingContainer;
 import dev.trufflestar.StarlarkEngine.Tuple;
+import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -48,6 +50,10 @@ final class Execution {
     this.env = env;
   }
 
+  boolean typeSyntax() {
+    return env.getOptions().get(StarLanguage.TYPE_SYNTAX);
+  }
+
   void enterFunction(Statement.Function function, Node site) {
     if (depth == active.length) throw new StarException("function call depth exceeded", site);
     RootCallTarget target = function.target();
@@ -70,8 +76,8 @@ final class Execution {
   // containers just to iterate them: they can contain values with no host representation.
   @TruffleBoundary
   boolean enterIteration(Object value) {
-    if (!(value instanceof List<?> || value instanceof Map<?, ?>) || !iterating.add(value))
-      return false;
+    if (!(value instanceof List<?> || value instanceof Map<?, ?> || value instanceof SetValue)
+        || !iterating.add(value)) return false;
     Object container = guestToHost.get(value);
     if (container != null) host.setIterating(container, true);
     return true;
@@ -87,7 +93,9 @@ final class Execution {
   @TruffleBoundary(transferToInterpreterOnException = false)
   void checkMutable(Object receiver, Node at) {
     // Plain host snapshots are read-only. Only tracked guest containers can be changed.
-    if (!(receiver instanceof Values.GuestList || receiver instanceof Values.GuestDict)
+    if (!(receiver instanceof Values.GuestList
+            || receiver instanceof Values.GuestDict
+            || receiver instanceof SetValue)
         || frozen.contains(receiver)) {
       throw new StarException("trying to mutate a frozen " + Values.type(receiver) + " value", at);
     }
@@ -175,11 +183,20 @@ final class Execution {
         Object previous = guestToHost.remove(value);
         if (previous != null) hostToGuest.remove(previous);
         pending.add(method.receiver());
-      } else if ((value instanceof Tuple || value instanceof List<?> || value instanceof Map<?, ?>)
+      } else if (value instanceof Standalone.Struct struct && frozen.add(value)) {
+        pending.addAll(struct.fields().values());
+      } else if (value instanceof Standalone.Depset set && frozen.add(value)) {
+        pending.addAll(set.direct);
+        pending.addAll(set.transitive);
+      } else if ((value instanceof Tuple
+              || value instanceof List<?>
+              || value instanceof Map<?, ?>
+              || value instanceof SetValue)
           && frozen.add(value)) {
         Object previous = guestToHost.remove(value);
         if (previous != null) hostToGuest.remove(previous);
         if (value instanceof Tuple tuple) pending.addAll(tuple.items());
+        else if (value instanceof SetValue set) pending.addAll(set.items());
         else if (value instanceof List<?> list) pending.addAll(list);
         else pending.addAll(((Map<?, ?>) value).values());
       }
@@ -236,10 +253,11 @@ final class Execution {
               out.copyGraph(
                   receiver,
                   0,
-                  () ->
-                      receiver instanceof List<?> list
-                          ? out.copyItems(list, 0)
-                          : out.copyEntries((Map<?, ?>) receiver, 0, false));
+                  () -> {
+                    if (receiver instanceof List<?> list) return out.copyItems(list, 0);
+                    if (receiver instanceof SetValue set) return out.copyElements(set, 0, false);
+                    return out.copyEntries((Map<?, ?>) receiver, 0, false);
+                  });
           host.updateContainer(target, contents);
           return null;
         });
@@ -347,7 +365,11 @@ final class Execution {
 
       List<?> tupleItems =
           outbound ? (value instanceof Tuple tuple ? tuple.items() : null) : host.tupleItems(value);
-      if (tupleItems == null && !(value instanceof List<?> || value instanceof Map<?, ?>))
+      if (tupleItems == null
+          && !(value instanceof List<?>
+              || value instanceof Map<?, ?>
+              || value instanceof SetValue
+              || value instanceof Set<?>))
         throw new StarException("unsupported value crossing host boundary", node);
       return copyGraph(value, depth, () -> copyContainer(value, tupleItems, depth));
     }
@@ -446,6 +468,16 @@ final class Execution {
         result = copyTuple(value, tupleItems, target, depth);
       } else if (value instanceof List<?> list) {
         result = copyList(list, target, share, depth);
+      } else if (value instanceof SetValue set) {
+        var items = copyElements(set, depth, target != null);
+        result = target != null ? target : host.toHost(items, frozen.contains(set));
+      } else if (value instanceof Set<?> items) {
+        reserve(items.size());
+        var convertedSet = new SetValue();
+        for (Object item : items) convertedSet.add(copy(item, depth + 1), node);
+        if (target instanceof SetValue guest) guest.replace(convertedSet);
+        result = target != null ? target : convertedSet;
+        if (!share) frozen.add(result);
       } else {
         result = copyDict((Map<?, ?>) value, target, share, depth);
       }
@@ -459,6 +491,17 @@ final class Execution {
         if (iterating.contains(guestValue)) host.setIterating(hostValue, true);
       }
       return result;
+    }
+
+    private Set<Object> copyElements(SetValue set, int depth, boolean reuse)
+        throws HostException, InterruptedException {
+      reserve(set.items().size());
+      var items = new LinkedHashSet<Object>();
+      for (Object item : set.items()) {
+        var value = copy(item, depth + 1);
+        if (!reuse) items.add(value);
+      }
+      return items;
     }
 
     private Object copyTuple(Object original, List<?> list, Object target, int depth)
@@ -512,7 +555,9 @@ final class Execution {
         Object key = copy(e.getKey(), depth + 1);
         // A native host tuple may itself implement java.util.List. Validate nested
         // elements in the guest representation before admitting a returned tuple key.
-        if (key instanceof Map<?, ?> || (key instanceof List<?> && !(e.getKey() instanceof Tuple)))
+        if (key instanceof Map<?, ?>
+            || key instanceof SetValue
+            || (key instanceof List<?> && !(e.getKey() instanceof Tuple)))
           throw new StarException("unhashable key", node);
         if (transfer != Transfer.ARGUMENTS && key instanceof Tuple) Values.key(key, node, true);
         Object child = copy(e.getValue(), depth + 1);
@@ -646,8 +691,9 @@ final class Execution {
         values[i] = invoke(site, () -> host.importSymbol(file, label, symbol));
       } else {
         Integer slot = module.exports().get(symbol);
-        if (slot == null) throw new StarException(label + " does not export " + symbol, site);
-        values[i] = module.globals().getValue(slot);
+        // A variable declaration without an initializer has a slot but no exported value.
+        values[i] = slot == null ? null : module.globals().getValue(slot);
+        if (values[i] == null) throw new StarException(label + " does not export " + symbol, site);
       }
     }
     return values;
@@ -677,5 +723,21 @@ final class Execution {
 
   boolean defaultHost() {
     return host == defaults;
+  }
+
+  boolean standaloneBuiltin(String name) {
+    return (defaultHost() || host instanceof PackageHost)
+        && (name.equals("print") || name.equals("struct") || name.equals("depset"));
+  }
+
+  @TruffleBoundary(transferToInterpreterOnException = false)
+  void print(String message, Node at) {
+    try {
+      var output = env.out();
+      output.write((message + "\n").getBytes(StandardCharsets.UTF_8));
+      output.flush();
+    } catch (IOException e) {
+      throw new StarException("print failed: " + e.getMessage(), at);
+    }
   }
 }

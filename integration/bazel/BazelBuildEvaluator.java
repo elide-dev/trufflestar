@@ -7,6 +7,7 @@ import java.math.BigInteger;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.starlark.java.eval.Dict;
 import net.starlark.java.eval.EvalException;
 import net.starlark.java.eval.GuardedValue;
@@ -18,6 +19,7 @@ import net.starlark.java.eval.StarlarkCallable;
 import net.starlark.java.eval.StarlarkFloat;
 import net.starlark.java.eval.StarlarkInt;
 import net.starlark.java.eval.StarlarkList;
+import net.starlark.java.eval.StarlarkSet;
 import net.starlark.java.eval.StarlarkThread;
 import net.starlark.java.eval.StarlarkValue;
 import net.starlark.java.eval.Structure;
@@ -89,11 +91,13 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
 
   @Override
   public boolean isPredeclared(String name) {
-    return module.getPredeclared(name) != null;
+    // Bazel's constructor honors the current thread's --experimental_enable_starlark_set flag.
+    return name.equals("set") || module.getPredeclared(name) != null;
   }
 
   private Object lookup(String name) throws HostException {
     Object value = module.getPredeclared(name);
+    if (value == null && name.equals("set")) return builtin(name);
     if (value == null) throw new HostException("undefined name: " + name);
     if (value instanceof GuardedValue guard) {
       throw new HostException(guard.getErrorFromAttemptingAccess(name));
@@ -310,6 +314,13 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     var mu = frozen ? null : thread.mutability();
     if (value instanceof List<?> list) return StarlarkList.copyOf(mu, list);
     if (value instanceof Map<?, ?> dict) return Dict.copyOf(mu, dict);
+    if (value instanceof Set<?> set) {
+      try {
+        return StarlarkSet.checkedCopyOf(mu, set);
+      } catch (EvalException e) {
+        throw new HostException(e.getMessage());
+      }
+    }
     throw new HostException("cannot pass to Bazel: " + value.getClass().getName());
   }
 
@@ -348,6 +359,11 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
         for (Object key : entries.keySet()) Starlark.checkHashable(key);
         dict.clearEntries();
         ((Dict<Object, Object>) dict).putEntries(entries);
+      } else if (container instanceof StarlarkSet<?> set && contents instanceof Set<?> elements) {
+        Starlark.checkMutable(set);
+        for (Object item : elements) Starlark.checkHashable(item);
+        set.clearElements();
+        for (Object item : elements) ((StarlarkSet<Object>) set).addElement(item);
       } else {
         throw new HostException("unsupported Bazel container update");
       }
@@ -390,8 +406,10 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
     }
     if (value instanceof StarlarkInt number) return number.toBigInteger();
     if (value instanceof StarlarkFloat number) return number.toDouble();
-    if (value instanceof Tuple || value instanceof StarlarkList<?> || value instanceof Dict<?, ?>)
-      return value;
+    if (value instanceof Tuple
+        || value instanceof StarlarkList<?>
+        || value instanceof Dict<?, ?>
+        || value instanceof StarlarkSet<?>) return value;
     if (value instanceof StarlarkValue nativeValue) {
       if (value instanceof StarlarkCallable
           || Starlark.getSelfCallMethod(thread.getSemantics(), value.getClass()) != null)

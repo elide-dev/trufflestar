@@ -10,6 +10,7 @@ import dev.trufflestar.StarlarkEngine.Tuple;
 import java.math.BigInteger;
 import java.util.AbstractList;
 import java.util.AbstractMap;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -100,6 +101,8 @@ final class Values {
 
   static String type(Object x) {
     if (x instanceof StarlarkEngine.HostValue value) return value.typeName();
+    if (x instanceof Standalone.Struct) return "struct";
+    if (x instanceof Standalone.Depset) return "depset";
     if (x instanceof Expression.BoundMethod || x instanceof Expression.Builtin)
       return "builtin_function_or_method";
     if (x == NONE) return "NoneType";
@@ -108,6 +111,7 @@ final class Values {
     if (x instanceof Double) return "float";
     if (x instanceof String) return "string";
     if (x instanceof Tuple) return "tuple";
+    if (x instanceof SetValue) return "set";
     if (x instanceof List<?>) return "list";
     if (x instanceof Map<?, ?>) return "dict";
     if (x instanceof Range) return "range";
@@ -117,12 +121,14 @@ final class Values {
   @TruffleBoundary
   static boolean truth(Object x) {
     if (x instanceof StarlarkEngine.HostValue value) return value.truth();
+    if (x instanceof Standalone.Depset set) return !set.isEmpty();
     if (x == NONE) return false;
     if (x instanceof Boolean b) return b;
     if (x instanceof BigInteger i) return i.signum() != 0;
     if (x instanceof Double d) return d != 0;
     if (x instanceof String s) return !s.isEmpty();
     if (x instanceof Tuple tuple) return !tuple.items().isEmpty();
+    if (x instanceof SetValue set) return !set.items().isEmpty();
     if (x instanceof List<?> list) return !list.isEmpty();
     if (x instanceof Map<?, ?> map) return !map.isEmpty();
     if (x instanceof Range range) return range.size() > 0;
@@ -139,6 +145,7 @@ final class Values {
   static Object binary(OperatorTy op, Object x, Object y, Node at) {
     if (op == OperatorTy.Mod && x instanceof String pattern)
       return StringMethods.format(pattern, y, at);
+    if (x instanceof SetValue || y instanceof SetValue) return SetValue.binary(op, x, y, false, at);
     if (op == OperatorTy.Div || x instanceof Double || y instanceof Double)
       return Numbers.floating(op, x, y, at);
     if (x instanceof BigInteger a && y instanceof BigInteger b) {
@@ -159,6 +166,7 @@ final class Values {
       case In, NotIn -> {
         boolean found;
         if (y instanceof String s) found = s.contains(StringMethods.string(x, at));
+        else if (y instanceof SetValue set) found = set.contains(x, at);
         else if (y instanceof Map<?, ?> map) found = map.containsKey(key(x, at));
         else if (y instanceof Range range) found = range.contains(x, at);
         else {
@@ -177,7 +185,11 @@ final class Values {
   }
 
   static boolean container(Object value) {
-    return value instanceof List<?> || value instanceof Map<?, ?> || value instanceof Tuple;
+    if (value instanceof Standalone.Struct) return true;
+    return value instanceof List<?>
+        || value instanceof Map<?, ?>
+        || value instanceof Tuple
+        || value instanceof SetValue;
   }
 
   static boolean equal(Object x, Object y, Node at) {
@@ -201,6 +213,8 @@ final class Values {
       if (x == y) return true;
       if (!container(x)) return Numbers.equal(x, y);
       if (!container(y) || !type(x).equals(type(y))) return false;
+      if (x instanceof Standalone.Struct a && y instanceof Standalone.Struct b)
+        return test(a.fields(), b.fields(), depth);
       int size = Sequences.length(x, at);
       if (size != Sequences.length(y, at)) return false;
       if (size == 0) return true;
@@ -209,6 +223,8 @@ final class Values {
           .add(y)) return true;
       if (depth > 100) throw new StarException("comparison too deeply nested", at);
       if ((remaining -= size) < 0) throw new StarException("comparison exceeds size limit", at);
+      if (x instanceof SetValue a && y instanceof SetValue b)
+        return a.items().containsAll(b.items());
       if (x instanceof Map<?, ?> a && y instanceof Map<?, ?> b) {
         for (var entry : a.entrySet()) {
           Object other = b.get(entry.getKey());
@@ -251,16 +267,13 @@ final class Values {
   }
 
   static Object key(Object x, Node at, boolean quoteType) {
-    if (x instanceof Tuple tuple) checkTupleKey(tuple, at, 0, 0);
-    if (x instanceof List<?>
-        || x instanceof Map<?, ?>
-        || x instanceof Range
-        || x instanceof Expression.BoundMethod
-        || x instanceof Expression.Builtin
-        || (x instanceof StarlarkEngine.HostValue value && !value.isHashable())) {
+    if (x instanceof Tuple || x instanceof Standalone.Struct)
+      checkCompositeKey(x, at, 0, 0, false, true);
+    if (unhashable(x)) {
       String name = type(x);
       quoteType |=
-          x instanceof Expression.BoundMethod
+          x instanceof SetValue
+              || x instanceof Expression.BoundMethod
               || x instanceof Expression.Builtin
               || x instanceof StarlarkEngine.HostValue;
       throw new StarException("unhashable type: " + (quoteType ? "'" + name + "'" : name), at);
@@ -268,15 +281,45 @@ final class Values {
     return x;
   }
 
-  // Hashing a tuple walks its expanded contents. Bound the work even when repeated
+  private static boolean unhashable(Object x) {
+    return x instanceof List<?>
+        || x instanceof Map<?, ?>
+        || x instanceof SetValue
+        || x instanceof Range
+        || x instanceof Expression.BoundMethod
+        || x instanceof Expression.Builtin
+        || (x instanceof StarlarkEngine.HostValue value && !value.isHashable());
+  }
+
+  // Unlike dictionary lookup, Bazel set membership treats unhashable probes as misses.
+  // Avoid calling Java hashCode on such objects, which can even contain themselves.
+  static boolean possibleSetElement(Object value, Node at) {
+    if (value instanceof Tuple || value instanceof Standalone.Struct)
+      return checkCompositeKey(value, at, 0, 0, false, false) >= 0;
+    return !unhashable(value);
+  }
+
+  // Hashing a tuple or struct walks its expanded contents. Bound the work even when repeated
   // references make a small object graph expand exponentially.
-  private static int checkTupleKey(Tuple tuple, Node at, int depth, int size) {
-    if (depth > 100) throw new StarException("tuple key too deeply nested", at);
-    checkSize((long) size + tuple.items().size(), at);
-    size += tuple.items().size();
-    for (Object item : tuple.items()) {
-      if (item instanceof Tuple nested) size = checkTupleKey(nested, at, depth + 1, size);
-      else key(item, at, true);
+  private static int checkCompositeKey(
+      Object value, Node at, int depth, int size, boolean inStruct, boolean required) {
+    if (depth > 100) throw new StarException(type(value) + " key too deeply nested", at);
+    inStruct |= value instanceof Standalone.Struct;
+    Collection<?> items =
+        value instanceof Tuple tuple
+            ? tuple.items()
+            : ((Standalone.Struct) value).fields().values();
+    checkSize((long) size + items.size(), at);
+    size += items.size();
+    for (Object item : items) {
+      if (item instanceof Tuple || item instanceof Standalone.Struct) {
+        size = checkCompositeKey(item, at, depth + 1, size, inStruct, required);
+        if (size < 0) return -1;
+      } else if (unhashable(item)) {
+        if (!required) return -1;
+        throw new StarException(
+            "unhashable type: '" + (inStruct ? "struct" : type(item)) + "'", at);
+      }
     }
     return size;
   }
@@ -329,6 +372,11 @@ final class Values {
   static Object method(
       Object receiver, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
     if (receiver instanceof String s) return StringMethods.method(s, name, args, kwargs, at);
+    if (receiver instanceof Standalone.Depset set && name.equals("to_list")) {
+      Builtins.rejectKeywords(name, kwargs, at);
+      Builtins.arity(name, args, 0, 0, at);
+      return new GuestList(set.flatten(at));
+    }
     return Sequences.method(receiver, name, args, kwargs, at);
   }
 }

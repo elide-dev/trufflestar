@@ -592,13 +592,14 @@ final class StringMethods {
     if (x == NONE) return "None";
     if (x instanceof Boolean b) return b ? "True" : "False";
     if (x instanceof String s) return repr ? quote(s, at) : s;
-    if (Values.container(x)) {
+    if (Values.container(x) || x instanceof Standalone.Depset) {
       var out = new StringBuilder();
       render(x, out, new IdentityHashMap<>(), repr, at);
       return out.toString();
     }
     if (x instanceof Double d) return formatFloat(d, 'g');
     if (x instanceof Range || x instanceof BigInteger) return x.toString();
+    if (x instanceof Statement.Function fn) return "<function " + fn.signature().name() + ">";
     if (x instanceof Expression.Builtin builtin)
       return "<built-in function " + builtin.name() + ">";
     if (x instanceof Expression.BoundMethod method)
@@ -614,7 +615,7 @@ final class StringMethods {
   // they occur on the current path. One output buffer bounds the entire expansion.
   private static void render(
       Object x, StringBuilder out, IdentityHashMap<Object, Boolean> active, boolean repr, Node at) {
-    if (!Values.container(x)) {
+    if (!Values.container(x) && !(x instanceof Standalone.Depset)) {
       append(out, text(x, true, at), at);
       return;
     }
@@ -625,7 +626,36 @@ final class StringMethods {
       return;
     }
     if (active.size() > 100) throw new StarException("value too deeply nested to render", at);
-    if (x instanceof Map<?, ?> dict) {
+    if (x instanceof Standalone.Struct struct) {
+      append(out, "struct(", at);
+      boolean first = true;
+      for (var field : struct.fields().entrySet()) {
+        if (!first) append(out, ", ", at);
+        first = false;
+        append(out, field.getKey(), at);
+        append(out, " = ", at);
+        render(field.getValue(), out, active, true, at);
+      }
+      append(out, ")", at);
+    } else if (x instanceof Standalone.Depset set) {
+      append(out, "depset(", at);
+      render(set.flatten(at), out, active, true, at);
+      if (!set.order.equals("default")) append(out, ", order = " + quote(set.order, at), at);
+      append(out, ")", at);
+    } else if (x instanceof SetValue set) {
+      append(out, "set(", at);
+      if (!set.items().isEmpty()) {
+        append(out, "[", at);
+        boolean first = true;
+        for (Object element : set.items()) {
+          if (!first) append(out, ", ", at);
+          first = false;
+          render(element, out, active, true, at);
+        }
+        append(out, "]", at);
+      }
+      append(out, ")", at);
+    } else if (x instanceof Map<?, ?> dict) {
       append(out, "{", at);
       boolean first = true;
       for (var entry : dict.entrySet()) {

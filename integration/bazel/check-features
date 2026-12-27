@@ -23,7 +23,8 @@ CASES = {
     "depset": ("str(len(depset([s]).to_list()))", "1"),
     "print": ("s", "hello"),
     "lambda": ("(lambda x: x)(s)", "hello"),
-    "typed": ("s", "hello"),
+    "nested": ("inner()", "hello_world"),
+    "typed": ("name", "hello"),
 }
 
 
@@ -37,10 +38,20 @@ def fixtures(workspace):
         (package / "BUILD.bazel").write_text(
             'load(":lib.bzl", "probe")\nfilegroup(name = probe("hello"), srcs = [])\n'
         )
-        parameter = "s: str" if feature == "typed" else "s"
-        debug = "    print(s)\n" if feature == "print" else ""
+        signature = "def probe(s):"
+        if feature == "typed":
+            signature = (
+                "type Word = str\n"
+                "def identity[T](x: T) -> T: return cast(T, x)\n"
+                "def probe(s: str) -> Word:"
+            )
+        prelude = {
+            "print": "    print(s)\n",
+            "typed": "    name: Word = identity(s)\n",
+            "nested": '    def inner(prefix = s):\n        return prefix + s\n    s = "_world"\n',
+        }.get(feature, "")
         (package / "lib.bzl").write_text(
-            f"def probe({parameter}):\n{debug}    return {expression}\n"
+            f"{signature}\n{prelude}    return {expression}\n"
         )
 
 
@@ -105,35 +116,21 @@ def query(workspace, binary, native, features):
 
 
 def standalone(workspace, binary, feature):
-    result = run(workspace, binary, "--package", workspace, feature)
+    flags = ["--experimental_starlark_type_syntax"] if feature == "typed" else []
+    result = run(workspace, binary, *flags, "--package", workspace, feature)
     expected = CASES[feature][1]
-    if not result.returncode:
-        lines = result.stdout.splitlines()
-        if feature == "print":
-            if "hello" in lines:
-                lines.remove("hello")
-            elif not re.search(r"\bhello$", result.stderr, re.MULTILINE):
-                fail(result, "missing standalone print output")
-        if lines != [f'filegroup(name = "{expected}", srcs = [])']:
-            fail(result, f"wrong standalone result for {feature}")
-        return expected
-    # Unsupported features can become supported. Only recognize the specific
-    # missing capability here, never swallow an unrelated evaluator failure.
-    reason = (
-        "unsupported parameter annotation"
-        if feature == "typed"
-        else f"undefined name: {feature}"
-    )
-    if (
-        feature == "lambda"
-        or result.returncode != 1
-        or result.stdout
-        or not re.search(
-            rf"^//{feature}:lib\.bzl:\d+:\d+: {reason}$", result.stderr, re.MULTILINE
+    lines = result.stdout.splitlines()
+    if feature == "print":
+        prints = lines.count("hello") + len(
+            re.findall(r"\bhello$", result.stderr, re.MULTILINE)
         )
-    ):
-        fail(result, f"unexpected standalone failure for {feature}")
-    return reason
+        if prints != 1:
+            fail(result, f"expected one standalone print, got {prints}")
+        if "hello" in lines:
+            lines.remove("hello")
+    if result.returncode or lines != [f'filegroup(name = "{expected}", srcs = [])']:
+        fail(result, f"wrong standalone result for {feature}")
+    return expected
 
 
 def check(options, root):
@@ -150,13 +147,13 @@ def check(options, root):
         if not path.is_file():
             raise SystemExit(f"Missing executable: {path}")
     stock = stock_bazel(workspace, banda, executable=options.stock)
-    print(f"{'feature':<12}{'stock':<10}{'Banda':<10}standalone")
+    print(f"{'feature':<12}{'stock':<16}{'Banda':<16}standalone")
     for features in ([name for name in CASES if name != "typed"], ["typed"]):
         baseline = query(workspace, stock, False, features)
         native = query(workspace, banda, True, features)
         for feature in features:
             outcome = standalone(workspace, cli, feature)
-            print(f"{feature:<12}{baseline[feature]:<10}{native[feature]:<10}{outcome}")
+            print(f"{feature:<12}{baseline[feature]:<16}{native[feature]:<16}{outcome}")
     print(
         "Verified Banda BUILD and .bzl traces. Only typed used --experimental_starlark_type_syntax."
     )

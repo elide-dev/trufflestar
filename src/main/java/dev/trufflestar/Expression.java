@@ -304,6 +304,9 @@ abstract class Expression extends Node {
     }
 
     static Set<String> names(Object value) {
+      if (value instanceof Standalone.Struct struct) return struct.fields().keySet();
+      if (value instanceof Standalone.Depset) return Set.of("to_list");
+      if (value instanceof SetValue) return SetValue.METHODS;
       if (value instanceof String) return STRINGS;
       if (value instanceof List<?>) return LISTS;
       if (value instanceof Map<?, ?>) return DICTS;
@@ -312,6 +315,8 @@ abstract class Expression extends Node {
 
     @TruffleBoundary(transferToInterpreterOnException = false)
     static Object bind(Object value, String name, Node site) {
+      if (value instanceof Standalone.Struct struct && struct.fields().containsKey(name))
+        return struct.fields().get(name);
       if (names(value).contains(name)) return new BoundMethod(value, name);
       // A host can expose additional methods and native spelling suggestions.
       if (value instanceof String || value instanceof List<?> || value instanceof Map<?, ?>)

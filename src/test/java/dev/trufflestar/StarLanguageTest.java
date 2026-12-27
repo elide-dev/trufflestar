@@ -50,6 +50,57 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void nestedDefinitionsCaptureLiveSlotsAndEvaluateDefaultsOnce() {
+    context.eval(
+        source(
+            "defs.bzl",
+            """
+            def make(seed):
+                def inner(prefix = seed):
+                    return prefix + seed
+                seed += "!"
+                return inner
+
+            def choose(use_first):
+                if use_first:
+                    def value(): return make("A")
+                else:
+                    def value(): return make("B")
+                return value()
+            """));
+    var targets =
+        build(
+            """
+            load(":defs.bzl", "choose")
+            a = choose(True)
+            b = choose(False)
+            filegroup(name = a() + b() + a("x"), srcs = [])
+            """);
+    assertEquals("AA!BB!xA!", targets.getArrayElement(0).getMember("name").asString());
+    failure("BUILD.bazel", "def disallowed(): pass");
+  }
+
+  @Test
+  public void nestedDefinitionsResolveForwardAndUninitializedLocals() {
+    for (String read : List.of("print(outer)", "print(outer)\n        outer = 3")) {
+      var error =
+          failure(
+              "capture.star",
+              """
+              def make():
+                  def inner():
+                      %s
+                  inner()
+                  outer = 1
+              make()
+              """
+                  .formatted(read));
+      assertTrue(error.getMessage(), error.getMessage().contains("read before assignment"));
+      assertEquals("outer", error.getSourceLocation().getCharacters().toString());
+    }
+  }
+
+  @Test
   public void polyglotLimitCountsGuestStatements() {
     var program = source("BUILD", "x = 'target'\nfilegroup(name=x, srcs=[])");
     try (var allowed = withStatementLimit(2)) {

@@ -108,6 +108,10 @@ final class Numbers {
           break;
       }
     }
+    throw unsupported(op, x, y, at);
+  }
+
+  static StarException unsupported(OperatorTy op, Object x, Object y, Node at) {
     String symbol =
         switch (op) {
           case Add -> "+";
@@ -123,7 +127,7 @@ final class Numbers {
           case BitXor -> "^";
           default -> op.toString();
         };
-    throw new StarException(
+    return new StarException(
         "unsupported binary operation: " + type(x) + " " + symbol + " " + type(y), at);
   }
 
@@ -131,6 +135,17 @@ final class Numbers {
   // inserted, even if a later assignment used a different equal numeric type.
   private static Object canonical(Object key) {
     if (key instanceof Double d && Double.isFinite(d) && Math.rint(d) == d) return truncate(d);
+    if (key instanceof Standalone.Struct struct) {
+      Map<String, Object> copy = null;
+      for (var field : struct.fields().entrySet()) {
+        Object normalized = canonical(field.getValue());
+        if (normalized != field.getValue()) {
+          if (copy == null) copy = new LinkedHashMap<>(struct.fields());
+          copy.put(field.getKey(), normalized);
+        }
+      }
+      if (copy != null) return new Standalone.Struct(copy);
+    }
     if (key instanceof Tuple tuple) {
       var items = tuple.items();
       ArrayList<Object> copy = null;

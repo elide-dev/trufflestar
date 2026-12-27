@@ -35,6 +35,12 @@ java_plugin(
 )
 
 java_plugin(
+    name = "language_options",
+    processor_class = "com.oracle.truffle.dsl.processor.OptionProcessor",
+    deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
+)
+
+java_plugin(
     name = "instrumentable",
     processor_class = "com.oracle.truffle.dsl.processor.InstrumentableProcessor",
     deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
@@ -121,6 +127,7 @@ java_library(
     plugins = [
         ":trufflecheck",
         ":language_registration",
+        ":language_options",
         ":instrumentable",
         ":interop",
     ],
@@ -320,6 +327,44 @@ java_test(
     deps = [
         ":starlark",
         "@maven//:junit_junit",
+    ],
+)
+
+java_test(
+    name = "set_test",
+    size = "small",
+    srcs = ["src/test/java/dev/trufflestar/SetTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.SetTest",
+    deps = [
+        ":starlark",
+        "@maven//:junit_junit",
+    ],
+)
+
+java_test(
+    name = "standalone_test",
+    size = "small",
+    srcs = ["src/test/java/dev/trufflestar/StandaloneTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.StandaloneTest",
+    deps = [
+        ":starlark",
+        "@maven//:junit_junit",
+        "@maven//:org_graalvm_polyglot_polyglot",
+    ],
+)
+
+java_test(
+    name = "type_syntax_test",
+    size = "small",
+    srcs = ["src/test/java/dev/trufflestar/TypeSyntaxTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.TypeSyntaxTest",
+    deps = [
+        ":starlark",
+        "@maven//:junit_junit",
+        "@maven//:org_graalvm_polyglot_polyglot",
     ],
 )
 

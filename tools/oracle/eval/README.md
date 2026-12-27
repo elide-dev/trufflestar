@@ -14,7 +14,7 @@ outcome as `ok`, an exact quoted runtime diagnostic, or `skip` with a reason.
 Both interpreters must report any expected error on the annotated line within
 the chunk. Each skipped ID and reason appears in the check output.
 
-The current subset covers 11 successes and 24 expected errors. The two small
+The current subset covers 12 successes and 24 expected errors. The two small
 assertion hosts support equality for the acyclic, matching operand types in
 these fixtures and truth checks on booleans. They count every assertion and
 require equal totals. They cannot run callbacks such as `assert.fails`.

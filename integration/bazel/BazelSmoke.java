@@ -12,6 +12,7 @@ import net.starlark.java.eval.StarlarkCallable;
 import net.starlark.java.eval.StarlarkInt;
 import net.starlark.java.eval.StarlarkList;
 import net.starlark.java.eval.StarlarkSemantics;
+import net.starlark.java.eval.StarlarkSet;
 import net.starlark.java.eval.StarlarkThread;
 import net.starlark.java.eval.StarlarkValue;
 import net.starlark.java.eval.Tuple;
@@ -43,6 +44,10 @@ public final class BazelSmoke {
               """
               SUFFIX = ".txt"
               FROZEN = {"xs": ["safe"]}
+              FROZEN_SET = set(["fixed"])
+              def add_item(items):
+                  items.add("from macro")
+                  return items
               def mutate(xs):
                   xs.append("extra")
               def set_key(box):
@@ -103,7 +108,7 @@ public final class BazelSmoke {
   private static String frozenFailure(boolean guest, Map<String, Module> loaded, String statement)
       throws Exception {
     String source =
-        "load('//lib:defs.bzl', 'FROZEN', 'mutate', 'set_key')\n"
+        "load('//lib:defs.bzl', 'FROZEN', 'mutate', 'set_key', 'FROZEN_SET', 'add_item')\n"
             + "probe(FROZEN, FROZEN['xs'])\n"
             + statement;
     try (var mu = Mutability.create("frozen inputs")) {
@@ -186,6 +191,78 @@ public final class BazelSmoke {
         check(e.getMessageWithStack().contains("line 12, column 15"), e.getMessageWithStack());
         check(List.of("one", "extra", "extra").equals(xs), "wrong writes before error");
         check(!xs.updateIteratorCount(0), "iteration guard leaked after failure");
+      }
+    }
+  }
+
+  private static void sets(boolean guest, Map<String, Module> loaded) throws Exception {
+    try (var mu = Mutability.create("sets")) {
+      var thread = StarlarkThread.createTransient(mu, SEMANTICS);
+      thread.setLoader(loaded::get);
+      var observed = new ArrayList<StarlarkSet<?>>();
+      var probe =
+          new StarlarkCallable() {
+            @Override
+            public String getName() {
+              return "probe";
+            }
+
+            @Override
+            public Object call(StarlarkThread t, Tuple args, Dict<String, Object> kwargs) {
+              check(
+                  args.get(0) == loaded.get("//lib:defs.bzl").getGlobal("FROZEN_SET"),
+                  "lost frozen set identity");
+              var set = (StarlarkSet<?>) args.get(1);
+              check(set.mutability() == mu, "set lost package mutability");
+              check(set == args.get(2) && set == args.get(3), "lost set alias");
+              check(Boolean.TRUE.equals(args.get(4)), "unhashable membership probe");
+              check(
+                  List.copyOf(set).equals(List.of("b", "c", "from macro", "d")),
+                  "wrong set order or missing mutation: " + set);
+              observed.add(set);
+              return Starlark.NONE;
+            }
+          };
+      var module = Module.withPredeclared(SEMANTICS, Map.of("probe", probe));
+      String source =
+          """
+          load("//lib:defs.bzl", "FROZEN_SET", "add_item")
+          s = set(["a", "b", "a"]) | set(["c"])
+          holder = [s]
+          alias = add_item(s)
+          holder[0] ^= set(["a", "d"])
+          probe(FROZEN_SET, s, alias, holder[0], [] not in s and ([],) not in s and set() not in s)
+          [add_item(s) for x in s]
+          """;
+      try {
+        if (guest) BazelBuildEvaluator.execute(FILE, source, module, thread, loaded);
+        else
+          Starlark.execFile(
+              ParserInput.fromString(source, FILE), FileOptions.DEFAULT, module, thread);
+        throw new AssertionError("macro mutated set during iteration");
+      } catch (EvalException e) {
+        check(e.getMessage().contains("active for-loop iteration"), e.getMessageWithStack());
+        check(observed.size() == 1, "missing or repeated set probe");
+        check(!observed.get(0).updateIteratorCount(0), "set iteration guard leaked");
+      }
+    }
+  }
+
+  private static void disabledSets() throws Exception {
+    var semantics =
+        StarlarkSemantics.builder()
+            .setBool(StarlarkSemantics.EXPERIMENTAL_ENABLE_STARLARK_SET, false)
+            .build();
+    try (var mu = Mutability.create("disabled sets")) {
+      var thread = StarlarkThread.createTransient(mu, semantics);
+      var module = Module.withPredeclared(semantics, Map.of());
+      try {
+        BazelBuildEvaluator.execute(FILE, "x = set([1])", module, thread, Map.of());
+        throw new AssertionError("ignored disabled set constructor");
+      } catch (EvalException e) {
+        check(
+            e.getMessage().contains("requires --experimental_enable_starlark_set"),
+            e.getMessageWithStack());
       }
     }
   }
@@ -295,6 +372,7 @@ public final class BazelSmoke {
     for (String statement :
         List.of(
             "mutate(FROZEN['xs'])",
+            "add_item(FROZEN_SET)",
             "set_key(FROZEN)",
             "[mutate(FROZEN['xs']) for x in FROZEN['xs']]")) {
       check(
@@ -303,6 +381,9 @@ public final class BazelSmoke {
     }
     loopExits(false, loaded);
     loopExits(true, loaded);
+    sets(false, loaded);
+    sets(true, loaded);
+    disabledSets();
     failures();
     System.out.println("TruffleStar and Bazel matched " + actual.get(0));
   }

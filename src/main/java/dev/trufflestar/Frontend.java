@@ -22,29 +22,43 @@ final class Frontend implements ParserCallbacks {
   }
 
   static ModTy.Module parse(Source source) {
+    // Tooling doesn't know the invocation. Accept generic signatures without
+    // reserving ordinary identifiers in files that may use the default dialect.
+    return parse(source, false, source.getName().endsWith(".bzl") ? 12 : 10);
+  }
+
+  static ModTy.Module parse(Source source, boolean typeSyntax) {
+    // Type aliases and generic signatures use the PEG grammar's 3.12 productions.
+    return parse(source, typeSyntax, typeSyntax ? 12 : 10);
+  }
+
+  private static ModTy.Module parse(Source source, boolean typeSyntax, int version) {
     String text = source.getCharacters().toString();
     Frontend frontend = new Frontend(source);
-    frontend.checkTokens(text);
+    frontend.checkTokens(text, typeSyntax);
     StarParser parser =
         new StarParser(
-            text, frontend, InputType.FILE, EnumSet.noneOf(AbstractParser.Flags.class), 10);
+            text, frontend, InputType.FILE, EnumSet.noneOf(AbstractParser.Flags.class), version);
     return (ModTy.Module) parser.parse();
   }
 
   // The PEG parser normalizes names, decodes escapes and folds adjacent literals into one constant.
-  private void checkTokens(String text) {
+  private void checkTokens(String text, boolean typeSyntax) {
     Tokenizer lexer = Tokenizer.fromString(this, text, EnumSet.of(Tokenizer.Flag.EXEC_INPUT), null);
     boolean previousString = false;
+    boolean expectIdentifier = false;
+    SourceRange typeCall = null;
     while (true) {
       Token token = lexer.next();
       SourceRange range = token.sourceRange;
+      String name = null;
       switch (token.type) {
         case Token.Kind.ENDMARKER, Token.Kind.ERRORTOKEN -> {
           return; // Let the parser report malformed input with its full diagnostic.
         }
         case Token.Kind.NAME -> {
           // Bazel identifiers are ASCII. Check before the PEG parser can normalize e.g. K to K.
-          String name = lexer.getTokenCodePoints(token).toJavaString();
+          name = lexer.getTokenCodePoints(token).toJavaString();
           for (int i = 0; i < name.length(); i++) {
             if (name.charAt(i) > 127) {
               var invalid = character(section(source, range), i);
@@ -64,6 +78,18 @@ final class Frontend implements ParserCallbacks {
           var literal = section(source, range);
           scanString(literal, literal.getCharacters().toString(), null);
         }
+      }
+      if (typeSyntax) {
+        // Bazel reserves these two names only when type syntax is enabled.
+        if (typeCall != null && token.type != Token.Kind.LPAR)
+          throw new StarException("expected '(' after type keyword", section(source, typeCall));
+        typeCall = null;
+        if ("cast".equals(name) || "isinstance".equals(name)) {
+          if (expectIdentifier)
+            throw new StarException("expected an identifier", section(source, range));
+          typeCall = range;
+        }
+        expectIdentifier = token.type == Token.Kind.DOT || "def".equals(name);
       }
       previousString = token.type == Token.Kind.STRING;
     }

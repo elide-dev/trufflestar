@@ -3,6 +3,7 @@ package dev.trufflestar;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.StringJoiner;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
@@ -15,21 +16,24 @@ public final class Main {
   private Main() {}
 
   public static void main(String[] args) {
+    boolean typeSyntax = args.length > 0 && args[0].equals("--experimental_starlark_type_syntax");
+    if (typeSyntax) args = Arrays.copyOfRange(args, 1, args.length);
     if (args.length == 0 || (args[0].equals("--package") && args.length != 3)) {
       System.err.println(
-          "usage: trufflestar BUILD_FILE [defs.bzl ...] | --package WORKSPACE PACKAGE");
+          "usage: trufflestar [--experimental_starlark_type_syntax] "
+              + "(BUILD_FILE [defs.bzl ...] | --package WORKSPACE PACKAGE)");
       System.exit(2);
     }
     try {
       if (args[0].equals("--package")) {
-        var targets = PackageHost.evaluate(path(args[1]), args[2]);
+        var targets = PackageHost.evaluate(path(args[1]), args[2], typeSyntax);
         targets.forEach((name, srcs) -> {
           var files = new StringJoiner(", ", "[", "]");
           srcs.forEach(file -> files.add(quote(file)));
           print(quote(name), files);
         });
       } else {
-        explicit(args);
+        explicit(args, typeSyntax);
       }
     } catch (StarlarkEngine.EvaluationException e) {
       var location = e.location();
@@ -46,9 +50,8 @@ public final class Main {
     }
   }
 
-  private static void explicit(String[] args) throws IOException {
-    try (Context context =
-        Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build()) {
+  private static void explicit(String[] args, boolean typeSyntax) throws IOException {
+    try (Context context = StarlarkEngine.standalone(typeSyntax).build()) {
       for (int i = 1; i < args.length; i++) {
         if (!args[i].endsWith(".bzl")) throw new IOException("expected a .bzl module: " + args[i]);
         context.eval(source(args[i]));

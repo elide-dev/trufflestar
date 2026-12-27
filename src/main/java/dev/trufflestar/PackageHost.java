@@ -41,10 +41,17 @@ public final class PackageHost implements StarlarkEngine.Host {
   /** Evaluate a workspace-relative package, using the empty name for the root package. */
   public static Map<String, List<String>> evaluate(Path workspace, String packageName)
       throws IOException, EvaluationException, InterruptedException {
+    return evaluate(workspace, packageName, false);
+  }
+
+  /** Interpret loaded .bzl modules with optional Bazel type syntax and no type checking. */
+  public static Map<String, List<String>> evaluate(
+      Path workspace, String packageName, boolean typeSyntax)
+      throws IOException, EvaluationException, InterruptedException {
     var host = new PackageHost(workspace, packageName);
     Path entry = buildFile(host.directory);
     StarlarkEngine.execute(
-        "//" + packageName + ":" + entry.getFileName(), Files.readString(entry), host);
+        "//" + packageName + ":" + entry.getFileName(), Files.readString(entry), host, typeSyntax);
     return Collections.unmodifiableMap(host.targets);
   }
 

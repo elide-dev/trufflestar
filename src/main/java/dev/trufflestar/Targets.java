@@ -209,6 +209,7 @@ final class Targets {
 
     @TruffleBoundary(transferToInterpreterOnException = false)
     private Object combine(Object left, Object right) {
+      if (left instanceof SetValue) return SetValue.binary(op, left, right, true, this);
       if (op == OperatorTy.Add && left instanceof List<?> && right instanceof List<?>) {
         Values.method(left, "extend", List.of(right), Map.of(), this);
         return left;

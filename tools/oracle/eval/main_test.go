@@ -23,7 +23,7 @@ func TestInventoryCoverage(t *testing.T) {
 			failures++
 		}
 	}
-	if len(rows) != 94 || success != 11 || failures != 24 {
+	if len(rows) != 94 || success != 12 || failures != 24 {
 		t.Fatalf("inventory contains %d chunks, %d successes and %d expected failures", len(rows), success, failures)
 	}
 }

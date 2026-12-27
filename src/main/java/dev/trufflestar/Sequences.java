@@ -97,6 +97,7 @@ final class Sequences {
   }
 
   static List<?> iterableOrNull(Object value) {
+    if (value instanceof SetValue set) return List.copyOf(set.items());
     if (value instanceof Tuple tuple) return tuple.items();
     if (value instanceof List<?> list) return list;
     if (value instanceof Map<?, ?> map) return List.copyOf(map.keySet());
@@ -105,6 +106,8 @@ final class Sequences {
   }
 
   static Object index(Object x, Object subscript, Node at) {
+    if (x instanceof SetValue)
+      throw new StarException("type 'set' has no operator [](" + type(subscript) + ")", at);
     if (x instanceof Map<?, ?> map) {
       Object result = map.get(key(subscript, at, true));
       if (result == null)
@@ -134,6 +137,7 @@ final class Sequences {
 
   // Match Bazel's Java string indexing. The Go interpreter counts UTF-8 bytes instead.
   static int length(Object x, Node at) {
+    if (x instanceof SetValue set) return set.items().size();
     if (x instanceof String s) return s.length();
     if (x instanceof Map<?, ?> m) return m.size();
     if (x instanceof Range r) return r.size;
@@ -227,7 +231,7 @@ final class Sequences {
   }
 
   // Collection arguments are positional except for the optional dictionary default.
-  private static Object[] bind(
+  static Object[] bind(
       String name,
       List<Object> args,
       Map<String, Object> kwargs,
@@ -244,7 +248,7 @@ final class Sequences {
             default -> false;
           };
       if ((needsInt && !(arg instanceof BigInteger))
-          || (param.equals("items") && iterableOrNull(arg) == null))
+          || ((param.equals("items") || param.equals("elements")) && iterableOrNull(arg) == null))
         throw new StarException(
             "in call to "
                 + name
@@ -514,6 +518,7 @@ final class Sequences {
 
   static Object method(
       Object receiver, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
+    if (receiver instanceof SetValue set) return set.method(name, args, kwargs, at);
     if (receiver instanceof Tuple)
       throw new StarException("'tuple' value has no field or method '" + name + "'", at);
     if (receiver instanceof List<?> list) return listMethod(list, name, args, kwargs, at);

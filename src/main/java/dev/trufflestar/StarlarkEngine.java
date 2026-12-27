@@ -114,11 +114,11 @@ public final class StarlarkEngine {
 
   /**
    * A host may provide strings, BigInteger, Double, booleans, null (None), tuples, lists, maps,
-   * callables and host values. Calls run on the invoking thread. Argument lists and keyword maps
-   * are read-only. Guest-created lists and dictionaries inside them can be mutated during the call.
-   * Successful calls publish those changes to all aliases, including containers inserted into
-   * arguments. Only mutate containers reachable from the current call's arguments. The host must
-   * discard staged mutations after an error.
+   * sets, callables and host values. Calls run on the invoking thread. Argument lists and keyword
+   * maps are read-only. Guest-created lists, dictionaries and sets inside them can be mutated
+   * during the call. Successful calls publish those changes to all aliases, including containers
+   * inserted into arguments. Only mutate containers reachable from the current call's arguments.
+   * The host must discard staged mutations after an error.
    */
   public interface Host {
     default Object range(Range value) throws HostException, InterruptedException {
@@ -149,12 +149,13 @@ public final class StarlarkEngine {
     }
 
     /**
-     * Encode one argument value after its children. Containers are tuples, fresh lists or maps.
-     * Preserve the frozen flag when constructing a host-specific representation.
+     * Encode one argument value after its children. Containers are tuples, fresh lists, maps or
+     * sets. Preserve the frozen flag when constructing a host-specific representation.
      */
     default Object toHost(Object value, boolean frozen) throws HostException {
       if (frozen && value instanceof List<?> list) return Collections.unmodifiableList(list);
       if (frozen && value instanceof Map<?, ?> map) return Collections.unmodifiableMap(map);
+      if (frozen && value instanceof Set<?> set) return Collections.unmodifiableSet(set);
       return value;
     }
 
@@ -204,9 +205,10 @@ public final class StarlarkEngine {
     }
 
     /**
-     * Apply a guest write to an existing shared list or dictionary. Contents are a fresh list or
-     * ordered map whose children have already been converted to their host representation.
-     * Implementations must preserve the container identity and enforce native mutation guards.
+     * Apply a guest write to an existing shared list, dictionary or set. Contents are a fresh list,
+     * ordered map or ordered set whose children have already been converted to their host
+     * representation. Implementations must preserve the container identity and enforce native
+     * mutation guards.
      */
     @SuppressWarnings("unchecked")
     default void updateContainer(Object container, Object contents) throws HostException {
@@ -217,11 +219,15 @@ public final class StarlarkEngine {
         } else if (container instanceof Map<?, ?> map && contents instanceof Map<?, ?> entries) {
           map.clear();
           ((Map<Object, Object>) map).putAll(entries);
+        } else if (container instanceof Set<?> set && contents instanceof Set<?> elements) {
+          set.clear();
+          ((Set<Object>) set).addAll(elements);
         } else {
           throw new HostException("unsupported host container update");
         }
       } catch (UnsupportedOperationException e) {
-        String type = contents instanceof List<?> ? "list" : "dict";
+        String type =
+            contents instanceof List<?> ? "list" : contents instanceof Set<?> ? "set" : "dict";
         throw new HostException("trying to mutate a frozen " + type + " value", e);
       }
     }
@@ -376,13 +382,26 @@ public final class StarlarkEngine {
   }
 
   /** Execute one file in a fresh context with no ambient file or process access. */
-  @SuppressWarnings("TruffleHostInterop") // Embedding API constructs the context and source.
   public static void execute(String file, String source, Host host)
       throws EvaluationException, InterruptedException {
+    execute(file, source, host, false);
+  }
+
+  /** Optionally accept type syntax in loaded .bzl files. Annotations are never evaluated. */
+  @SuppressWarnings("TruffleHostInterop") // Embedding API constructs the context and source.
+  public static void execute(String file, String source, Host host, boolean typeSyntax)
+      throws EvaluationException, InterruptedException {
     evaluate(
-        Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false"),
+        standalone(typeSyntax),
         Source.newBuilder("starlark", source, file).cached(false).buildLiteral(),
         host);
+  }
+
+  @SuppressWarnings("TruffleHostInterop")
+  static Context.Builder standalone(boolean typeSyntax) {
+    return Context.newBuilder("starlark")
+        .option("engine.WarnInterpreterOnly", "false")
+        .option("starlark.TypeSyntax", Boolean.toString(typeSyntax));
   }
 
   @SuppressWarnings("TruffleHostInterop") // Own the context lifetime on the host thread.

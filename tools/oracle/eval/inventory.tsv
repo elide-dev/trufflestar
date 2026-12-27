@@ -24,7 +24,7 @@ eval/starlark/testdata/assign.star:22	assert	default	-	ok
 eval/starlark/testdata/assign.star:23	assert	default	-	ok
 eval/starlark/testdata/assign.star:24	assert	default	-	skip indexed unpack targets
 eval/starlark/testdata/assign.star:25	none	default	global variable g referenced before assignment	"read before assignment"
-eval/starlark/testdata/assign.star:26	assert	default	-	skip nested closure
+eval/starlark/testdata/assign.star:26	assert	default	-	ok
 eval/starlark/testdata/assign.star:27	assert,assert.fails	default	-	skip assert.fails
 eval/starlark/testdata/assign.star:28	none	default	local variable x referenced before assignment	"read before assignment"
 eval/starlark/testdata/assign.star:29	none	default	global variable z referenced before assignment	skip top-level augmented assignment

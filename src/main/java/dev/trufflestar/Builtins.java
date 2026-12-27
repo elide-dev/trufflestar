@@ -42,6 +42,7 @@ final class Builtins {
           "type",
           "repr",
           "list",
+          "set",
           "tuple",
           "min",
           "max",
@@ -61,17 +62,29 @@ final class Builtins {
   }
 
   static Object call(String name, List<Object> args, Map<String, Object> kwargs, Node at) {
+    if (name.equals("set")) return SetValue.construct(args, kwargs, at);
     if (name.equals("tuple")) return tuple(args, kwargs, at);
     if (name.equals("dict")) return Sequences.constructDict(args, kwargs, at);
-    if (name.equals("fail")) {
+    if (name.equals("struct")) {
+      arity(name, args, 0, 0, at);
+      checkSize(kwargs.size(), at);
+      return new Standalone.Struct(kwargs);
+    }
+    if (name.equals("depset")) {
+      var a = bind(name, args, kwargs, at, 0, 2, "direct", "order", "transitive");
+      return Standalone.Depset.create(a[0], a[1], a[2], at);
+    }
+    if (name.equals("fail") || name.equals("print")) {
       if (!Set.of("sep").containsAll(kwargs.keySet()))
-        throw new StarException("fail accepts only sep", at);
+        throw new StarException(name + " accepts only sep", at);
       var message = new StringJoiner(string(kwargs.getOrDefault("sep", " "), at));
       for (Object arg : args) {
         message.add(text(arg, false, at));
         checkSize(message.length(), at);
       }
-      throw new StarException("fail: " + message, at);
+      if (name.equals("fail")) throw new StarException("fail: " + message, at);
+      StarLanguage.MODULES.get(at).print(message.toString(), at);
+      return Values.NONE;
     }
     switch (name) {
       case "abs" -> {
@@ -170,6 +183,7 @@ final class Builtins {
     return switch (name) {
       case "len" -> {
         if (!(x instanceof String
+            || x instanceof SetValue
             || x instanceof List<?>
             || x instanceof Tuple
             || x instanceof Range
@@ -234,6 +248,7 @@ final class Builtins {
     }
     int required =
         switch (name) {
+          case "depset" -> 0;
           case "getattr", "hasattr" -> 2;
           default -> Math.min(1, positional);
         };
