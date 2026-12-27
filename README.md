@@ -1,21 +1,41 @@
-# TruffleStar
+# ![TruffleStar · Starlark on GraalVM Truffle](docs/trufflestar.svg)
 
-TruffleStar runs Starlark on GraalVM's Truffle framework. Use it as a [Java library](#embed-the-engine), a [standalone evaluator](#run-standalone) or the Starlark runtime in [Banda](https://github.com/elide-dev/banda), a native build of Bazel. The project is experimental. Check [known limits](#limits) before trying an existing workspace.
+[**Quick start**](#quick-start) · [VS Code and LSP](#use-trufflestar-in-an-editor) · [Banda](#try-it-inside-bazel) · [Benchmarks](#compare-builds) · [MCP](#connect-an-mcp-client) · [Embedding](#embed-the-engine) · [Language support](#limits)
+
+**Run Starlark on GraalVM’s Truffle framework.** Step through a macro in VS Code, embed the evaluator in Java or use it across an entire Bazel workspace with [Banda](https://github.com/elide-dev/banda). TruffleStar is experimental. See [language support and limits](#limits) and the [Preview 7 release notes](CHANGELOG.md).
 
 ## Quick start
 
-With [Bazelisk](https://github.com/bazelbuild/bazelisk) installed as `bazel`, run these from the repository root. Bazel downloads the pinned Java toolchain. No GraalVM installation or remote build account is required.
+| What you want to do | Where to start |
+| --- | --- |
+| Edit Starlark and debug macros | [Install the VS Code extension](#use-trufflestar-in-an-editor) with Java 25+ |
+| Build and test a Bazel workspace | [Install Banda Preview 7](#try-it-inside-bazel) for Bazel 9.4.0 |
+| Explore a workspace from another tool | [Connect an MCP client](#connect-an-mcp-client) or [open a Tern dashboard](#use-tern) |
+| Run Starlark in your own application | [Embed the Java library](#embed-the-engine) or [run the standalone CLI](#run-standalone) |
+
+Try the [catalog](examples/catalog/BUILD.bazel) with [Bazelisk](https://github.com/bazelbuild/bazelisk) installed as `bazel`. Bazel downloads the pinned JDK. This example runs locally without a GraalVM installation or remote build account.
 
 ```sh
-bazel --nohome_rc test //... --config=local
+git clone --depth 1 --branch v9.4.0-trufflestar.7 https://github.com/elide-dev/trufflestar.git
+cd trufflestar
 bazel --nohome_rc run --config=local //:trufflestar -- --package . examples/catalog
 ```
 
-The catalog prints four filegroups. See the [expected output](#run-standalone), [compatibility ledger](LEDGER.md) and [verification guide](tools/VERIFY.md). The [CodSpeed guide](tools/codspeed) covers workloads, flamegraphs and the dictionary optimization.
+The standalone evaluator follows two `load()` calls, filters the Markdown files returned by `glob` and prints [four filegroups](#run-standalone). Change the `skip` option in the BUILD file and run the last command again to see how the targets change.
+
+To run the tests locally, use `bazel --nohome_rc test --config=local //...`. See the [compatibility ledger](LEDGER.md), [verification guide](tools/VERIFY.md) and [CodSpeed guide](tools/codspeed).
 
 ## Use TruffleStar in an editor
 
-Download [TruffleStar 0.1.0 for VS Code](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.7/trufflestar-0.1.0.vsix) and run `code --install-extension trufflestar-0.1.0.vsix`. The [extension](editors/vscode) bundles a language server and standalone debugger for Java 25+. Open a BUILD file and click **TruffleStar → Check Workspace**. Follow `load()` aliases to their declarations, complete labels and run individual targets from the Testing view. Use **Debug Current File** for the local evaluator or [Debug Build with Banda](editors/vscode#debug-a-banda-build) for real package loading and analysis. The extension recognizes [Banda](https://github.com/elide-dev/banda) installed as `bazel` and supports build diagnostics, MCP and [Tern dashboards](integration/native/tern).
+Download [TruffleStar 0.1.0 for VS Code](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.7/trufflestar-0.1.0.vsix) and run `code --install-extension trufflestar-0.1.0.vsix` from the download directory. Use VS Code 1.102+ and Java 25+ on the extension host. The [extension](editors/vscode) bundles the language server and standalone debugger. Both work without Bazel.
+
+1. Open the TruffleStar checkout as a trusted folder. Set a breakpoint on `if not docs:` in [catalog.bzl](examples/macros/catalog.bzl).
+2. Switch to [examples/catalog/BUILD.bazel](examples/catalog/BUILD.bazel) and choose **TruffleStar: Debug Current File**. Inspect `paths` and `docs`, then step back to the BUILD caller.
+3. With Banda installed, choose [**Debug Build with Banda**](editors/vscode#debug-a-banda-build) and enter `//examples/catalog:manual` to stop in the same macro during a real build.
+
+![VS Code paused inside doc_group with three input paths, two filtered documents and the BUILD caller in the stack](editors/vscode/media/debug-macro.png)
+
+Use **TruffleStar: Check Workspace** to verify Java, Banda and the Bazel version pin. Follow `load()` aliases, complete target labels and run individual tests from the Testing view. Build diagnostics appear in Problems when a private build event stream is available.
 
 ### Use the language server directly
 
@@ -32,17 +52,61 @@ The [LSP 3.17](https://microsoft.github.io/language-server-protocol/specificatio
 
 ## Try it inside Bazel
 
-[Install Banda Preview 7](https://github.com/elide-dev/banda#install-preview-7) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmarks and reproduction steps](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.7/benchmarks/preview-7) compare the published binaries with stock Bazel and Preview 6 on first builds, repeated builds and edits.
+[Banda Preview 7](https://github.com/elide-dev/banda#install-preview-7) runs a native Bazel 9.4.0 server on Apple silicon and Linux ARM64 or x86-64. The server needs no JVM installation. Your build actions can still require a JDK or other toolchains.
 
-Banda normally runs as `bazel`, including through Bazelisk or mise. When `bazel --version` reports `bazel 9.4.0-trufflestar.7`, you can use [`bazel mcp`](integration/native/mcp) and automatic [Tern dashboards](integration/native/tern). The `banda` executable name works too.
+For **Bazelisk**, keep `.bazelversion` at `9.4.0` and set these keys in the workspace’s `.bazeliskrc`. Remove any conflicting `BAZELISK_BASE_URL`. The separate cache keeps stock Bazel and earlier previews apart.
 
-If your usual `bazel` is Banda, [set `BANDA_STOCK_BAZEL`](integration/native/README.md#build-and-run) when building the native distribution or running parity checks.
+```ini
+BAZELISK_HOME=~/.cache/bazelisk-banda/trufflestar.7
+BAZELISK_FORMAT_URL=https://github.com/elide-dev/banda/releases/download/v%v-trufflestar.7/bazel-%v-trufflestar-native-%o-%m
+```
 
-In a development build on a small TruffleCEL target on macOS ARM64, [median elapsed time fell 56%, instructions fell 64% and daemon RSS fell 54%](integration/native/results/instructions/launcher.md#latest-trufflecel-comparison) against stock Bazel across 180 paired commands. See the [memory experiments](integration/native/results/memory) and [standalone TruffleStar profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar).
+This selects glibc on Linux. See [mise and static Linux installation](https://github.com/elide-dev/banda#mise) or [verify a direct download](https://github.com/elide-dev/banda/blob/v9.4.0-trufflestar.7/releases/README.md#check-an-individual-download). In the TruffleStar checkout, try the same catalog through Bazel.
 
-The [upstream Java and Kotlin suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler. The [macOS results](integration/native/results/upstream) include first builds, incremental edits, unchanged rebuilds and peak RSS for the server and its workers. The [worker comparison](integration/native/results/upstream/workers.md) holds Banda and Elide fixed and changes compiler settings and setup.
+```sh
+bazel --version                     # bazel 9.4.0-trufflestar.7
+bazel query //examples/catalog:all
+bazel build //examples/catalog:manual
+```
 
-[Preview 7](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.7) uses TruffleStar by default in native Bazel. See the [release notes](CHANGELOG.md) for changes since Preview 6. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
+If you installed the binary as `banda`, use that name in place of `bazel`. If your usual `bazel` is Banda, [set `BANDA_STOCK_BAZEL`](integration/native/README.md#build-and-run) when building the native distribution or running parity checks.
+
+### Connect an MCP client
+
+`bazel mcp` exposes **15 tools over stdio** and shares the CLI daemon when startup options match. **Use only trusted clients and workspaces.** Tool calls can run programs, access the network and write files with your account’s permissions.
+
+In VS Code, choose **TruffleStar: Toggle Banda MCP for This Folder**. For other clients, set the working directory to the workspace root and use the absolute path to your executable or version manager shim. Clients that accept `mcpServers` can use this configuration.
+
+```json
+{
+  "mcpServers": {
+    "banda": { "command": "/absolute/path/to/bazel", "args": ["mcp"] }
+  }
+}
+```
+
+Call `bazel_query` with `{"args":["deps(//examples/catalog:manual)"]}` to inspect the catalog’s dependencies. Use `bazel_cquery` for configured targets, `bazel_aquery` for actions, and `bazel_build`, `bazel_test` or `bazel_coverage` to run work. The [full tool list](integration/native/mcp#choose-a-tool) covers modules, fetching, vendoring, flags and server information. Results include stdout, stderr, exit status and a truncation flag.
+
+### Use Tern
+
+With Node.js 22+ and the [Bazel plugin](integration/native/tern#set-up-once) installed, open a new zsh tab in Tern. The same `bazel query` shows a table and `bazel build` opens a live dashboard. Tests, coverage and the build phase of `run` also work. Pipes and redirects keep ordinary output. Use `TERN_TSP=0 bazel build //...` for plain terminal output.
+
+### Compare builds
+
+On one [TruffleCEL rule](https://github.com/elide-dev/banda/tree/445f8b0794f2d766cb244fc33c5984e77b84b6a4/benchmarks/preview-7/ci), Banda Preview 7 cut median time after a BUILD edit from **65.76 ms to 22.01 ms** on an Apple M4 Max and **47.73 ms to 11.19 ms** on Linux x86-64. Each configuration used a warmed daemon for 30 cycles. This fixture was held out of profile-guided training.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/445f8b0794f2d766cb244fc33c5984e77b84b6a4/benchmarks/preview-7/edits-dark.svg">
+  <img src="https://raw.githubusercontent.com/elide-dev/banda/445f8b0794f2d766cb244fc33c5984e77b84b6a4/benchmarks/preview-7/edits-light.svg" width="100%" alt="Banda vs stock Bazel 9.4.0 on TruffleCEL. BUILD and module edits ran about three times as fast on Apple silicon and over four times as fast on Linux. Median peak server RSS fell 48% on macOS and 16% on Linux.">
+</picture>
+
+On [six Java and Kotlin targets](https://github.com/elide-dev/banda#java-and-kotlin-projects), Linux speedups were smaller for source edits than for unchanged rebuilds. Banda’s server and workers used more memory on every Linux target. The [upstream suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler.
+
+[Run the published binaries](.github/workflows/release-benchmarks.yml) · [C++ startup and RSS](https://github.com/elide-dev/banda#starting-a-server-and-building-twice) · [Memory experiments](integration/native/results/memory) · [Worker settings](integration/native/results/upstream/workers.md) · [Standalone profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar)
+
+### Choose the Starlark evaluator
+
+[Banda Preview 7](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.7) runs TruffleStar across the workspace by default. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
 
 | Startup property | Scope |
 | --- | --- |
@@ -52,7 +116,18 @@ The [upstream Java and Kotlin suite](tools/upstream) compares stock Bazel, Banda
 
 The [workspace backend](integration/bazel/TruffleEvaluator.java) lowers Bazel's resolved syntax into Truffle nodes. Skyframe owns dependency discovery and invalidation. Bazel supplies function frames, primitive operations, builtins, module identity and freezing. The standalone interpreter and exact-package mode use the separate PEG frontend. Results for one frontend do not establish coverage of the other.
 
-The [platform matrix](integration/native/platforms/README.md) tracks native builds for all six host combinations and [CPU requirements](integration/native/platforms/README.md#cpu-targets). The optional [Bazel 7 through 10 RC checks](integration/native/platforms/README.md#bazel-version-qualification) are disabled by default. The experimental [Banda Cosmo bundle](tools/banda/cosmo) carries the three available Preview 6 executables offline. TruffleStar itself ships as a library. Its CLI is for development and measurement.
+### What ships in Banda
+
+| Component | Role in Preview 7 |
+| --- | --- |
+| [TruffleStar](integration/bazel#which-evaluator-runs) | Executes resolved Starlark statements and expressions directly. Truffle compiles hot functions to machine code. |
+| [Elide’s GraalVM fork 25.7.0-elide.17](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) | Builds the profile-guided Native Image server with Shenandoah, virtual threads and the Truffle JIT. |
+| [Elide LLVM 2026.12.5](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.5) | Supplies Clang, LLD and target libraries. The C++ client uses ThinLTO. The server links [Unix JNI and Zstandard](integration/native/README.md#static-jni) statically. |
+| [TruffleData 0.30.0](https://github.com/elide-dev/truffledata/tree/v0.30.0) | Compiles the Bazel command schema into a [build-time plan](integration/native/protobuf/GenerateRunResponsePlan.java) for streaming stdout and stderr on all four distributions. |
+| [Myna 0.30.0](https://github.com/elide-dev/myna/tree/v0.30.0) | Binds TruffleData’s native JSON decoder through Truffle cells on Apple silicon and glibc Linux. Static musl uses Bazel’s decoder. |
+| [Bemo 0.7.0](https://github.com/elide-dev/bemo/tree/v0.7.0) | Handles local daemon sockets on Apple silicon and glibc Linux x86-64. Bazel still manages remote cache and execution connections. |
+
+See the [build pins](MODULE.bazel), [compiler checks](integration/native/elide_llvm.py) and [transport and serialization guide](integration/native/README.md#daemon-transport-and-serialization). The [platform matrix](integration/native/platforms/README.md) tracks all six host combinations and [CPU requirements](integration/native/platforms/README.md#cpu-targets). The optional [Bazel 7 through 10 RC checks](integration/native/platforms/README.md#bazel-version-qualification) are disabled by default. The experimental [Banda Cosmo bundle](tools/banda/cosmo) carries the three available Preview 6 executables offline. The standalone CLI is for development and measurement.
 
 ### Build Banda from source
 
@@ -122,7 +197,7 @@ For an unprofiled EE control, build `//:trufflestar_native_ee`. To measure all f
 
 On an Apple M5 Max, median elapsed time in the [standalone profiling driver](integration/native/results/instructions/launcher.md#standalone-trufflestar) fell 37.6% for comprehensions and 20.5% for function calls between `f0201e9` and `322b847`. Catalog and artifact-index times were similar. Each comparison used 60 alternating pairs.
 
-[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.17 release](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/23ef5824c8fed29d91145a3caf0f7aa77905685d). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
+[MODULE.bazel](MODULE.bazel) pins the Elide GraalVM SDK, matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/23ef5824c8fed29d91145a3caf0f7aa77905685d). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
 
 Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. Native Bazel uses hotness thresholds in workspace mode. Exact-package mode asks Truffle to compile the selected BUILD file on its first call. See the [native guide](integration/native/README.md) for tracing, [EE, PGO and ThinLTO builds](integration/native/README.md#optimized-build) and the [static Linux x86-64 distribution with Elide musl](integration/native/README.md#static-linux-x86-64-distribution). The [Linux and macOS measurements](integration/native/results/README.md) compare cold and warm builds with stock Bazel.
 

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="232" viewBox="0 0 1120 232" role="img" aria-labelledby="title desc">
+  <title id="title">TruffleStar</title>
+  <desc id="desc">Starlark on GraalVM Truffle. A network of build targets connects to a stack of violet tiles.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".3">
+      <stop stop-color="#0c1224"/><stop offset=".57" stop-color="#191737"/><stop offset="1" stop-color="#492663"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#6030c6"/><stop offset=".47" stop-color="#a680ff"/><stop offset=".52" stop-color="#6035d3"/><stop offset="1" stop-color="#382080"/>
+    </linearGradient>
+    <linearGradient id="face" x2="1" y2="1">
+      <stop stop-color="#c5a5ff"/><stop offset=".52" stop-color="#8a51fa"/><stop offset="1" stop-color="#5632bd"/>
+    </linearGradient>
+    <linearGradient id="wire">
+      <stop stop-color="#fab5ea" stop-opacity="0"/><stop offset=".28" stop-color="#fab5ea"/><stop offset=".76" stop-color="#fab5ea"/><stop offset="1" stop-color="#fab5ea" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="84" height="44">
+      <path d="M0 22L42 0 84 22 42 44Z" stroke="#c4b7ff" stroke-opacity=".105" fill="none"/>
+    </pattern>
+    <clipPath id="cut"><rect width="1120" height="232" rx="18"/></clipPath>
+    <g id="tile">
+      <path d="M-84 0v13q0 3 6 6L-8 55q8 4 16 0l70-36q6-3 6-6V0Z" fill="url(#edge)" stroke="#cca4ff" stroke-width=".8"/>
+      <path d="M-78 -6L-8 -42q8-4 16 0l70 36q12 6 0 12L8 42q-8 4-16 0L-78 6q-12-6 0-12Z" fill="url(#face)" stroke="#e6deff" stroke-width="1.8"/>
+    </g>
+    <g id="node">
+      <path d="M0 -10l19 10L0 10-19 0Z" fill="#171a35" stroke="#fab5ea" stroke-width="2"/>
+      <path d="M0 -4l8 4L0 4-8 0Z" fill="#fab5ea"/>
+    </g>
+  </defs>
+  <g clip-path="url(#cut)">
+    <rect width="1120" height="232" fill="url(#sky)"/>
+    <path d="M425 0H1120V232H425Z" fill="url(#grid)"/>
+    <path d="M460 155L630 66 840 176 1050 66 1176 132M490 211L672 116 882 226 1134 94M540 221L798 86 1008 196 1176 108M588 0L840 132 1092 0M714 242L840 176 966 242" fill="none" stroke="url(#wire)" stroke-width="1.8"/>
+    <use xlink:href="#node" x="630" y="66"/><use xlink:href="#node" x="672" y="116"/>
+    <use xlink:href="#node" x="630" y="174"/><use xlink:href="#node" x="1008" y="196"/>
+    <use xlink:href="#node" x="1050" y="66"/><use xlink:href="#node" x="966" y="66"/>
+    <use xlink:href="#tile" x="840" y="139"/><use xlink:href="#tile" x="840" y="108"/>
+    <use xlink:href="#tile" x="840" y="77"/>
+    <g transform="translate(840,77)"><path d="M0 -28Q4 -6 43 0Q4 6 0 28Q-4 6 -43 0Q-4 -6 0 -28Z" fill="white"/></g>
+    <path d="M57 45h34" stroke="#fab5ea" stroke-width="4" stroke-linecap="round"/>
+    <text x="106" y="50" font-family="ui-monospace,Menlo,monospace" font-size="14" font-weight="600" letter-spacing="3" fill="#fab5ea">ELIDE</text>
+    <g font-family="Inter,system-ui,sans-serif">
+      <text x="51" y="135" font-size="80" font-weight="730" letter-spacing="-3.6" fill="#fafbff">TruffleStar</text>
+      <text x="56" y="184" font-size="26" font-weight="450" fill="#e2ddfa">Starlark on GraalVM Truffle</text>
+    </g>
+  </g>
+</svg>
