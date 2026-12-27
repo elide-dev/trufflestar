@@ -33,6 +33,28 @@ Skyframe can reuse an unchanged package without executing its BUILD file. When a
 
 Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown. On Shenandoah it also checks that the packaged server starts with a 32 KiB thread-local allocation buffer (TLAB) and keeps adaptive resizing enabled.
 
+### Incremental builds
+
+Use the same output base and startup options for successive commands. Bazel keeps the Skyframe graph, action cache and resolved functions in its normal server. A cold walk of the module registry can create hundreds of distinct top-level programs. TruffleStar still executes each `MODULE.bazel` root but leaves it out of the shared 512-entry target cache so it cannot displace a frequently used function.
+
+On Bazel 9.4.0, Preview 7 changes the [filesystem value checker](filesystem.patch) default from `200` to `auto`. For builds, the checker uses one worker per host CPU, with a minimum of one and a maximum of eight. Output checking and paths without build options keep Bazel’s own worker counts. This also changes an explicit `auto` and the base of expressions such as `auto*2`. The checker still uses Bazel's per-scan executor, interruption handling and timestamp guard. Action parallelism (`--jobs`) is independent.
+
+| Build option | When to use it |
+| --- | --- |
+| Omit the flag or pass `--experimental_fsvc_threads=auto` | Start here for local development. |
+| `--experimental_fsvc_threads=HOST_CPUS` | Try all host CPUs on a large workspace. |
+| `--experimental_fsvc_threads=200` | Restore the Bazel 9.4.0 worker limit. Other positive counts also work. |
+| `--watchfs` | Try Bazel's inotify integration on a local Linux checkout. |
+| `--nowatchfs` | Return to scans in the same daemon. Bazel can warn about the transition. |
+
+Watch mode stays opt-in. Use scans on network mounts that other machines can edit. Bazel can also scan when the watcher lacks a complete view or needs to check files outside the workspace. Windows requires `--experimental_windows_watchfs` in addition to `--watchfs`.
+
+On macOS the [Darwin patch](darwin-scan.patch) always selects Skyframe's full scan, even with `--watchfs`. In stress tests a build immediately following a local rename could receive an empty FSEvents diff and reuse a stale glob result. The failure recurred after adding a synchronous flush. The package uses Bazel's existing fallback for missing diff information.
+
+The [offline Unix test](check-filesystem) covers glob membership, replacements, renames, BUILD and module edits, symlinks and switching off `--watchfs`. Run `integration/native/check-filesystem dist/bazel-native --require-scan --cycles 300` on macOS to repeat the rename, recreate and delete sequence without delays. On a local Linux volume use `--require-watcher` in place of `--require-scan` to require real watcher events. See the [worker and memory measurements](results/instructions/daemon.md) and [CodSpeed commands](../../tools/codspeed#daemon-experiments).
+
+Disk-cache hits keep Bazel’s per-reference timestamp checks. To try [reusing successful updates](disk_cache) within one output tree, pass `--host_jvm_args=-Dtrufflestar.diskCache.deduplicate=true` before the command. The experiment reduced filesystem operations but increased median restore times here.
+
 ### Daemon memory
 
 Bazel starts many short-lived workers during incremental builds. A large initial allocation buffer per thread can drive up heap commitment even when little live data survives collection. The Shenandoah image sets `-R:TLABSize=32768` in both training and production builds. Heap sizing, the collector's adaptive heuristics and Bazel's idle collection policy stay at their defaults. This setting also applies to batch commands. Windows Serial and experimental G1 keep their own buffer defaults.
@@ -50,6 +72,8 @@ For startup diagnostics use `--host_jvm_args=-XX:+PrintFlagsFinal` and inspect `
 On macOS, run `integration/native/check-memory-pressure dist/bazel-native` to reproduce [Banda #3](https://github.com/elide-dev/banda/issues/3). The check uses Clang to give the test server a private notification name. It sends warning and normal events through Bazel's Darwin JNI callback and checks that the same server builds a new target. Preview 6 registers `SystemMemoryPressureMonitor.memoryPressureCallback(int)` explicitly because the Native Image training run can finish without a pressure event.
 
 ### Native lookup paths
+
+Run `integration/native/check-installation dist/bazel-native` to exercise installation reuse and corruption recovery with a temporary archive. [Directory-relative lookups](results/instructions/daemon.md#launcher) produced mixed timing results, so Banda keeps Bazel’s original member checks.
 
 The macOS launcher checks the output mount with `statfs` before loading Core Foundation volume metadata. Local mounts skip that lookup. A failed check or a nonlocal mount still takes Bazel’s original warning path.
 

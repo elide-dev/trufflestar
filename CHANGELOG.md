@@ -6,6 +6,10 @@ This candidate is under evaluation. [Preview 6](https://github.com/elide-dev/ban
 
 - Updated the GraalVM SDK, Java libraries and GraalPy parser to [Elide 25.7.0-elide.17](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) and Elide LLVM to 2026.12.5.
 - Extended TruffleStar to all resolved Starlark programs in workspace mode, including REPO.bazel and file and inline `cquery` formatters. The `.bzl` selector and built-in evaluator opt-out still work.
+- Changed [Skyframe filesystem checks](integration/native/README.md#incremental-builds) to use up to eight host CPUs by default. Set `--experimental_fsvc_threads=200` for Bazel 9.4.0's previous limit. Added [CodSpeed comparisons](tools/codspeed#daemon-experiments) for worker counts, file watching, cold servers and disk-cache hits.
+- On macOS, Banda now uses [Skyframe scans](integration/native/darwin-scan.patch) even with `--watchfs`. Rapid local renames could leave a glob result stale after a successful build.
+- Kept top-level `MODULE.bazel` programs out of the shared Truffle target cache. Specialized range loops and list comprehensions over local slots. Standalone `for` loops now visit a range lazily, including when they exit early.
+- Added a [disk-cache experiment](integration/native/disk_cache) that reuses successful timestamp updates for repeated content within a single output tree. It remains off by default. New installation tests cover reuse, corruption detection and repair.
 - Cached standalone call targets with guards for changing functions. In Banda, read local slots directly, reuse immutable literals and specialize integer addition. Keep Bazel’s step accounting and errors.
 - Delayed sorting the project flag catalog until a project needs it and removed temporary wrappers from option validation. [Offline project tests](integration/native/check-project-options) cover successful and rejected configurations.
 - Reused [unchanged workspace symlinks](integration/native/README.md#workspace-symlinks) on Unix. Banda checks the names and raw targets on every build and repairs damaged entries.

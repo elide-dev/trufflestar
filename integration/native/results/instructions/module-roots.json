@@ -1,0 +1,80 @@
+{
+  "bazel": "9.4.0",
+  "workload": "integration/bazel/check-workspace prepare fixture, fresh output base, persistent JVM overlay, workspace mode, query then build twice",
+  "instrumentation": "At TruffleEvaluator.execute, record fn.isToplevel(), fn.getBody().size(), fn.getLocation().file() and a synchronized IdentityHashMap<Resolver.Function, Integer> identifier shared across commands. Report only top-level activations. A module path is MODULE.bazel or ends in /MODULE.bazel or :MODULE.bazel. Literal-or-identifier calls are direct top-level ExpressionStatement calls with identifier callee and only StringLiteral, IntLiteral, FloatLiteral or Identifier argument values. Their Expr count is 2 + number of arguments. This is a structural trace, no timings.",
+  "scratch_overlay_sha256": "42ddc595c50405b1dd524f82168e6e26d9c8da76716b61820b5ce33f05c374e3",
+  "runs": [
+    {
+      "command": [
+        "query",
+        "//app:all + //lib:all"
+      ],
+      "all_toplevel": {
+        "invocations": 189,
+        "distinct_functions": 189,
+        "functions_seen_earlier": 0,
+        "statements": 2142,
+        "identifier_calls": 1223,
+        "literal_or_identifier_calls": 1156,
+        "lowered_nodes_for_these_calls": 5441
+      },
+      "modules": {
+        "invocations": 159,
+        "distinct_functions": 159,
+        "functions_seen_earlier": 0,
+        "statements": 1934,
+        "identifier_calls": 1221,
+        "literal_or_identifier_calls": 1154,
+        "lowered_nodes_for_these_calls": 5436
+      }
+    },
+    {
+      "command": [
+        "build",
+        "//app:report"
+      ],
+      "all_toplevel": {
+        "invocations": 170,
+        "distinct_functions": 170,
+        "functions_seen_earlier": 0,
+        "statements": 2022,
+        "identifier_calls": 1266,
+        "literal_or_identifier_calls": 1184,
+        "lowered_nodes_for_these_calls": 5549
+      },
+      "modules": {
+        "invocations": 157,
+        "distinct_functions": 157,
+        "functions_seen_earlier": 0,
+        "statements": 1904,
+        "identifier_calls": 1199,
+        "literal_or_identifier_calls": 1132,
+        "lowered_nodes_for_these_calls": 5344
+      }
+    },
+    {
+      "command": [
+        "build",
+        "//app:report"
+      ],
+      "all_toplevel": {
+        "invocations": 0,
+        "distinct_functions": 0,
+        "functions_seen_earlier": 0,
+        "statements": 0,
+        "identifier_calls": 0,
+        "literal_or_identifier_calls": 0,
+        "lowered_nodes_for_these_calls": 0
+      },
+      "modules": {
+        "invocations": 0,
+        "distinct_functions": 0,
+        "functions_seen_earlier": 0,
+        "statements": 0,
+        "identifier_calls": 0,
+        "literal_or_identifier_calls": 0,
+        "lowered_nodes_for_these_calls": 0
+      }
+    }
+  ]
+}

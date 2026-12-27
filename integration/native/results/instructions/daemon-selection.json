@@ -1,0 +1,373 @@
+{
+  "host": "Apple M5 Max, macOS 26.6.2 arm64",
+  "codspeed": "5.8.3, walltime exec harness with profiling",
+  "bazel": "9.4.0-trufflestar.7",
+  "elide": "25.7.0-elide.17",
+  "binary_sha256": "d597fcfe798a8b84ffe28d49f11425e4add2737f38406330c4f9fc8644a9dd17",
+  "worker_sweep": {
+    "scan1": [
+      {
+        "name": "Banda / TruffleCEL / unchanged / default",
+        "rounds": 150,
+        "median_ns": 41470042.0,
+        "p95_ns": 53959708,
+        "mean_ns": 43147076.986666664,
+        "max_ns": 83111875
+      },
+      {
+        "name": "Banda / TruffleCEL / unchanged / 32",
+        "rounds": 156,
+        "median_ns": 32864312.5,
+        "p95_ns": 41072875,
+        "mean_ns": 34226962.384615384,
+        "max_ns": 68107916
+      },
+      {
+        "name": "Banda / TruffleCEL / unchanged / 8",
+        "rounds": 180,
+        "median_ns": 32204896.0,
+        "p95_ns": 38271750,
+        "mean_ns": 33023511.833333332,
+        "max_ns": 50412416
+      },
+      {
+        "name": "Banda / TruffleCEL / unchanged / 4",
+        "rounds": 176,
+        "median_ns": 33230312.5,
+        "p95_ns": 40412917,
+        "mean_ns": 33919298.06818182,
+        "max_ns": 52311000
+      },
+      {
+        "name": "Banda / TruffleCEL / BUILD / 8",
+        "rounds": 170,
+        "median_ns": 34916375.0,
+        "p95_ns": 41601000,
+        "mean_ns": 36246676.964705884,
+        "max_ns": 65756542
+      },
+      {
+        "name": "Banda / TruffleCEL / BUILD / default",
+        "rounds": 148,
+        "median_ns": 40226333.0,
+        "p95_ns": 46776250,
+        "mean_ns": 41429088.12162162,
+        "max_ns": 67519125
+      },
+      {
+        "name": "Banda / TruffleCEL / module / default",
+        "rounds": 147,
+        "median_ns": 40710958.0,
+        "p95_ns": 46960042,
+        "mean_ns": 41576411.57823129,
+        "max_ns": 61743833
+      },
+      {
+        "name": "Banda / TruffleCEL / module / 8",
+        "rounds": 165,
+        "median_ns": 35264458.0,
+        "p95_ns": 41556750,
+        "mean_ns": 42456245.68484849,
+        "max_ns": 1079446958
+      }
+    ],
+    "scan2": [
+      {
+        "name": "Banda / TruffleCEL / module / 8",
+        "rounds": 166,
+        "median_ns": 34653396.0,
+        "p95_ns": 40702292,
+        "mean_ns": 48076117.96385542,
+        "max_ns": 1098072625
+      },
+      {
+        "name": "Banda / TruffleCEL / module / default",
+        "rounds": 149,
+        "median_ns": 39776292.0,
+        "p95_ns": 46412042,
+        "mean_ns": 40875943.56375839,
+        "max_ns": 57553042
+      },
+      {
+        "name": "Banda / TruffleCEL / BUILD / default",
+        "rounds": 145,
+        "median_ns": 40863291.0,
+        "p95_ns": 51521875,
+        "mean_ns": 43183619.0137931,
+        "max_ns": 139405041
+      },
+      {
+        "name": "Banda / TruffleCEL / BUILD / 8",
+        "rounds": 157,
+        "median_ns": 37387542.0,
+        "p95_ns": 50856458,
+        "mean_ns": 38967781.866242036,
+        "max_ns": 58925500
+      },
+      {
+        "name": "Banda / TruffleCEL / unchanged / 8",
+        "rounds": 185,
+        "median_ns": 32542792.0,
+        "p95_ns": 38391125,
+        "mean_ns": 33744867.816216215,
+        "max_ns": 67151042
+      },
+      {
+        "name": "Banda / TruffleCEL / unchanged / default",
+        "rounds": 160,
+        "median_ns": 36704166.5,
+        "p95_ns": 45927292,
+        "mean_ns": 38526438.0,
+        "max_ns": 86780416
+      }
+    ],
+    "cpp1": [
+      {
+        "name": "Banda / unchanged C++ / daemon / default",
+        "rounds": 96,
+        "median_ns": 29872687.5,
+        "p95_ns": 36355125,
+        "mean_ns": 30360849.479166668,
+        "max_ns": 47304625
+      },
+      {
+        "name": "Banda / unchanged C++ / daemon / 8",
+        "rounds": 240,
+        "median_ns": 23476000.0,
+        "p95_ns": 28391000,
+        "mean_ns": 24201124.670833334,
+        "max_ns": 50019959
+      },
+      {
+        "name": "Banda / unchanged C++ / daemon / 32",
+        "rounds": 233,
+        "median_ns": 25177083.0,
+        "p95_ns": 29824083,
+        "mean_ns": 25813849.442060087,
+        "max_ns": 44928166
+      }
+    ],
+    "cpp2": [
+      {
+        "name": "Banda / unchanged C++ / daemon / 32",
+        "rounds": 118,
+        "median_ns": 27838520.5,
+        "p95_ns": 33154500,
+        "mean_ns": 28633559.644067798,
+        "max_ns": 51645625
+      },
+      {
+        "name": "Banda / unchanged C++ / daemon / 8",
+        "rounds": 210,
+        "median_ns": 26121542.0,
+        "p95_ns": 30899833,
+        "mean_ns": 26342077.747619048,
+        "max_ns": 38854750
+      },
+      {
+        "name": "Banda / unchanged C++ / daemon / default",
+        "rounds": 204,
+        "median_ns": 28283167.0,
+        "p95_ns": 33311667,
+        "mean_ns": 28883325.73529412,
+        "max_ns": 38979292
+      }
+    ],
+    "tail1": [
+      {
+        "name": "Banda / TruffleCEL / module / default",
+        "rounds": 154,
+        "median_ns": 38046125.0,
+        "p95_ns": 43726583,
+        "mean_ns": 45938048.70779221,
+        "max_ns": 1096707792
+      },
+      {
+        "name": "Banda / TruffleCEL / module / 32",
+        "rounds": 172,
+        "median_ns": 33826749.5,
+        "p95_ns": 38915292,
+        "mean_ns": 40757858.76744186,
+        "max_ns": 1080554583
+      },
+      {
+        "name": "Banda / TruffleCEL / module / 8",
+        "rounds": 177,
+        "median_ns": 33257208.0,
+        "p95_ns": 37573292,
+        "mean_ns": 34595028.72316384,
+        "max_ns": 184494459
+      }
+    ]
+  },
+  "tlab_sweep": {
+    "a": {
+      "tlab_bytes": 32768,
+      "fsvc_threads": 8,
+      "cases": [
+        {
+          "name": "Banda / TruffleCEL / unchanged / 8",
+          "rounds": 179,
+          "median_ns": 30333958.0,
+          "p95_ns": 36187459,
+          "mean_ns": 31081598.927374303,
+          "max_ns": 40304209,
+          "daemon_instructions": 34465990415,
+          "median_resident_bytes": 234520576.0,
+          "max_resident_bytes": 235290624,
+          "max_sample_gap_ns": 5852416
+        },
+        {
+          "name": "Banda / TruffleCEL / BUILD / 8",
+          "rounds": 163,
+          "median_ns": 34232000.0,
+          "p95_ns": 51086500,
+          "mean_ns": 48989303.16564417,
+          "max_ns": 1084404833,
+          "daemon_instructions": 40032357239,
+          "median_resident_bytes": 237731840,
+          "max_resident_bytes": 243154944,
+          "max_sample_gap_ns": 4458875
+        },
+        {
+          "name": "Banda / TruffleCEL / module / 8",
+          "rounds": 174,
+          "median_ns": 32953791.5,
+          "p95_ns": 38745125,
+          "mean_ns": 40018866.35632184,
+          "max_ns": 1099369542,
+          "daemon_instructions": 41962322908,
+          "median_resident_bytes": 243941376.0,
+          "max_resident_bytes": 245678080,
+          "max_sample_gap_ns": 5510500
+        }
+      ]
+    },
+    "b": {
+      "tlab_bytes": 8192,
+      "fsvc_threads": 8,
+      "cases": [
+        {
+          "name": "Banda / TruffleCEL / unchanged / 8",
+          "rounds": 195,
+          "median_ns": 30321250.0,
+          "p95_ns": 34403791,
+          "mean_ns": 30752676.92820513,
+          "max_ns": 47831250,
+          "daemon_instructions": 37112072633,
+          "median_resident_bytes": 236027904,
+          "max_resident_bytes": 236601344,
+          "max_sample_gap_ns": 6450459
+        },
+        {
+          "name": "Banda / TruffleCEL / BUILD / 8",
+          "rounds": 69,
+          "median_ns": 39679500.0,
+          "p95_ns": 46849125,
+          "mean_ns": 40163837.55072464,
+          "max_ns": 63659791,
+          "daemon_instructions": 16253724458,
+          "median_resident_bytes": 237977600.0,
+          "max_resident_bytes": 239288320,
+          "max_sample_gap_ns": 5827125
+        },
+        {
+          "name": "Banda / TruffleCEL / module / 8",
+          "rounds": 140,
+          "median_ns": 46794604.5,
+          "p95_ns": 58616792,
+          "mean_ns": 47499915.75714286,
+          "max_ns": 65154042,
+          "daemon_instructions": 33184962182,
+          "median_resident_bytes": 252723200.0,
+          "max_resident_bytes": 254689280,
+          "max_sample_gap_ns": 4565000
+        }
+      ]
+    },
+    "c": {
+      "tlab_bytes": 8192,
+      "fsvc_threads": 8,
+      "cases": [
+        {
+          "name": "Banda / TruffleCEL / unchanged / 8",
+          "rounds": 159,
+          "median_ns": 35369208.0,
+          "p95_ns": 41101875,
+          "mean_ns": 36129119.025157236,
+          "max_ns": 50953292,
+          "daemon_instructions": 30147319136,
+          "median_resident_bytes": 236355584,
+          "max_resident_bytes": 237895680,
+          "max_sample_gap_ns": 6280042
+        },
+        {
+          "name": "Banda / TruffleCEL / BUILD / 8",
+          "rounds": 157,
+          "median_ns": 38808542.0,
+          "p95_ns": 49128750,
+          "mean_ns": 40098515.420382164,
+          "max_ns": 69840292,
+          "daemon_instructions": 36622008635,
+          "median_resident_bytes": 238944256.0,
+          "max_resident_bytes": 240926720,
+          "max_sample_gap_ns": 4238250
+        },
+        {
+          "name": "Banda / TruffleCEL / module / 8",
+          "rounds": 126,
+          "median_ns": 39559500.5,
+          "p95_ns": 51456000,
+          "mean_ns": 41000434.23809524,
+          "max_ns": 55962833,
+          "daemon_instructions": 29471465414,
+          "median_resident_bytes": 242761728.0,
+          "max_resident_bytes": 243908608,
+          "max_sample_gap_ns": 3916125
+        }
+      ]
+    },
+    "d": {
+      "tlab_bytes": 32768,
+      "fsvc_threads": 8,
+      "cases": [
+        {
+          "name": "Banda / TruffleCEL / unchanged / 8",
+          "rounds": 166,
+          "median_ns": 34684833.0,
+          "p95_ns": 41431459,
+          "mean_ns": 35610166.1686747,
+          "max_ns": 48448500,
+          "daemon_instructions": 31895305906,
+          "median_resident_bytes": 235601920,
+          "max_resident_bytes": 236306432,
+          "max_sample_gap_ns": 5668834
+        },
+        {
+          "name": "Banda / TruffleCEL / BUILD / 8",
+          "rounds": 156,
+          "median_ns": 38136312.5,
+          "p95_ns": 46351666,
+          "mean_ns": 45924722.224358976,
+          "max_ns": 1092914583,
+          "daemon_instructions": 37752668995,
+          "median_resident_bytes": 238108672.0,
+          "max_resident_bytes": 239697920,
+          "max_sample_gap_ns": 8585000
+        },
+        {
+          "name": "Banda / TruffleCEL / module / 8",
+          "rounds": 157,
+          "median_ns": 41421541.0,
+          "p95_ns": 54423750,
+          "mean_ns": 42810838.89808917,
+          "max_ns": 58098250,
+          "daemon_instructions": 38023027789,
+          "median_resident_bytes": 242204672.0,
+          "max_resident_bytes": 245612544,
+          "max_sample_gap_ns": 5604750
+        }
+      ]
+    }
+  }
+}
