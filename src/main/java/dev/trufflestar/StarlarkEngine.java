@@ -1,5 +1,7 @@
 package dev.trufflestar;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -11,8 +13,13 @@ import java.util.Objects;
 import java.util.Set;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
+import org.graalvm.polyglot.EnvironmentAccess;
+import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.PolyglotAccess;
 import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.SandboxPolicy;
 import org.graalvm.polyglot.Source;
+import org.graalvm.polyglot.io.IOAccess;
 
 /** Synchronous embedding API. The caller owns dependency discovery and all build side effects. */
 public final class StarlarkEngine {
@@ -279,8 +286,8 @@ public final class StarlarkEngine {
    */
   @SuppressWarnings("TruffleHostInterop") // Host-owned engine and source, outside the guest AST.
   public static final class BuildCache implements AutoCloseable {
-    private final Engine engine =
-        Engine.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build();
+    private final Engine engine;
+    private final boolean constrained;
 
     private record Key(String file, Set<String> names) {}
 
@@ -293,8 +300,51 @@ public final class StarlarkEngine {
     }
 
     public BuildCache(int capacity) {
+      this(capacity, false);
+    }
+
+    /**
+     * Constrain guest access using a separate engine. Hosts still control module lookup, calls,
+     * values and side effects. Use only with trusted hosts and reviewed Starlark.
+     */
+    public static BuildCache constrained(int capacity) {
+      return new BuildCache(capacity, true);
+    }
+
+    private BuildCache(int capacity, boolean constrained) {
       if (capacity < 1) throw new IllegalArgumentException("capacity must be positive");
       this.capacity = capacity;
+      this.constrained = constrained;
+      var builder = Engine.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false");
+      if (constrained) {
+        // The normal daemon may enable experimental compilation and tracing via system properties.
+        builder
+            .sandbox(SandboxPolicy.CONSTRAINED)
+            .useSystemProperties(false)
+            .in(InputStream.nullInputStream())
+            .out(OutputStream.nullOutputStream())
+            .err(OutputStream.nullOutputStream());
+      }
+      engine = builder.build();
+    }
+
+    private Context.Builder context() {
+      var builder = Context.newBuilder("starlark").engine(engine);
+      if (!constrained) return builder;
+      return builder
+          .sandbox(SandboxPolicy.CONSTRAINED)
+          .allowHostAccess(
+              HostAccess.newBuilder(HostAccess.NONE).allowMutableTargetMappings().build())
+          .allowHostClassLookup(null)
+          .allowHostClassLoading(false)
+          .allowIO(IOAccess.NONE)
+          .allowEnvironmentAccess(EnvironmentAccess.NONE)
+          .allowPolyglotAccess(PolyglotAccess.NONE)
+          .allowNativeAccess(false)
+          .allowCreateProcess(false)
+          .allowCreateThread(false)
+          .allowValueSharing(false)
+          .allowInnerContextOptions(false);
     }
 
     private synchronized Source program(String file, String text, Set<String> predeclared) {
@@ -315,8 +365,7 @@ public final class StarlarkEngine {
 
     public void execute(String file, String text, Set<String> predeclared, Host host)
         throws EvaluationException, InterruptedException {
-      evaluate(
-          Context.newBuilder("starlark").engine(engine), program(file, text, predeclared), host);
+      evaluate(context(), program(file, text, predeclared), host);
     }
 
     @Override

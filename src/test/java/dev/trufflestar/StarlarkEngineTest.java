@@ -87,6 +87,44 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void constrainedBuildUsesCurrentHostAndBudgetOnVirtualThreads() throws Exception {
+    try (var cache = StarlarkEngine.BuildCache.constrained(2);
+        var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+      var code = "load(':v.bzl', 'V')\nrecord(V)";
+      var names = Set.of("record");
+      for (String value : List.of("one", "two")) {
+        var host = new Host();
+        host.sources.put(":v.bzl", "V = '" + value + "'");
+        workers
+            .submit(() -> {
+              cache.execute("BUILD", code, names, host);
+              return null;
+            })
+            .get();
+        assertEquals(List.of(List.of(value)), host.calls);
+      }
+      var small =
+          new Host() {
+            @Override
+            public long maxSteps() {
+              return 1;
+            }
+          };
+      small.sources.put(":v.bzl", "V = 'over budget'");
+      var error =
+          assertThrows(EvaluationException.class, () -> cache.execute("BUILD", code, names, small));
+      assertTrue(error.getMessage(), error.getMessage().contains("step limit"));
+      assertTrue(small.calls.isEmpty());
+      var unknown = new Host();
+      var missing =
+          assertThrows(
+              EvaluationException.class, () -> cache.execute("BUILD", code, names, unknown));
+      assertTrue(missing.getMessage(), missing.getMessage().contains(":v.bzl"));
+      assertTrue(unknown.calls.isEmpty());
+    }
+  }
+
+  @Test
   public void cacheBoundsFilesAndIsolatesConcurrentInvocations() throws Exception {
     try (var cache = new StarlarkEngine.BuildCache(2);
         var executor = Executors.newFixedThreadPool(4)) {
@@ -159,8 +197,7 @@ public final class StarlarkEngineTest {
             List.of("xy", "zdefault", "akeyword", List.of("b", BigInteger.ZERO, BigInteger.ZERO))),
         host.calls);
     var failure =
-        assertThrows(
-            EvaluationException.class, () -> host.run("def f(a, *, b): pass\nf(1, 2)"));
+        assertThrows(EvaluationException.class, () -> host.run("def f(a, *, b): pass\nf(1, 2)"));
     assertTrue(failure.getMessage(), failure.getMessage().contains("too many arguments"));
     assertEquals(2, failure.location().line());
   }

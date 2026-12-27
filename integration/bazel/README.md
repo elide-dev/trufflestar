@@ -2,6 +2,8 @@
 
 This adapter targets [bazelbuild/bazel 9.4.0](https://github.com/bazelbuild/bazel/tree/ae695b6c4615882b8eb53c87ee9f324028f11776). TruffleStar can evaluate resolved functions across a workspace, just its loaded extensions, or one BUILD file through the PEG frontend. Bazel supplies its existing package builder, globber, loaded modules, native rules and Starlark thread. The public TruffleStar library has no dependency on Bazel's Java implementation.
 
+See [constrained BUILD evaluation](sandbox.md) for the opt-in GraalVM policy, its host boundaries and a test that also checks which Bazel sandbox ran the action.
+
 ## Workspace and extension modes
 
 Use the startup flags before the command. Changing a startup flag starts a new server. The optional trace prints the defining file and function on every resolved invocation, which can be very verbose.

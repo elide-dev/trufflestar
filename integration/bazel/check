@@ -48,11 +48,16 @@ def main():
             ],
             check=True,
         )
-        for main in ("BazelSmoke", "BazelCases"):
+        for main, constrained in (
+            ("BazelSmoke", False),
+            ("BazelSmoke", True),
+            ("BazelCases", False),
+        ):
             result = subprocess.run(
                 [
                     java,
                     "-ea:dev.trufflestar...",
+                    *(["-Dtrufflestar.constrainPackage=true"] if constrained else []),
                     "-Xcheck:jni",
                     "--enable-native-access=ALL-UNNAMED",
                     "--sun-misc-unsafe-memory-access=allow",

@@ -35,6 +35,12 @@ java_plugin(
 )
 
 java_plugin(
+    name = "instrumentable",
+    processor_class = "com.oracle.truffle.dsl.processor.InstrumentableProcessor",
+    deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
+)
+
+java_plugin(
     name = "interop",
     processor_class = "com.oracle.truffle.dsl.processor.TruffleProcessor",
     deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
@@ -115,6 +121,7 @@ java_library(
     plugins = [
         ":trufflecheck",
         ":language_registration",
+        ":instrumentable",
         ":interop",
     ],
     visibility = ["//visibility:public"],

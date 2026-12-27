@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.ResourceLimits;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
@@ -18,6 +19,13 @@ public final class StarLanguageTest {
 
   private static Context newContext() {
     return Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build();
+  }
+
+  private static Context withStatementLimit(long limit) {
+    return Context.newBuilder("starlark")
+        .option("engine.WarnInterpreterOnly", "false")
+        .resourceLimits(ResourceLimits.newBuilder().statementLimit(limit, null).build())
+        .build();
   }
 
   @After
@@ -39,6 +47,24 @@ public final class StarLanguageTest {
     assertFalse(ex.toString(), ex.isInternalError());
     assertNotNull(ex.toString(), ex.getSourceLocation());
     return ex;
+  }
+
+  @Test
+  public void polyglotLimitCountsGuestStatements() {
+    var program = source("BUILD", "x = 'target'\nfilegroup(name=x, srcs=[])");
+    try (var allowed = withStatementLimit(2)) {
+      var result = allowed.eval(program);
+      assertEquals("target", result.getArrayElement(0).getMember("name").asString());
+    }
+    var limited = withStatementLimit(1);
+    try {
+      var error = assertThrows(PolyglotException.class, () -> limited.eval(program));
+      assertTrue(error.toString(), error.isCancelled());
+      assertTrue(error.toString(), error.isResourceExhausted());
+    } finally {
+      // An ordinary close rethrows the cancellation when a statement limit has fired.
+      limited.close(true);
+    }
   }
 
   @Test

@@ -6,6 +6,11 @@ import com.oracle.truffle.api.RootCallTarget;
 import com.oracle.truffle.api.frame.FrameDescriptor;
 import com.oracle.truffle.api.frame.MaterializedFrame;
 import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.instrumentation.GenerateWrapper;
+import com.oracle.truffle.api.instrumentation.InstrumentableNode;
+import com.oracle.truffle.api.instrumentation.ProbeNode;
+import com.oracle.truffle.api.instrumentation.StandardTags;
+import com.oracle.truffle.api.instrumentation.Tag;
 import com.oracle.truffle.api.nodes.ControlFlowException;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
@@ -17,7 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-abstract class Statement extends Node {
+@GenerateWrapper
+abstract class Statement extends Node implements InstrumentableNode {
   private final SourceSection source;
 
   Statement(SourceSection source) {
@@ -27,6 +33,21 @@ abstract class Statement extends Node {
   @Override
   public final SourceSection getSourceSection() {
     return source;
+  }
+
+  @Override
+  public final boolean isInstrumentable() {
+    return true;
+  }
+
+  @Override
+  public final boolean hasTag(Class<? extends Tag> tag) {
+    return tag == StandardTags.StatementTag.class;
+  }
+
+  @Override
+  public final WrapperNode createWrapper(ProbeNode probe) {
+    return new StatementWrapper(source, this, probe);
   }
 
   abstract void execute(VirtualFrame frame, Execution state);

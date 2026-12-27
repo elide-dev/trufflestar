@@ -22,14 +22,27 @@ public final class NativeBazel {
     if (!options.containsKey("trufflestar.package") && !options.containsKey("trufflestar.bzl")) {
       options.putIfAbsent("trufflestar.workspace", "true");
     }
+    String constraint = options.getProperty("trufflestar.constrainPackage", "false");
+    boolean constrained = Boolean.parseBoolean(constraint);
+    if (!constrained && !constraint.equalsIgnoreCase("false")) {
+      throw new IllegalArgumentException("trufflestar.constrainPackage requires true or false");
+    }
+    if (constrained && options.getProperty("trufflestar.package", "").isBlank()) {
+      throw new IllegalArgumentException("constrainPackage requires an exact trufflestar.package");
+    }
     if (System.getProperty("trufflestar.package") != null) {
-      // A BUILD root normally runs only once. Compile it before its first call.
-      options.putIfAbsent("polyglot.engine.AllowExperimentalOptions", "true");
-      options.putIfAbsent("polyglot.engine.CompileImmediately", "true");
-      options.putIfAbsent("polyglot.engine.BackgroundCompilation", "false");
+      if (!constrained) {
+        // A BUILD root normally runs only once. These options require a trusted engine.
+        options.putIfAbsent("polyglot.engine.AllowExperimentalOptions", "true");
+        options.putIfAbsent("polyglot.engine.CompileImmediately", "true");
+        options.putIfAbsent("polyglot.engine.BackgroundCompilation", "false");
+      }
       if (args.length == 0 || !args[0].equals("--batch")) {
         // Bazel.main calls System.exit on shutdown, bypassing finally blocks.
-        var cache = new StarlarkEngine.BuildCache();
+        var cache =
+            constrained
+                ? StarlarkEngine.BuildCache.constrained(128)
+                : new StarlarkEngine.BuildCache();
         Runtime.getRuntime().addShutdownHook(new Thread(cache::close, "trufflestar-close"));
         BazelBuildEvaluator.buildCache = cache;
       }

@@ -46,10 +46,19 @@ public final class BazelBuildEvaluator implements StarlarkEngine.Host {
       throws EvalException, InterruptedException {
     try {
       var host = new BazelBuildEvaluator(module, thread, loaded);
-      if (buildCache == null) {
-        StarlarkEngine.execute(file, source, host);
-      } else {
+      if (buildCache != null) {
         buildCache.execute(file, source, module.getPredeclaredBindings().keySet(), host);
+      } else if (Boolean.getBoolean("trufflestar.constrainPackage")) {
+        // Batch and JVM overlay runs have no daemon-owned engine.
+        try (var cache = StarlarkEngine.BuildCache.constrained(1)) {
+          cache.execute(file, source, module.getPredeclaredBindings().keySet(), host);
+        }
+      } else {
+        StarlarkEngine.execute(file, source, host);
+      }
+      if (Boolean.getBoolean("trufflestar.constrainPackage")
+          && Boolean.getBoolean("trufflestar.trace")) {
+        System.err.println("TruffleStar constrained BUILD context " + file);
       }
     } catch (StarlarkEngine.EvaluationException error) {
       if (error.getCause() instanceof HostException host
