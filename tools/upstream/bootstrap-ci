@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Prepare pinned tools and run the upstream suite in an isolated CI home."""
+
+import argparse
+import os
+from pathlib import Path
+import pwd
+import shutil
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+NATIVE = HERE.parents[1] / "integration/native"
+sys.path.insert(0, str(NATIVE))
+
+import release_matrix  # noqa: E402
+from version import BOOTSTRAP, PINS, verify_file  # noqa: E402
+
+JDK = "https://download.java.net/java/GA/jdk25.0.2/b1e0dfa218384cb9959bdcb897162d4e/10/GPL"
+RUNNER = "https://github.com/CodSpeedHQ/runner/releases/download/v5.8.3"
+LLVM = "https://github.com/elide-dev/toolchain/releases/download/v2026.12.5"
+TOOLS = {
+    "linux-amd64": (
+        "linux-x86_64",
+        "linux-x64",
+        "555ce0821e4fe175ea50d54518cd6fbece9663c1998de529bc6ce429534457df",
+        "x86_64-unknown-linux-musl",
+        "e0d80dd1e494946ad28fca1e028c54d7104ef2538258bdbb4671ebfcab79b137",
+    ),
+    "macos-arm64": (
+        "darwin-arm64",
+        "macos-aarch64",
+        "7581b0d1752cd5acbf39e286c03f07b6cd6c205b562eb2fe753ff0253cf4c1bf",
+        "aarch64-apple-darwin",
+        "373ad21abb278213c171b5d50a32a52e3f98fd0d9f8125f0a746c4bc12391dc0",
+    ),
+}
+
+
+def unpack(url, checksum, directory, *, strip=0):
+    directory.mkdir(parents=True, exist_ok=True)
+    archive = directory / url.rsplit("/", 1)[1]
+    release_matrix.download(url, checksum, archive)
+    subprocess.run(
+        ["tar", "-xf", archive, "-C", directory, f"--strip-components={strip}"],
+        check=True,
+    )
+    archive.unlink()
+
+
+def isolate(work, jdk, mac):
+    # Don't forward the runner's environment, credential helpers or shell startup
+    # files to archive builds. Stock Bazel must precede any installed Bazelisk.
+    home = work / "home"
+    tmp = work / "tmp"
+    for directory in (home, home / ".cache", tmp):
+        directory.mkdir(mode=0o700, parents=True)
+    user = pwd.getpwuid(os.getuid()).pw_name
+    path = [str(work / "bin"), str(jdk / "bin")]
+    if mac:
+        path.append("/opt/homebrew/bin")
+    path.extend(["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+    os.environ.clear()
+    os.environ.update(
+        PATH=os.pathsep.join(path),
+        HOME=str(home),
+        XDG_CACHE_HOME=str(home / ".cache"),
+        TMPDIR=str(tmp),
+        USER=user,
+        LOGNAME=user,
+        LANG="en_US.UTF-8" if mac else "C.UTF-8",
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_TERMINAL_PROMPT="0",
+        CI="true",
+    )
+    if mac and Path(shutil.which("bash") or "/bin/bash").resolve() == Path("/bin/bash"):
+        sys.exit("Install Homebrew Bash for CodSpeed on macOS")
+    # Check the interpreter selected by the isolated PATH, including the
+    # archive extraction filter used by the upstream harness.
+    subprocess.run(
+        ["python3", "-c", "from tarfile import data_filter; list(zip(strict=True))"],
+        check=True,
+    )
+
+
+def build_macos(work, banda):
+    release_matrix.fetch(work, BOOTSTRAP)
+    unpack(
+        f"{LLVM}/elide-toolchain-2026.12.5-darwin-arm64.tar.xz",
+        "04e0155ec52aa3631a1a5d5b080ed163debc6ff0d4310f54d243e292a29d75b9",
+        work,
+    )
+    try:
+        subprocess.run(
+            [
+                NATIVE / "build-bazel",
+                "--bazel-archive",
+                work / "bazel.tar.gz",
+                "--output",
+                banda,
+                "--toolchain",
+                work / "elide-toolchain",
+                "--ee",
+                "--pgo",
+                "--optimize-client",
+                "--release-files",
+            ],
+            check=True,
+        )
+    finally:
+        subprocess.run([work / "bin/bazel", "shutdown"], timeout=120)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", choices=TOOLS)
+    parser.add_argument("work", type=Path)
+    parser.add_argument("--previous", type=Path)
+    args = parser.parse_args()
+    host, java, java_sha, triple, codspeed_sha = TOOLS[args.platform]
+    if release_matrix.host_name() != host:
+        parser.error(f"Expected a native {host} host")
+    work = args.work.resolve()
+    mac = host == "darwin-arm64"
+    jdk = work / "jdk/Contents/Home" if mac else work / "jdk"
+    isolate(work, jdk, mac)
+    binaries = work / "bin"
+    stock, banda = binaries / "bazel", binaries / "bazel-native"
+    if mac:
+        build_macos(work, banda)
+    else:
+        # Only the two executables from the caller's verified build are used.
+        sums = (binaries / "SHA256SUMS").read_text().splitlines()
+        manifest = {name: sha for sha, name in (line.split() for line in sums)}
+        for binary in (stock, banda):
+            verify_file(binary, manifest[binary.name], binary.name)
+            binary.chmod(0o755)
+        verify_file(stock, PINS[BOOTSTRAP]["sha256"][host], "stock Bazel")
+
+    unpack(f"{JDK}/openjdk-25.0.2_{java}_bin.tar.gz", java_sha, work / "jdk", strip=1)
+    os.environ["JAVA_HOME"] = str(jdk)
+    unpack(f"{RUNNER}/codspeed-runner-{triple}.tar.gz", codspeed_sha, work)
+    shutil.copy2(work / f"codspeed-runner-{triple}/codspeed", binaries / "codspeed")
+    for name in ("bazel", "bazel-native", "codspeed"):
+        if shutil.which(name) != str(binaries / name):
+            sys.exit(f"Expected the verified {name} first in PATH")
+    subprocess.run([binaries / "codspeed", "--version"], check=True)
+    subprocess.run([jdk / "bin/java", "-version"], check=True)
+    command = [
+        HERE / "bench",
+        "--stock",
+        stock,
+        "--banda",
+        banda,
+        "--jdk",
+        jdk,
+        "--output",
+        work / "report",
+        "--rounds",
+        "3",
+        "--jobs",
+        "4",
+        "--cache",
+        work / "archives",
+    ]
+    if args.previous:
+        command.extend(["--previous", args.previous.resolve(strict=True)])
+    subprocess.run(command, check=True)
+
+
+if __name__ == "__main__":
+    main()

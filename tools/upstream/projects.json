@@ -1,0 +1,99 @@
+{
+  "guice": {
+    "repo": "google/guice",
+    "rev": "c818bde03b14b803871777a3b176db3ac2c6184e",
+    "sha256": "218e7670c29d900d73245cea68dc7665640eb5cca86b597351113011818bc827",
+    "java": 11,
+    "target": "//core/src/com/google/inject:inject",
+    "edit": "core/src/com/google/inject/Guice.java",
+    "jar": "core/src/com/google/inject/libinject.jar",
+    "flags": [
+      "--javacopt=-Xlint:-options",
+      "--@rules_java//toolchains:incompatible_language_version_bootclasspath"
+    ]
+  },
+  "flogger": {
+    "repo": "google/flogger",
+    "rev": "1861ca553a7e4a595143f6daf93eb906771ad20c",
+    "sha256": "745acf8f75cd591a3a2b4d329010c5b1ced6882460106e6b26c295f217342fec",
+    "java": 8,
+    "target": "//google:flogger",
+    "edit": "google/src/main/java/com/google/common/flogger/GoogleLogger.java",
+    "jar": "google/libflogger.jar",
+    "flags": [
+      "--javacopt=-Xlint:-options",
+      "--@rules_java//toolchains:incompatible_language_version_bootclasspath"
+    ]
+  },
+  "trufflecel": {
+    "repo": "elide-dev/trufflecel",
+    "rev": "a40ead8204c7b8643097d007c91174b165dbb1c5",
+    "sha256": "735f7ee62492cc57d68525efde2726fc6ab1145bd89d1f85cc64f78ef5102482",
+    "java": 25,
+    "target": "//:trufflecel",
+    "edit": "src/main/java/dev/trufflecel/Parser.java",
+    "jar": "src/main/java/dev/trufflecel/libtrufflecel.jar",
+    "flags": [
+      "--nojava_header_compilation",
+      "--experimental_java_classpath=off"
+    ]
+  },
+  "truffledata": {
+    "repo": "elide-dev/truffledata",
+    "rev": "7750c410277951b93d6c1f8c03dd091077398481",
+    "sha256": "5d7afcd00948ca63cf6bb47185874e04da73854c23a23edc537891a48fcf424b",
+    "java": 25,
+    "target": "//core:core",
+    "edit": "core/src/main/java/dev/elide/truffledata/Limits.java",
+    "jar": "core/libcore.jar",
+    "flags": [
+      "--nojava_header_compilation",
+      "--experimental_java_classpath=off"
+    ],
+    "optional": true
+  },
+  "closure-compiler": {
+    "repo": "google/closure-compiler",
+    "rev": "0c5173d5f3b7bbdb2213e8fb0cbd7fa19a43ed11",
+    "sha256": "d93a30dad007780b744c77ff5dc1e2555d1bce3df3241f904433223d7b656255",
+    "java": 21,
+    "target": "//:compiler_lib_no_runtime_libs",
+    "edit": "src/com/google/javascript/jscomp/Compiler.java",
+    "jar": "libcompiler_lib_no_runtime_libs.jar",
+    "flags": [
+      "--define=COMPILER_VERSION=1.0-SNAPSHOT",
+      "--incompatible_disable_autoloads_in_main_repo=false",
+      "--incompatible_autoload_externally=+sh_test,+@rules_java"
+    ]
+  },
+  "dagger": {
+    "repo": "google/dagger",
+    "rev": "6d328d76a9a01a08dd4b95ec75871b0f54a0596e",
+    "sha256": "3913cf66929caabeb70fc7b9a66219379a9608b0a09c5a652a72f383d9eb1876",
+    "java": 11,
+    "target": "//hilt-compiler/main/java/dagger/hilt/processor/internal/root/ir:ir",
+    "edit": "hilt-compiler/main/java/dagger/hilt/processor/internal/root/ir/AggregatedRootIrValidator.kt",
+    "jar": "hilt-compiler/main/java/dagger/hilt/processor/internal/root/ir/ir.jar",
+    "mnemonic": "KotlinCompile",
+    "flags": [
+      "--javacopt=-Xlint:-options",
+      "--@rules_java//toolchains:incompatible_language_version_bootclasspath",
+      "--incompatible_disable_autoloads_in_main_repo=false",
+      "--incompatible_autoload_externally=+aar_import",
+      "--extra_toolchains=//tools/toolchains:dagger_kotlin_toolchain"
+    ]
+  },
+  "flogger-checks": {
+    "repo": "google/flogger",
+    "rev": "1861ca553a7e4a595143f6daf93eb906771ad20c",
+    "sha256": "745acf8f75cd591a3a2b4d329010c5b1ced6882460106e6b26c295f217342fec",
+    "java": 8,
+    "target": "//api:checks",
+    "edit": "api/src/main/java/com/google/common/flogger/util/Checks.java",
+    "jar": "api/libchecks.jar",
+    "flags": [
+      "--javacopt=-Xlint:-options",
+      "--@rules_java//toolchains:incompatible_language_version_bootclasspath"
+    ]
+  }
+}

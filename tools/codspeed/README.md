@@ -1,5 +1,7 @@
 # Profiling TruffleStar and Banda
 
+For paired cold, warm and hot builds of Google and Elide projects, use the [upstream suite](../upstream). It records CodSpeed walltime profiles with sampled server and process-tree RSS.
+
 See the [Preview 7 results](../../integration/native/results/evaluator.md) for measured function calls, unchanged builds and real project edits.
 
 The [standalone workloads](../../codspeed.yml) time a fresh evaluator process.

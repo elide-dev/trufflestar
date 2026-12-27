@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Compare upstream Bazel builds with Banda and the Elide compiler overlay."""
+
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+from tarfile import TarError
+from zipfile import BadZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "integration/native"))
+
+from bench_host import cpu_name, digest
+import kotlin
+import release_matrix
+import report
+import runner
+import stack
+from version import BOOTSTRAP, LABEL, PINS
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def arguments():
+    p = argparse.ArgumentParser(description=__doc__)
+    for key in ("stock", "banda", "jdk", "output"):
+        p.add_argument("--" + key, type=Path, required=True)
+    p.add_argument("--rounds", type=int, default=3)
+    p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--cache", type=Path, default=ROOT / "dist/upstream-cache")
+    p.add_argument("--repository-cache", type=Path)
+    p.add_argument(
+        "--project", choices=runner.PROJECTS, action="append", dest="projects"
+    )
+    p.add_argument(
+        "--candidate", choices=runner.LANES[1:], action="append", dest="candidates"
+    )
+    p.add_argument(
+        "--previous", type=Path, help="Earlier results.json for same-host trends"
+    )
+    args = p.parse_args()
+    for key, value in vars(args).items():
+        if isinstance(value, Path):
+            setattr(args, key, value.resolve())
+    if min(args.jobs, args.rounds) < 1:
+        p.error("jobs and rounds must be positive")
+    if args.output.exists():
+        p.error("choose a fresh output directory")
+    args.projects = list(
+        dict.fromkeys(
+            args.projects
+            or [k for k, v in runner.PROJECTS.items() if not v.get("optional")]
+        )
+    )
+    args.candidates = list(dict.fromkeys(args.candidates or runner.LANES[1:]))
+    return args
+
+
+def command(*args):
+    return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def identity(path, version):
+    actual = command(path, "--version")
+    if actual != "bazel " + version:
+        raise SystemExit(f"Expected bazel {version}, got {actual}")
+    return {"version": actual, "sha256": digest(path)}
+
+
+def metadata(args):
+    host = release_matrix.host_name()
+    if host not in ("darwin-arm64", "linux-x86_64"):
+        raise SystemExit("Use a native macOS ARM64 or Linux AMD64 host")
+    if digest(args.stock) != PINS[BOOTSTRAP]["sha256"][host]:
+        raise SystemExit(f"Expected the pinned stock Bazel {BOOTSTRAP} executable")
+    release = dict(
+        line.split("=", 1)
+        for line in (args.jdk / "release").read_text().splitlines()
+        if "=" in line
+    )
+    jdk = release["JAVA_RUNTIME_VERSION"].strip('"')
+    if not jdk.startswith("25.0.2+10") or not (args.jdk / "bin/javac").is_file():
+        raise SystemExit("Expected the OpenJDK 25.0.2+10 distribution")
+    codspeed = command("codspeed", "--version")
+    if codspeed != "codspeed-runner 5.8.3":
+        raise SystemExit("Expected CodSpeed runner 5.8.3")
+    return {
+        "date": datetime.now(timezone.utc).date().isoformat(),
+        "revision": command("git", "rev-parse", "HEAD"),
+        "banda_source": command("git", "rev-parse", "HEAD:banda"),
+        "banda": identity(args.banda, LABEL),
+        "config": {
+            "schema": 1,
+            "protocol": {
+                name: digest(ROOT / "tools/upstream" / name)
+                for name in (
+                    "runner.py",
+                    "metrics.py",
+                    "invoke",
+                    "stack.py",
+                    "kotlin.py",
+                    "../bench_metrics.py",
+                )
+            },
+            "host": {
+                "platform": host,
+                "cpu": cpu_name(),
+                "kernel": platform.release(),
+                "cores": os.cpu_count(),
+            },
+            "jdk": jdk,
+            "kotlin_language_api": kotlin.VERSION,
+            "kotlin_jvm_target": kotlin.JVM_TARGET,
+            "stock": identity(args.stock, BOOTSTRAP),
+            "codspeed": codspeed.split()[-1],
+            "jobs": args.jobs,
+            "rounds": args.rounds,
+            "overlay": stack.metadata(),
+            "projects": {name: runner.PROJECTS[name] for name in args.projects},
+            "lanes": {name: ["stock", *args.candidates] for name in args.projects},
+        },
+        "trials": [],
+        "failures": [],
+    }
+
+
+def save(out, data, previous):
+    summary, errors = report.render(data, previous)
+    for name, content in (
+        ("results.json", json.dumps(data, indent=2) + "\n"),
+        ("summary.md", summary),
+    ):
+        tmp = out / (name + ".tmp")
+        tmp.write_text(content)
+        tmp.replace(out / name)
+    return errors
+
+
+def main():
+    args = arguments()
+    previous = json.loads(args.previous.read_text()) if args.previous else None
+    data = metadata(args)
+    args.output.mkdir(parents=True)
+    errors = save(args.output, data, previous)
+    for name, lane, index in runner.schedule(data["config"]):
+        case = f"{name}-{index}-{lane}"
+        print(f"Building {case}", flush=True)
+        try:
+            row = runner.trial(args, name, lane, index)
+        except (
+            OSError,
+            ValueError,
+            BadZipFile,
+            TarError,
+            subprocess.SubprocessError,
+        ) as error:
+            data["failures"].append({"case": case, "type": type(error).__name__})
+            print(
+                f"Failed {case} ({error}). Inspect {args.output / 'local' / case}",
+                file=sys.stderr,
+            )
+        else:
+            data["trials"].append(row)
+            print(
+                " ".join(
+                    f"{k} {v['elapsed_ns'] / 1e6:.1f}ms"
+                    for k, v in row["phases"].items()
+                ),
+                flush=True,
+            )
+        errors = save(args.output, data, previous)
+    print(args.output / "summary.md")
+    if data["failures"] or errors:
+        sys.exit("\n".join(errors) or "Failed trials")
+
+
+if __name__ == "__main__":
+    main()

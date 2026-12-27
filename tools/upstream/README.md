@@ -1,0 +1,56 @@
+# Upstream JVM builds
+
+Use this suite to compare Banda with stock Bazel on the same real source trees. Start with the [macOS pilot](../../integration/native/results/upstream) or [run the suite](#run-locally). The benchmark builds the named production libraries. It does not time a repository-wide test suite.
+
+| Workload | What the edit exercises | Language |
+| --- | --- | --- |
+| [Flogger Checks](https://github.com/google/flogger) | One source, one class, a small control for fixed costs | Java 8 |
+| [Flogger](https://github.com/google/flogger) | Three-source Google logging facade over the 72-source API and backend | Java 8 |
+| [Dagger](https://github.com/google/dagger) | Hilt processor intermediate representation and root validation, three Kotlin sources | Kotlin 2.2 |
+| [TruffleCEL](https://github.com/elide-dev/trufflecel) | Parser and Truffle annotation processing, 65 sources | Java 25 |
+| [Guice](https://github.com/google/guice) | Core dependency injection library, 249 sources | Java 11 |
+| [Closure Compiler](https://github.com/google/closure-compiler) | Compiler library, generated protobufs and annotation processing, 767 sources | Java 21 |
+
+[projects.json](projects.json) pins each repository commit, source archive SHA-256, target, edited file, expected JAR and compatibility flags. The source counts describe the requested compile. Flogger contributes two different targets from the same archive. TruffleData core remains an optional case, selectable with `--project truffledata`.
+
+## Read the comparisons
+
+* **Stock** runs the checksum-verified [Bazel 9.4.0 release](https://github.com/bazelbuild/bazel/releases/tag/9.4.0) with upstream compiler rules and local OpenJDK 25.0.2+10.
+* **Banda** runs the current native server with its default TruffleStar settings and the same compiler configuration. Compare this pair first to isolate the server and client changes.
+* **Banda + Elide** adds [rules_elide at b597d600](https://github.com/elide-dev/rules_elide/tree/b597d600ccdcdf442e12ff70f67da2102cfd4cb9) and [Elide 1.7.0-rc.3](https://github.com/elide-dev/elide/releases/tag/v1.7.0-rc.3). The compiler shim, extra dependencies, tool builds and fallback costs are part of this comparison. This measures the combined stack. It cannot isolate the speed of a compiler.
+
+The Java router can choose stock JavaBuilder, including when a native header might be required. The report distinguishes the requested target from all recorded routes. For example, `stock / mixed` means the requested target went to stock and Elide compiled something else. The shim logs are evidence of routing, not a count of unique executions. The controls reject Elide dispatch. For Guice and Flogger only, the Elide overlay resolves rules_jvm_external 7.3 because earlier versions request the removed rules_java 10 compatibility extension.
+
+Elide rejects Dagger's Kotlin 2.1 settings. All lanes use the same Kotlin 2.2 language and API levels with JVM target 1.8. The stock graph resolves rules_kotlin 2.3.20 and the Elide graph resolves 2.5.0. [kotlin.py](kotlin.py) checks the actual launcher and compiler flags in build events and rejects silent Kotlin fallback. All edits and toolchain overlays take place in disposable copies.
+
+## Run locally
+
+Use an idle native Apple silicon Mac or Linux x86-64 host. Install Python 3.12 or newer, Git, curl, the platform build tools, [OpenJDK 25.0.2+10](https://jdk.java.net/archive/) and [CodSpeed runner 5.8.3](https://github.com/CodSpeedHQ/runner/releases/tag/v5.8.3). On macOS put Homebrew Bash first in PATH. On Linux provide systemd and permission to profile using perf events. The harness skips CodSpeed host setup and uploads. The local CodSpeed profiles and raw Bazel events may include local paths.
+
+Build [Banda from this checkout](../../integration/native/README.md) with the release configuration and use the stock Bazel executable for the host, without a Bazelisk wrapper. Run from the repository root with JAVA_HOME pointing at the benchmark JDK.
+
+```sh
+tools/upstream/bench --stock dist/bazel --banda dist/bazel-native \
+  --jdk "$JAVA_HOME" --jobs 4 --rounds 3 --output dist/upstream-01
+cat dist/upstream-01/summary.md
+```
+
+For a quick check add `--project flogger-checks --rounds 1`. Repeat `--project` to select a subset. Choose `--candidate banda` or `--candidate elide` for only that comparison with stock. Pass `--previous dist/upstream-01/results.json` and use a fresh output directory for a trend report. Use `--cache` for verified project tarballs and `--repository-cache` for Bazel's shared download cache.
+
+## Measurement and checks
+
+1. Rotate the first lane by project and round. Run one lane at a time. Each starts with a new checkout and output base. All lanes ignore rc files and disable the disk action cache. A separate batch fetch populates repositories without starting a persistent server. Dependency resolution uses `--lockfile_mode=off` for the different module graphs. Project snapshots and compiler releases are pinned, while transitive registries and system tools can still change.
+2. CodSpeed walltime profiles three ordered commands once per trial with zero warmups. **Cold** starts the daemon and builds with no existing outputs. Dependency downloads, tool installation and OS page-cache eviction are outside the experiment. **Warm** appends a comment to one source and requires recompilation on the same daemon. **Hot** repeats that command unchanged and permits only the workspace status action. The timed commands use `--nofetch --repository_disable_download`.
+3. Join the daemon samples to each CodSpeed round using its monotonic timestamps. Reject missing samples, restarts, unexpected phase order and extra rounds. Sample roughly every 10 ms. Server RSS covers the Bazel daemon. Tree RSS sums that process and its live descendants, including workers and compilers, at each sample, then takes the peak. Short peaks can be missed and shared pages can be counted more than once. Neither figure includes the client or the sampler. Wall time includes the launcher, client and build. macOS can prevent profiler attachment to system tools such as sandbox-exec.
+4. Check the Build Event Protocol for success, actual compiler work and output digests. Check the warm and hot JAR digest against disk, ZIP integrity and the edited class. The two controls must match class bytes. Java overlays must match class names and disclose byte differences. Dagger compares public JVM signatures with `javap`, excluding one exact package-private synthetic Predicate adapter after verifying its flags. These checks do not establish behavioral equivalence.
+5. Report the median paired stock/candidate time ratio for each phase. The bracketed range is the minimum and maximum paired speedup. The absolute columns are separate medians. The RSS delta is the median paired difference in MiB. Treat three rounds as a regression screen and repeat close calls. The runner excludes incomplete comparisons, retains successful independent trials and exits nonzero on failures.
+
+Each run writes `results.json` with binary hashes, source pins, per-round time in nanoseconds, RSS in bytes, sample counts, Bazel analysis and execution times, critical paths, live worker snapshots and output hashes. Bazel's worker memory values are in KiB and can differ from the sampled process-tree peak. Look in `local/<project>-<round>-<lane>/` for fetch and run logs, build events and `profile/samply-profile.json.gz`.
+
+## Continuous runs
+
+[Native Bazel benchmarks](../../.github/workflows/benchmarks.yml) calls the [upstream workflow](../../.github/workflows/upstream.yml) on qualifying main pushes, weekly on Monday at 04:17 UTC and by manual dispatch with `upstream` enabled on main. Linux AMD64 reuses the verified glibc release on dedicated hardware after the existing measurements finish. macOS ARM64 builds the same revision with EE, PGO and the optimized client. The [bootstrapper](bootstrap-ci) verifies tools and uses a temporary home directory.
+
+Each platform writes a GitHub step summary and retains only the summary and JSON artifact for 90 days. The comparison uses the last available successful main report on the same platform. Changes in host configuration, source pins, measurement code, compiler versions or job settings suppress trends. A changed router selection suppresses that candidate's trend. Keep the two platforms separate.
+
+To refresh a case, check the upstream revision, update the archive hash and target in the manifest, and run all three lanes. Update compiler releases and archive hashes together in [stack.py](stack.py). Run the offline protocol tests with `python3 -m unittest discover -s tools/upstream`.

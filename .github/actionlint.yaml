@@ -1,5 +1,6 @@
 self-hosted-runner:
   labels:
     - linux-amd64-hwbench
+    - macos-arm64-cipool
     - linux-amd64-cipool-xl
     - linux-arm64-cipool-xl

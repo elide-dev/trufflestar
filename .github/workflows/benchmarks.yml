@@ -3,6 +3,10 @@ name: Native Bazel benchmarks
 on:
   workflow_dispatch:
     inputs:
+      upstream:
+        description: Compare upstream Java and Kotlin builds on Linux and macOS using a fresh default build
+        type: boolean
+        default: false
       profile_banda:
         description: Profile a symbol-preserving Linux AMD64 PGO build in CodSpeed
         type: boolean
@@ -190,6 +194,21 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 90
+
+  upstream:
+    needs: [build, measure]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.repository == 'elide-dev/trufflestar' && !github.event.repository.fork &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && inputs.upstream &&
+        !inputs.held_out && !inputs.diagnose && !inputs.static_musl &&
+        !inputs.qualify_arm64 && !inputs.profile_banda && inputs.verified_run_id == ''))
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/upstream.yml
 
   report:
     needs: measure

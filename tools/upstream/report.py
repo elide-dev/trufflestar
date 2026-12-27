@@ -1,0 +1,195 @@
+"""Paired wall-time and sampled RSS comparisons. Only publish complete pairs."""
+
+from statistics import median
+
+from metrics import PHASES
+
+MIB = 1024**2
+
+
+def index_rows(data):
+    return {(r["project"], r["lane"], r["round"]): r for r in data["trials"]}
+
+
+def paired(data, project, lane):
+    rows = index_rows(data)
+    pairs = []
+    for i in range(1, data["config"]["rounds"] + 1):
+        control = rows.get((project, "stock", i))
+        variant = rows.get((project, lane, i))
+        if not control or not variant:
+            return [], "incomplete"
+        reference, output = control["output"], variant["output"]
+        if project == "dagger" and lane == "elide":
+            if not reference.get("api") or reference["api"] != output.get("api"):
+                return [], "Kotlin class API mismatch"
+        elif reference["class_names"] != output["class_names"]:
+            return [], "class names differ"
+        if (
+            lane == "banda"
+            and control["output"]["class_bytes"] != variant["output"]["class_bytes"]
+        ):
+            return [], "stock compiler class bytes differ"
+        pairs.append((control, variant))
+    return pairs, ""
+
+
+def summarize(pairs, phase):
+    def values(column, key):
+        return [p[column]["phases"][phase][key] for p in pairs]
+
+    ratios = [
+        stock / variant
+        for stock, variant in zip(
+            values(0, "elapsed_ns"), values(1, "elapsed_ns"), strict=True
+        )
+    ]
+
+    return {
+        "ms": [median(values(i, "elapsed_ns")) / 1e6 for i in (0, 1)],
+        "speedup": median(ratios),
+        "range": (min(ratios), max(ratios)),
+        "server": [median(values(i, "server_peak_rss")) / MIB for i in (0, 1)],
+        "tree": [median(values(i, "tree_peak_rss")) / MIB for i in (0, 1)],
+        "tree_delta": median(
+            (v - s) / MIB
+            for s, v in zip(
+                values(0, "tree_peak_rss"), values(1, "tree_peak_rss"), strict=True
+            )
+        ),
+    }
+
+
+def route_label(pairs):
+    def kind(key):
+        lanes = {name for _, r in pairs for name, count in r[key].items() if count}
+        return "mixed" if len(lanes) > 1 else next(iter(lanes), "unknown")
+
+    return f"{kind('target_routes')} / {kind('routes')}"
+
+
+def render(data, previous=None):
+    config = data["config"]
+    host = config["host"]
+    comparable = (
+        previous is not None
+        and config == previous.get("config")
+        # The order determines which variant goes first for each project.
+        and list(config["lanes"]) == list(previous["config"]["lanes"])
+    )
+    rounds = (
+        "1 paired round"
+        if config["rounds"] == 1
+        else f"{config['rounds']} paired rounds"
+    )
+    lines = [
+        f"## Upstream builds on {host['platform']} · {host['cpu']}",
+        "",
+        f"{data['date']} UTC · `{data['revision'][:12]}` · {rounds} · {config['jobs']} jobs · CodSpeed {config['codspeed']} with profiling",
+        "",
+        f"{config['stock']['version']} vs {data['banda']['version']} · JDK {config['jdk']} · rules_elide `{config['overlay']['rules_elide'][:12]}` · Elide {config['overlay']['elide']}",
+        "",
+        "Cold starts a new server after fetching dependencies. Warm edits one source and recompiles it. Hot rebuilds unchanged on the same server.",
+        "",
+        "Each pair shows stock → candidate medians. Speedup is the median of stock time divided by candidate time. Above 1× favors the candidate. RSS is sampled peak MiB. The tree sums the server and its descendants at each sample.",
+        "",
+        "Banda uses the stock compiler. Banda + Elide uses the upstream compiler router. Routes show the requested target / all observed dispatches, including fallbacks.",
+        "",
+    ]
+    if config["rounds"] == 1:
+        lines.extend(
+            [
+                "**Exploratory single round.** Repeat before drawing performance conclusions.",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "Brackets give the lowest and highest paired speedups. A range spanning 1× means the advantage was inconsistent.",
+                "",
+            ]
+        )
+    if previous is not None:
+        if comparable:
+            lines += [
+                f"Changes vs `{previous['revision'][:12]}` show candidate time and tree RSS. Negative values favor the new build.",
+                "",
+            ]
+        else:
+            lines += [
+                "Previous run has different inputs or host settings. Trend omitted.",
+                "",
+            ]
+    errors = []
+    for project, spec in config["projects"].items():
+        lines += [
+            f"### {project} · `{spec['target']}`",
+            "",
+            f"[{spec['repo']} @ {spec['rev'][:10]}](https://github.com/{spec['repo']}/tree/{spec['rev']}) · edit `{spec['edit'].split('/')[-1]}`",
+            "",
+        ]
+        table = [
+            "| Candidate | Phase | Time (ms) | Speedup | Server RSS | Tree RSS | Δ tree |"
+            + (" Δ time vs prior | Δ tree vs prior |" if comparable else ""),
+            "|---|---|---:|---:|---:|---:|---:|" + ("---:|---:|" if comparable else ""),
+        ]
+        for lane in config["lanes"][project]:
+            if lane == "stock":
+                continue
+            title = "Banda" if lane == "banda" else "Banda + Elide"
+            pairs, error = paired(data, project, lane)
+            if error:
+                errors.append(f"{project} / {title} — {error}")
+                continue
+            prior = paired(previous, project, lane)[0] if comparable else None
+            different = any(
+                c["output"]["class_bytes"] != v["output"]["class_bytes"]
+                for c, v in pairs
+            )
+            note = (
+                "same names, different class bytes"
+                if different
+                else "matching class bytes"
+            )
+            if project == "dagger" and lane == "elide":
+                note = "matching public signatures, excluding the synthetic Predicate adapter"
+            route = f" · routes {route_label(pairs)}" if lane == "elide" else ""
+            count = pairs[0][1]["output"]["classes"]
+            unit = "class" if count == 1 else "classes"
+            lines += [
+                f"{title} · {count:,} {unit} · {note}{route}",
+                "",
+            ]
+            for phase in PHASES:
+                result = summarize(pairs, phase)
+                trend = ""
+                if prior and (
+                    lane != "elide" or route_label(prior) == route_label(pairs)
+                ):
+                    before = summarize(prior, phase)
+                    trend = "".join(
+                        f" {result[k][1] / before[k][1] - 1:+.1%} |"
+                        for k in ("ms", "tree")
+                    )
+                elif comparable:
+                    trend = " — | — |"
+                ms, server, tree = result["ms"], result["server"], result["tree"]
+                speedup = f"{result['speedup']:.2f}×"
+                if len(pairs) > 1:
+                    low, high = result["range"]
+                    speedup += f" [{low:.2f}–{high:.2f}]"
+                table.append(
+                    f"| {title} | {phase} | {ms[0]:.1f} → {ms[1]:.1f} | {speedup} "
+                    f"| {server[0]:.0f} → {server[1]:.0f} | {tree[0]:.0f} → {tree[1]:.0f} | {result['tree_delta']:+.0f} |{trend}"
+                )
+        if len(table) > 2:
+            lines.extend([*table, ""])
+    if errors:
+        lines += [
+            "### Excluded comparisons",
+            "",
+            *(f"- {error}" for error in errors),
+            "",
+        ]
+    return "\n".join(lines), errors
