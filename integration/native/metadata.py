@@ -181,6 +181,21 @@ def supplement(
         reflection.append(
             {"type": name, "methods": [{"name": "<init>", "parameterTypes": []}]}
         )
+    if not bemo:
+        # Bazel 7's gRPC 1.48 ReflectiveChannelFactory looks up these constructors
+        # when opening outbound channels. Training only exercises a local server.
+        for name in (
+            "io.netty.channel.socket.nio.NioSocketChannel",
+            "io.netty.channel.epoll.EpollSocketChannel",
+            "io.netty.channel.epoll.EpollDomainSocketChannel",
+        ):
+            if name.replace(".", "/") in classes:
+                reflection.append(
+                    {
+                        "type": name,
+                        "methods": [{"name": "<init>", "parameterTypes": []}],
+                    }
+                )
     metadata["resources"].extend(
         {"glob": glob}
         for glob in (
