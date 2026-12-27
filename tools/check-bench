@@ -13,12 +13,24 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench_metrics import _Task, _linux_total, server_log_timing
+from bench_metrics import _Task, _linux_total, server_log_timing, server_log_timings
+from bench_project import HEAP_KEYS, heap_diagnostics, replace_targets, summary
 
 READ = runpy.run_path(str(Path(__file__).with_name("report-bench")))["read"]
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_streaming_fixture(self):
+        runner = runpy.run_path(str(Path(__file__).with_name("bench-rpc")))
+        build, expected = runner["fixture"]()
+        self.assertEqual(len(expected), 2 * 1024 * 1024 + 256)
+        targets = build.splitlines()
+        lines = expected.decode("ascii").splitlines()
+        self.assertEqual(len(targets), 8193)
+        self.assertEqual(
+            targets, [f'filegroup(name="{line[3:]}")' for line in reversed(lines)]
+        )
+
     def test_defaults_and_controls(self):
         runner = runpy.run_path(str(Path(__file__).with_name("bench-build")))
         binaries = {"stock": Path("/stock"), "native": Path("/banda")}
@@ -51,6 +63,59 @@ class ReleaseChecks(unittest.TestCase):
 
 
 class CounterChecks(unittest.TestCase):
+    def test_rss_peak_and_last_are_distinct(self):
+        rows = [
+            {
+                "seconds": 0.04,
+                "client": {"instructions": 2},
+                "server": {"instructions": 10, "peak_rss_bytes": mib * 2**20},
+            }
+            for mib in (256, 512, 128)
+        ]
+        result = summary({"module_edit": rows})["module_edit"]
+        self.assertEqual(result["server_mib"], 256)
+        self.assertEqual(result["server_max_mib"], 512)
+        self.assertEqual(result["server_last_mib"], 128)
+
+    def test_target_replacement_requires_distinct_executed_lambdas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            formatter = Path(tmp) / "replace.bzl"
+            result = mock.Mock(stdout="512\n", stderr="replace.bzl%lambda\n" * 512)
+            invoke = mock.Mock(return_value=result)
+            flags = ["build", "//:ts_probe", "--repository_disable_download"]
+            replace_targets(invoke, formatter, flags, verify=True)
+            self.assertEqual(formatter.read_text().count("lambda:"), 512)
+            self.assertIn("--repository_disable_download", invoke.call_args.args)
+            result.stderr = ""
+            with self.assertRaisesRegex(RuntimeError, "one Truffle target"):
+                replace_targets(invoke, formatter, flags, verify=True)
+
+    def test_heap_diagnostics(self):
+        invoke = mock.Mock(
+            side_effect=[
+                mock.Mock(
+                    stdout="used-heap-size: 89MB\ncommitted-heap-size: 101MB\n"
+                    "max-heap-size: 12884MB\ngc-count: 96\ngc-time: 400ms\n"
+                    "output_base: /private\n"
+                ),
+                mock.Mock(stdout="42MB\n"),
+            ]
+        )
+        with mock.patch("bench_project.resident_bytes", side_effect=[456, 321]):
+            result = heap_diagnostics(invoke, 1)
+        self.assertEqual(
+            invoke.call_args_list,
+            [
+                mock.call("info", *HEAP_KEYS),
+                mock.call("info", "used-heap-size-after-gc"),
+            ],
+        )
+        self.assertEqual(result["info"]["used-heap-size"], "89MB")
+        self.assertEqual(result["used-heap-size-after-gc"], "42MB")
+        self.assertEqual(result["rss_bytes"], 456)
+        self.assertEqual(result["rss_after_gc_bytes"], 321)
+        self.assertNotIn("/private", str(result))
+
     def test_perf_events(self):
         for count, enabled, running, reason in (
             (0, 0, 0, "0 ns running"),
@@ -76,6 +141,26 @@ class CounterChecks(unittest.TestCase):
             self.assertEqual(result["dispatch_to_close_ms"], 600)
             self.assertEqual(result["longest_gap_ms"], 600)
             self.assertNotIn("secret", str(result))
+            self.assertIsNone(result["timestamp_wait_ms"])
+            with path.open("a") as log:
+                log.write(
+                    "261215 00:00:01.000:I 72 [com.google.devtools.build.lib.server.GrpcServerImpl.executeCommand] [build, secret]\n"
+                    "261215 00:00:02.013:I 72 [com.google.devtools.build.lib.util.io.TimestampGranularityMonitor.waitForTimestampGranularity] Waited for 1003ms for file system to catch up\n"
+                    "261215 00:00:02.016:I 72 [com.google.devtools.build.lib.server.CommandManager$RunningCommand.close] Finished command\n"
+                )
+            result = server_log_timing(path)
+            self.assertEqual(result["timestamp_wait_ms"], 1003)
+            self.assertEqual(result["dispatch_to_close_ms"], 1016)
+            self.assertNotIn("secret", str(result))
+            self.assertEqual(
+                [r["timestamp_wait_ms"] for r in server_log_timings(path)], [None, 1003]
+            )
+            with path.open("a") as log:
+                log.write(
+                    "261215 00:00:03.000:I 72 [com.google.devtools.build.lib.server.GrpcServerImpl.executeCommand] [build, secret]\n"
+                )
+            with self.assertRaisesRegex(ValueError, "completed build"):
+                server_log_timings(path)
 
     def test_range_retains_outliers(self):
         with tempfile.TemporaryDirectory() as tmp:

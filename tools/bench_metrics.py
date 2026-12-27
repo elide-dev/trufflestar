@@ -159,9 +159,15 @@ class _Task:
 
 
 def server_log_timing(path):
-    """Summarize the last build on the command thread without exporting log text."""
+    return server_log_timings(path)[-1]
+
+
+def server_log_timings(path):
+    """Summarize each build on its command thread without exporting log text."""
+    builds = []
     events = []
     thread = None
+    timestamp_wait = None
     pattern = re.compile(
         r"^(\d{6} \d{2}:\d{2}:\d{2}\.\d+):\w (\d+) "
         r"\[com\.google\.devtools\.build\.lib\.([\w.$]+)\]"
@@ -173,20 +179,36 @@ def server_log_timing(path):
                 continue
             stamp, tid, source = match.groups()
             if source == "server.GrpcServerImpl.executeCommand" and "] [build," in line:
+                if thread is not None:
+                    raise ValueError("Incomplete command before next build")
                 events.clear()
                 thread = tid
+                timestamp_wait = None
             if tid != thread:
                 continue
+            if (
+                source
+                == "util.io.TimestampGranularityMonitor.waitForTimestampGranularity"
+            ):
+                wait = re.search(r"\] Waited for (\d+)ms ", line)
+                if wait:
+                    timestamp_wait = int(wait[1])
             events.append((datetime.strptime(stamp, "%y%m%d %H:%M:%S.%f"), source))
             if source == "server.CommandManager$RunningCommand.close":
+                builds.append(_command_timing(events, timestamp_wait))
                 thread = None
-    if not events or thread is not None:
+    if not builds or thread is not None:
         raise ValueError("Expected a completed build in Bazel's server log")
+    return builds
+
+
+def _command_timing(events, timestamp_wait):
     gap, before, after = max(
         ((b - a).total_seconds(), first, second)
         for (a, first), (b, second) in zip(events, events[1:])
     )
     return {
+        "timestamp_wait_ms": timestamp_wait,
         "dispatch_to_close_ms": round(
             (events[-1][0] - events[0][0]).total_seconds() * 1000
         ),
@@ -194,6 +216,15 @@ def server_log_timing(path):
         "before": before,
         "after": after,
     }
+
+
+def resident_bytes(pid):
+    """Snapshot the same daemon RSS counter used during timed measurements."""
+    if sys.platform == "darwin":
+        return _darwin(pid)[0]
+    if sys.platform == "linux":
+        return _linux_rss(pid)
+    raise OSError("RSS measurements require macOS or Linux")
 
 
 def _pid(path):

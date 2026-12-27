@@ -348,7 +348,9 @@ if __name__ == "__main__":
         help="fail for unavailable instruction or RSS measurements",
     )
     parser.add_argument(
-        "--diagnose", action="store_true", help="trace warm RPCs outside baseline runs"
+        "--diagnose",
+        action="store_true",
+        help="trace warm RPCs or inspect both evaluators' heaps with --paired",
     )
     parser.add_argument(
         "--held-out", type=Path, help="pinned TruffleCEL source archive"
@@ -385,12 +387,13 @@ if __name__ == "__main__":
             if (
                 not options.json
                 or options.native_only
-                or options.diagnose
+                or (options.diagnose and not options.paired)
                 or options.daemons
                 or len(options.baseline_native) > 1
             ):
                 parser.error(
-                    "--held-out requires --json and permits one native baseline"
+                    "--held-out requires --json and permits one native baseline. "
+                    "Add --paired for --diagnose."
                 )
             import bench_project
 

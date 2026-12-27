@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Compare two warm Banda daemons on a verified, multi-MiB local command stream."""
+
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import platform
+from statistics import median
+import subprocess
+import sys
+import tempfile
+from time import perf_counter_ns
+
+from bench_host import cpu_name, digest
+
+
+def fixture():
+    # One partial chunk after 256 full 8 KiB RunResponse payloads. Independent
+    # filegroups appear in reverse label order with Bazel's full ordering.
+    names = [f"stream_{i:05d}_" + "x" * 239 for i in range(8193)]
+    build = "".join(f'filegroup(name="{name}")\n' for name in names)
+    expected = "".join(f"//:{name}\n" for name in reversed(names)).encode("ascii")
+    if len(expected) != 8193 * 256:
+        raise AssertionError("Unexpected fixture size")
+    return build, expected
+
+
+def command(cwd, argv):
+    start = perf_counter_ns()
+    proc = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=180)
+    elapsed = perf_counter_ns() - start
+    if proc.returncode:
+        raise RuntimeError(
+            f"{cwd.name} exited {proc.returncode}: {proc.stderr[-2500:].decode(errors='replace')}"
+        )
+    return proc.stdout, elapsed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--json", type=Path, required=True)
+    parser.add_argument("--warmups", type=int, default=4)
+    parser.add_argument("--rounds", type=int, default=20)
+    parser.add_argument("--reverse", action="store_true", help="start with candidate")
+    parser.add_argument(
+        "--grpc-baseline",
+        action="store_true",
+        help="use gRPC's allocator on the baseline command channel",
+    )
+    args = parser.parse_args()
+    if args.rounds < 2 or args.rounds % 2 or args.warmups < 1:
+        parser.error(
+            "require a positive, even number of rounds and at least one warmup"
+        )
+    if args.json.exists():
+        parser.error(f"refusing to overwrite {args.json}")
+    args.json.parent.mkdir(parents=True, exist_ok=True)
+
+    build, expected = fixture()
+    mib = len(expected) / (1 << 20)
+    variants = ["baseline", "candidate"]
+    if args.reverse:
+        variants.reverse()
+    results = {
+        "host": [platform.system(), platform.release(), platform.machine()],
+        "cpu": cpu_name(),
+        "scope": "warm query from client spawn through exit including stdout capture",
+        "expected_bytes": len(expected),
+        "expected_sha256": hashlib.sha256(expected).hexdigest(),
+        "warmups_per_binary": args.warmups,
+        "rounds": args.rounds,
+        "binaries": {},
+        "samples": [],
+        "summary": {},
+    }
+    query = [
+        "query",
+        "--output=label",
+        "--order_output=full",
+        "--noshow_progress",
+        "//:all",
+    ]
+    with tempfile.TemporaryDirectory(prefix="banda-stream-") as temp:
+        root = Path(temp).resolve()
+        policy = root / "no-downloads"
+        policy.write_text("block *\n")
+        offline = [
+            *query,
+            "--repository_disable_download",
+            f"--downloader_config={policy}",
+            "--lockfile_mode=error",
+        ]
+        commands = {}
+
+        def run(name, *flags):
+            return command(root / name, [*commands[name], *flags])
+
+        def check(name, data):
+            if data != expected:
+                raise RuntimeError(
+                    f"{name} incorrect stdout, {len(data)} bytes, sha256={hashlib.sha256(data).hexdigest()}"
+                )
+
+        def pid(name):
+            return int((root / f"out-{name}/server/server.pid.txt").read_text())
+
+        try:
+            for name in variants:
+                binary = getattr(args, name).resolve(strict=True)
+                options = (
+                    ["-Dio.grpc.netty.useCustomAllocator=true"]
+                    if args.grpc_baseline and name == "baseline"
+                    else []
+                )
+                workspace = root / name
+                workspace.mkdir()
+                (workspace / "MODULE.bazel").touch()
+                (workspace / "BUILD.bazel").write_text(build)
+                out = root / f"out-{name}"
+                commands[name] = [
+                    str(binary),
+                    "--ignore_all_rc_files",
+                    f"--output_base={out}",
+                    "--max_idle_secs=600",
+                    *(f"--host_jvm_args={s}" for s in options),
+                    "--host_jvm_args=-Dtrufflestar.rpc.trace=true",
+                ]
+                # Only untimed setup may prime Bazel registry metadata.
+                check(name, run(name, *query, "--lockfile_mode=update")[0])
+                server = pid(name)
+                if server != int(run(name, "info", "server_pid")[0]):
+                    raise RuntimeError(f"{name} PID changed during setup")
+                log = (out / "java.log").read_text(errors="replace")
+                for marker in (
+                    "Bemo created native command channel",
+                    "TruffleData encoded RunResponse",
+                ):
+                    if marker not in log:
+                        raise RuntimeError(f"{name} missing {marker!r}")
+                results["binaries"][name] = {
+                    "name": binary.name,
+                    "sha256": digest(binary),
+                    "server_pid": server,
+                    "jvm_options": options,
+                }
+
+            for index in range(-args.warmups, args.rounds):
+                order = variants if index % 2 == 0 else variants[::-1]
+                for position, name in enumerate(order):
+                    data, ns = run(name, *offline)
+                    check(name, data)
+                    if pid(name) != results["binaries"][name]["server_pid"]:
+                        raise RuntimeError(f"{name} restarted")
+                    if index >= 0:
+                        results["samples"].append(
+                            {
+                                "round": index + 1,
+                                "position": position + 1,
+                                "variant": name,
+                                "elapsed_ns": ns,
+                                "mib_per_s": mib * 1e9 / ns,
+                            }
+                        )
+        finally:
+            failures = []
+            for name in commands:
+                try:
+                    run(name, "shutdown")
+                except Exception as exc:
+                    failures.append(str(exc))
+            if failures:
+                if sys.exc_info()[0] is None:
+                    raise RuntimeError(failures)
+                print(f"Shutdown errors: {failures}", file=sys.stderr)
+
+    for name in variants:
+        samples = [s for s in results["samples"] if s["variant"] == name]
+        times = sorted(s["elapsed_ns"] / 1e6 for s in samples)
+        results["summary"][name] = {
+            "p50_ms": median(times),
+            "p95_ms": times[math.ceil(len(times) * 0.95) - 1],
+            "median_mib_per_s": median(s["mib_per_s"] for s in samples),
+        }
+    with args.json.open("x") as f:
+        json.dump(results, f, indent=2)
+        f.write("\n")
+    print(json.dumps(results["summary"], indent=2))
+
+
+if __name__ == "__main__":
+    main()
