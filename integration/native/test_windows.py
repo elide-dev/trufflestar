@@ -56,7 +56,7 @@ class WindowsTest(unittest.TestCase):
         def download(command, check):
             self.assertTrue(check)
             self.assertEqual(
-                Path(command[-1]).name, "graalvm-ee-25.7.0-elide.16-windows-amd64.zip"
+                Path(command[-1]).name, "graalvm-ee-25.7.0-elide.17-windows-amd64.zip"
             )
             Path(command[-1]).write_bytes(data)
 

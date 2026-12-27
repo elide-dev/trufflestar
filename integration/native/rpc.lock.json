@@ -92,11 +92,11 @@
     "74fdc42d0da477346d378211835cffdc226207c8218824261b6913665fddd4db"
   ],
   [
-    "https://maven.elide.dev/dev/elide/truffledata-core/0.29.0/truffledata-core-0.29.0.jar",
+    "https://maven.elide.dev/dev/elide/truffledata-core/0.30.0/truffledata-core-0.30.0.jar",
     "108c3a12475891399b342bbca9a4f39362e718f865127900f1c4014d81f8b21a"
   ],
   [
-    "https://maven.elide.dev/dev/elide/truffledata-protobuf-runtime/0.29.0/truffledata-protobuf-runtime-0.29.0.jar",
+    "https://maven.elide.dev/dev/elide/truffledata-protobuf-runtime/0.30.0/truffledata-protobuf-runtime-0.30.0.jar",
     "68dd340881533a566bd727398a48ff304ca98b2570e23a07ba5ac0c2e7ac6c64"
   ]
 ]

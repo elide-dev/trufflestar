@@ -1,24 +1,24 @@
 {
-  "version": "0.29.0",
+  "version": "0.30.0",
   "classifiers": {
     "osx-aarch64": "macos-aarch64",
     "linux-x86_64-gnu": "linux-x86_64",
     "linux-aarch64-gnu": "linux-aarch64"
   },
   "sha256": {
-    "truffledata-cells-0.29.0.jar": "ce711a73afe9e3bff619d6c2ad0f15b1d4ed7cf74548e87e91de93b1f2b21ead",
-    "truffledata-json-0.29.0-linux-aarch64.a": "dc790e929d372f0a1bb15b596fa356f2d5b8b9ea6e1b8be77f7cf046417ee9fd",
-    "truffledata-json-0.29.0-linux-aarch64.so": "1984963198ddd99c57bbc5046527696a0e7047423d340249900ab0e0c4376531",
-    "truffledata-json-0.29.0-linux-x86_64.a": "d0369d839eaf2891f02bbcbdc2c8d35ed5bdffb1ce53967ad856b231e74c7ad8",
-    "truffledata-json-0.29.0-linux-x86_64.so": "3cc658dcb44f096103c67b3d34d200a16ee116036d2f2b8edb59beeb3b6a37b7",
-    "truffledata-json-0.29.0-macos-aarch64-bitcode.a": "8f05db34579db502b8c391cb7ab24c09b4f6c1ade66525e205a20a111cd4ba2f",
-    "truffledata-json-0.29.0-macos-aarch64.a": "0f857b8263ca1df67a8ce73919beb6f4d2e0e4f830be0710ff7f3cf4a35d99b6",
-    "truffledata-json-0.29.0-macos-aarch64.dylib": "e3b763566465d0d69747b6f56755de409ed10cdf9d25e0de4124ec96882ea64d",
-    "truffledata-json-0.29.0.jar": "33279f3deb7e8be87da44a78a6d7e6808c1f16463d714dc5ac48368ed42c9b0b",
-    "truffledata-json-bindings-0.29.0.jar": "80ff2ff79b03864b84653148cf02057e39127753db9b55921353ff18989697a1",
-    "truffledata-json-cells-0.29.0.jar": "120ec6234bb52028e7076e408f13fc3cef7efa12d3085ec90433824206a91dfa",
-    "truffledata-json-jvm-0.29.0.jar": "fbf9d10f6528622b90b2a6dbc520c27e60ba82971e5c1d1ca70bed97528ac199",
-    "truffledata-tape-0.29.0.jar": "87eaa6d6ccb5a1996b53d17c1b6488dec54d96ce240d2ce20f78b4eb6a4f2906",
-    "truffledata-tape-jvm-0.29.0.jar": "d10f145cdf9d03ec8cd44a65391c5038cd66909d8ca052100d586fb554ebe0c7"
+    "truffledata-cells-0.30.0.jar": "849af5cf8ad881f915b34208986146779bb808cc98b8b4b4bbd6ddd09b8e2984",
+    "truffledata-json-0.30.0-linux-aarch64.a": "b04713e3415cc80979e344bf9c509bab63ddce848d57739cc42c5d56fd9517e6",
+    "truffledata-json-0.30.0-linux-aarch64.so": "2df4168da233b18b57c502efb7d65d02f956996ed1959d0e1513bd392ece26ee",
+    "truffledata-json-0.30.0-linux-x86_64.a": "24ebb627fdf3620060c03cc2396dd2c816a832ea5b905a99f1bbd665f245b5c7",
+    "truffledata-json-0.30.0-linux-x86_64.so": "dfdcf27f287bae4e1703a660b12eb371cb40e3a95a58315ccc1bd3f7f02c8fe7",
+    "truffledata-json-0.30.0-macos-aarch64-bitcode.a": "55fea64a4b13ddb4e036d8af6514502fe167d9205bf57497e210eb266e23c528",
+    "truffledata-json-0.30.0-macos-aarch64.a": "895b56cbea3a11cff7875a00466e6638630269421c8c58fdacc0f50bde054c56",
+    "truffledata-json-0.30.0-macos-aarch64.dylib": "205d70e761e64a10a8633fe895398cc23dfae5180192b6cc4ea2dc8d9c2fdea6",
+    "truffledata-json-0.30.0.jar": "33279f3deb7e8be87da44a78a6d7e6808c1f16463d714dc5ac48368ed42c9b0b",
+    "truffledata-json-bindings-0.30.0.jar": "b00bcbcae7d801bd4157a249434892a390dee3ec88a1e756cee275f03a34a175",
+    "truffledata-json-cells-0.30.0.jar": "904ee950f3d447cbe18bb14cdaf8cd14b7ce58928d242b15ca92c2ce8fb95f55",
+    "truffledata-json-jvm-0.30.0.jar": "fbf9d10f6528622b90b2a6dbc520c27e60ba82971e5c1d1ca70bed97528ac199",
+    "truffledata-tape-0.30.0.jar": "87eaa6d6ccb5a1996b53d17c1b6488dec54d96ce240d2ce20f78b4eb6a4f2906",
+    "truffledata-tape-jvm-0.30.0.jar": "d10f145cdf9d03ec8cd44a65391c5038cd66909d8ca052100d586fb554ebe0c7"
   }
 }

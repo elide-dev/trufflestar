@@ -22,7 +22,7 @@ class RpcDependenciesTest(unittest.TestCase):
         here = patch.object(rpc, "HERE", self.work)
         here.start()
         self.addCleanup(here.stop)
-        for name in ("truffledata-core-0.29.0", "bemo-native-image-0.7.0"):
+        for name in ("truffledata-core-0.30.0", "bemo-native-image-0.7.0"):
             (directory / f"{name}.jar").touch()
         for target in rpc.PLATFORMS.values():
             self.package(target, False)
@@ -64,7 +64,7 @@ class RpcDependenciesTest(unittest.TestCase):
                     jars, flags = rpc.dependencies(self.work, target, thinlto=thinlto)
                     self.assertEqual(
                         {jar.stem for jar in jars},
-                        {"truffledata-core-0.29.0", "bemo-native-image-0.7.0"},
+                        {"truffledata-core-0.30.0", "bemo-native-image-0.7.0"},
                     )
                     stage = Path(flags[0].removeprefix("-H:CLibraryPath="))
                     self.assertIn(f"--native-compiler-options=-I{stage}", flags)
@@ -82,7 +82,7 @@ class RpcDependenciesTest(unittest.TestCase):
 
     def test_no_bemo_for_unavailable_targets(self):
         jars, flags = rpc.dependencies(self.work, None, thinlto=True)
-        self.assertEqual([jar.stem for jar in jars], ["truffledata-core-0.29.0"])
+        self.assertEqual([jar.stem for jar in jars], ["truffledata-core-0.30.0"])
         self.assertEqual(flags, [])
 
     def test_reject_unapproved_jar(self):
