@@ -16,7 +16,6 @@ import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.nodes.RootNode;
 import com.oracle.truffle.api.source.SourceSection;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -283,22 +282,24 @@ abstract class Statement extends Node implements InstrumentableNode {
     Object[] bind(List<Object> args, Map<String, Object> keywords, Object[] defaults, Node site) {
       if (args.size() > positional && !star)
         throw new StarException(name + ": too many arguments", site);
-      Object[] slots = Arrays.copyOf(defaults, params.size() + (star ? 1 : 0) + (kwargs ? 1 : 0));
+      // Use the same flat argument layout as the exact positional call path.
+      Object[] slots = new Object[1 + params.size() + (star ? 1 : 0) + (kwargs ? 1 : 0)];
       int count = Math.min(args.size(), positional);
-      for (int i = 0; i < count; i++) slots[i] = args.get(i);
+      System.arraycopy(defaults, count, slots, count + 1, defaults.length - count);
+      for (int i = 0; i < count; i++) slots[i + 1] = args.get(i);
       var extras = new LinkedHashMap<String, Object>();
       for (var entry : keywords.entrySet()) {
         int index = params.indexOf(entry.getKey());
         if (index < 0 && kwargs) extras.put(entry.getKey(), entry.getValue());
         else if (index < 0 || index < count)
           throw new StarException(name + ": invalid argument " + entry.getKey(), site);
-        else slots[index] = entry.getValue();
+        else slots[index + 1] = entry.getValue();
       }
       for (int i = 0; i < params.size(); i++) {
-        if (slots[i] == null)
+        if (slots[i + 1] == null)
           throw new StarException(name + ": missing argument " + params.get(i), site);
       }
-      if (star) slots[params.size()] = Values.tuple(args.subList(count, args.size()), site);
+      if (star) slots[params.size() + 1] = Values.tuple(args.subList(count, args.size()), site);
       if (kwargs) slots[slots.length - 1] = Collections.unmodifiableMap(extras);
       return slots;
     }
@@ -360,10 +361,9 @@ abstract class Statement extends Node implements InstrumentableNode {
 
     @Override
     public Object execute(VirtualFrame frame) {
-      // Argument zero is the lexically enclosing frame. Argument one holds the bound parameter
-      // slots.
-      var slots = (Object[]) frame.getArguments()[1];
-      for (int i = 0; i < slots.length; i++) frame.setObject(i, slots[i]);
+      // Argument zero is the lexically enclosing frame. The rest are bound parameters.
+      var slots = frame.getArguments();
+      for (int i = 1; i < slots.length; i++) frame.setObject(i - 1, slots[i]);
       try {
         return body.run(frame, StarLanguage.MODULES.get(this), true);
       } catch (Returned result) {

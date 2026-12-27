@@ -385,9 +385,9 @@ abstract class Expression extends Node {
       if (positionalOnly
           && fn instanceof Statement.Function function
           && function.signature().acceptsExactPositional(values.length)) {
-        // All parameters are supplied in slot order. Evaluate before entering the callee.
-        Object[] slots = new Object[values.length];
-        for (int i = 0; i < values.length; i++) slots[i] = values[i].execute(frame);
+        // Reserve argument zero for the lexical parent. Evaluate before entering the callee.
+        Object[] slots = new Object[values.length + 1];
+        for (int i = 0; i < values.length; i++) slots[i + 1] = values[i].execute(frame);
         return callFunction(function, slots);
       }
       var arguments = Arguments.create();
@@ -411,10 +411,11 @@ abstract class Expression extends Node {
     }
 
     private Object callFunction(Statement.Function function, Object[] slots) {
+      slots[0] = function.enclosing();
       var state = StarLanguage.MODULES.get(this);
       state.enterFunction(function, this);
       try {
-        return invoke.execute(function.target(), new Object[] {function.enclosing(), slots});
+        return invoke.execute(function.target(), slots);
       } finally {
         state.leaveFunction();
       }

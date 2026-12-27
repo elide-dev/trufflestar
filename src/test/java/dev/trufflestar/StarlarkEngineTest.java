@@ -175,6 +175,24 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void closuresKeepTheCorrectParametersAcrossMixedCalls() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def capture(a, b = "default", *tail, flag = "off", **options):
+            return lambda: [a, b, len(tail), flag, options["key"]]
+        first = capture("one", key = "x")
+        second = capture("two", "override", "extra", flag = "on", key = "y")
+        record(second(), first())
+        """);
+    assertEquals(
+        List.of(
+            List.of("two", "override", BigInteger.ONE, "on", "y"),
+            List.of("one", "default", BigInteger.ZERO, "off", "x")),
+        host.calls.getFirst());
+  }
+
+  @Test
   public void positionalCallsEvaluateInOrderAndRespectTheWholeSignature() throws Exception {
     var host = new Host();
     host.run(
