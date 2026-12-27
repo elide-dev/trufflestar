@@ -36,3 +36,88 @@
            return CoderResult.UNDERFLOW;
          }
        };
+--- a/src/main/java/com/google/devtools/build/lib/platform/PlatformNativeDepsServiceImpl.java
++++ b/src/main/java/com/google/devtools/build/lib/platform/PlatformNativeDepsServiceImpl.java
+@@ -25,6 +25,15 @@
+     JniLoader.loadJni();
+   }
+ 
++  // unix_jni.cc uses GetObjectClass and GetMethodID on this exact class.
++  // A synthetic lambda cannot be named in Native Image's JNI metadata.
++  private record NativeCallback(IntConsumer delegate) implements IntConsumer {
++    @Override
++    public void accept(int value) {
++      delegate.accept(value);
++    }
++  }
++
+   @Override
+   public int pushDisableSleep() {
+     return pushDisableSleepNative();
+@@ -41,7 +50,7 @@
+ 
+   @Override
+   public void registerCPUSpeedJni(IntConsumer callback) {
+-    registerCPUSpeedNative(callback);
++    registerCPUSpeedNative(new NativeCallback(callback));
+   }
+ 
+   private native void registerCPUSpeedNative(IntConsumer callback);
+@@ -55,14 +64,14 @@
+ 
+   @Override
+   public void registerDiskSpaceJni(IntConsumer callback) {
+-    registerDiskSpaceNative(callback);
++    registerDiskSpaceNative(new NativeCallback(callback));
+   }
+ 
+   private native void registerDiskSpaceNative(IntConsumer callback);
+ 
+   @Override
+   public void registerLoadAdvisoryJni(IntConsumer callback) {
+-    registerLoadAdvisoryNative(callback);
++    registerLoadAdvisoryNative(new NativeCallback(callback));
+   }
+ 
+   private native void registerLoadAdvisoryNative(IntConsumer callback);
+@@ -76,7 +85,7 @@
+ 
+   @Override
+   public void registerMemoryPressureJni(IntConsumer callback) {
+-    registerMemoryPressureNative(callback);
++    registerMemoryPressureNative(new NativeCallback(callback));
+   }
+ 
+   private native void registerMemoryPressureNative(IntConsumer callback);
+@@ -90,14 +99,14 @@
+ 
+   @Override
+   public void registerSuspensionJni(IntConsumer callback) {
+-    registerSuspensionNative(callback);
++    registerSuspensionNative(new NativeCallback(callback));
+   }
+ 
+   private native void registerSuspensionNative(IntConsumer callback);
+ 
+   @Override
+   public void registerThermalJni(IntConsumer callback) {
+-    registerThermalNative(callback);
++    registerThermalNative(new NativeCallback(callback));
+   }
+ 
+   private native void registerThermalNative(IntConsumer callback);
+--- a/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
++++ b/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
+@@ -970,8 +970,10 @@
+       Iterable<BlazeService> blazeServices,
+       String[] args,
+       @Nullable Throwable delayedJniLinkingError) {
+-    // Transform args into Bazel's internal string representation.
+-    args = Arrays.stream(args).map(StringEncoding::platformToInternal).toArray(String[]::new);
++    // Native Image has already decoded the raw POSIX bytes with Latin-1.
++    if (!java.nio.charset.Charset.defaultCharset().equals(ISO_8859_1)) {
++      args = Arrays.stream(args).map(StringEncoding::platformToInternal).toArray(String[]::new);
++    }
+     setupUncaughtHandlerAtStartup(args);
+     ImmutableList<BlazeModule> blazeModules = createBlazeModules(blazeModuleClasses);
+     // blaze.cc will put --batch first if the user set it.

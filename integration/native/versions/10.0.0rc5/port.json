@@ -1,4 +1,8 @@
 {
   "omit": ["GrpcServerImpl.java", "HostJvmStartupOptions.java", "JavaHomeInfoItem.java"],
-  "extra": ["com/google/devtools/build/lib/server/GrpcCommandServerImpl.java"]
+  "extra": [
+    "com/google/devtools/build/lib/runtime/BlazeRuntime.java",
+    "com/google/devtools/build/lib/server/GrpcCommandServerImpl.java",
+    "com/google/devtools/build/lib/platform/PlatformNativeDepsServiceImpl.java"
+  ]
 }

@@ -149,6 +149,17 @@ def supplement(
         reflection.append(
             {"type": name, "jniAccessible": True, "fields": [{"name": field}]}
         )
+    # Bazel 10 looks up accept on the callback's concrete class. Its native
+    # service overlay supplies a named delegate instead of a synthetic lambda.
+    service = "com.google.devtools.build.lib.platform.PlatformNativeDepsServiceImpl"
+    if service.replace(".", "/") in classes:
+        reflection.append(
+            {
+                "type": service + "$NativeCallback",
+                "jniAccessible": True,
+                "methods": [{"name": "accept", "parameterTypes": ["int"]}],
+            }
+        )
     for name, method, params in [
         ("java.util.concurrent.CountDownLatch", "countDown", []),
         ("java.util.function.IntConsumer", "accept", ["int"]),
