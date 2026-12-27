@@ -78,7 +78,7 @@ If you installed the binary as `banda`, use that name in place of `bazel`. If yo
 For GitHub Actions, add the [Banda setup step](https://github.com/elide-dev/banda#github-actions) before your first Bazel command. The signed Rhun installer selects and verifies the native executable.
 
 ```yaml
-- uses: elide-dev/banda@v9.4.0-trufflestar.9
+- uses: elide-dev/banda@71fa1a5f71c316b3de8bbb81034e3bc94f7f493b # v9.4.0-trufflestar.9
 - run: bazel --version
 ```
 
@@ -104,16 +104,14 @@ With Node.js 22+ and the [Bazel plugin](integration/native/tern#set-up-once) ins
 
 ### Compare builds
 
-The measurements below use the published Preview 8 binaries.
-
-**155 MiB of post-GC server RSS for Banda versus 355 MiB for stock Bazel 9.4.0.** In nine trials of a small C++ build on a dedicated Linux x86-64 host, peak RSS was 328 versus 365 MiB. The first build took 476 versus 1,930 ms. The unchanged build took 14.2 versus 81.9 ms.
+**162 MiB of server memory after GC** versus 387 MiB for stock Bazel 9.4.0. In [eight C++ trials on a local Apple M5 Max](https://github.com/elide-dev/banda/blob/71fa1a5f71c316b3de8bbb81034e3bc94f7f493b/benchmarks/preview-9/macos-arm64-build.md), an unchanged build took **21.9 ms** with Banda and 65.4 ms with stock.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/97f8d110c4d88e981ca3c0cb7d75881baa22a33a/benchmarks/preview-8/build-dark.svg">
-  <img src="https://raw.githubusercontent.com/elide-dev/banda/97f8d110c4d88e981ca3c0cb7d75881baa22a33a/benchmarks/preview-8/build-light.svg" width="1104" alt="Banda Preview 8 versus stock Bazel on a C++ program. Post-GC server RSS was 155 versus 355 MiB on Linux and 163 versus 385 MiB on Apple silicon.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/71fa1a5f71c316b3de8bbb81034e3bc94f7f493b/benchmarks/preview-9/build-dark.svg">
+  <img src="https://raw.githubusercontent.com/elide-dev/banda/71fa1a5f71c316b3de8bbb81034e3bc94f7f493b/benchmarks/preview-9/build-light.svg" width="1104" alt="Small C++ build on macOS. Banda used 162 MiB after GC versus 387 MiB for stock. First build times were 4,490 and 5,721 ms.">
 </picture>
 
-The C++ program is also a PGO training workload. On a local M5 Max, 30 edits to a held-out TruffleCEL rule took a median of 22.09 ms with Banda and 46.24 ms with stock. The repeat measured 18.65 and 44.88 ms. The [reports and samples](https://github.com/elide-dev/banda/tree/97f8d110c4d88e981ca3c0cb7d75881baa22a33a/benchmarks/preview-8/fixtures.md) include both passes, outliers, Preview 7 comparisons and the higher peak RSS of the static musl build.
+The C++ sample also appears in PGO training. On a local Apple M5 Max, the median BUILD edit in the held-out TruffleCEL probe took **19.46 ms with Preview 9**, 19.40 ms with Preview 8 and 45.54 ms with stock Bazel across 30 cycles. The [reports and samples](https://github.com/elide-dev/banda/blob/71fa1a5f71c316b3de8bbb81034e3bc94f7f493b/benchmarks/preview-9/fixtures.md) include every trial, instruction counts and a separate stock control for static musl.
 
 Only the Bazel server contributes to RSS. Both servers receive the same collection request. The harness checks the GC count, waits 12 seconds and samples the same PID. [Run the upstream comparisons](tools/upstream) on ten targets across C, C++, Java and Kotlin.
 

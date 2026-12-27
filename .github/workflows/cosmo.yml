@@ -1,4 +1,4 @@
-name: Compare Banda Preview 8 and Cosmo
+name: Compare Banda Preview 9 and Cosmo
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  TAG: v9.4.0-trufflestar.8
+  TAG: v9.4.0-trufflestar.9
 
 jobs:
   bundle:

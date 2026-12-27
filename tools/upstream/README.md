@@ -1,6 +1,6 @@
 # Upstream Bazel builds
 
-Use this suite to compare Banda with stock Bazel on the same real source trees. Start with the [published results](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-8) or [run the suite](#run-locally). The benchmark builds the named production libraries. It does not time a repository-wide test suite.
+Use this suite to compare Banda with stock Bazel on the same real source trees. Start with the [published results](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-9) or [run the suite](#run-locally). The benchmark builds the named production libraries. It does not time a repository-wide test suite.
 
 | Workload | What the edit exercises | Language |
 | --- | --- | --- |
@@ -51,13 +51,13 @@ Guice and Closure Compiler also resolve dependencies through Coursier. Those rul
 
 ## Compare the Cosmo launcher
 
-Use a [verified Preview 8 bundle](../banda/cosmo) and the native release for the host. The example uses macOS ARM64. On Linux AMD64 use the `linux-x86_64` payload.
+Use a [verified Preview 9 bundle](../banda/cosmo) and the native release for the host. The example uses macOS ARM64. On Linux AMD64 use the `linux-x86_64` payload.
 
 ```sh
-work="$PWD/dist/cosmo-preview-8"
+work="$PWD/dist/cosmo-preview-9"
 native="$work/payloads/bazel-9.4.0-trufflestar-native-darwin-arm64"
 chmod +x "$native"
-tools/upstream/bench --release-tag v9.4.0-trufflestar.8 --banda "$native" --compare-cosmo "$work/banda.com" \
+tools/upstream/bench --release-tag v9.4.0-trufflestar.9 --banda "$native" --compare-cosmo "$work/banda.com" \
   --cosmo-sha256 "$(shasum -a 256 "$work/banda.com" | cut -d ' ' -f 1)" \
   --checksums "$work/SHA256SUMS" --jdk "$JAVA_HOME" \
   --rounds 3 --jobs 4 --output dist/cosmo-projects
@@ -123,10 +123,10 @@ gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f ho
 gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f host=linux-amd64 -f suite=fixtures
 ```
 
-Linux is the default. The release tag defaults to `v9.4.0-trufflestar.8`. Use `host=macos-arm64` or `host=both` only when the shared Mac pool has capacity. To benchmark an older release locally, pass `--release-tag` with its full tag and select that executable with `--banda`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
+Linux is the default. The release tag defaults to `v9.4.0-trufflestar.9`. Use `host=macos-arm64` or `host=both` only when the shared Mac pool has capacity. To benchmark an older release locally, pass `--release-tag` with its full tag and select that executable with `--banda`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
 
 - **Upstream** profiles all default targets. Select `native` for C and C++ or `jvm` for Java and Kotlin. Download `published-<platform>` for `summary.md` and `results.json`. The revision in this report identifies the harness checkout. The `banda` object identifies the measured executable by version and SHA-256.
-- **Fixtures** compares with stock and Preview 7. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-8).
+- **Fixtures** compares with stock and Preview 8. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-9).
 
 To test Preview 8’s compilation policy on Preview 7, select an upstream suite and set `first_tier` to `5000`. Set it to `400` for the reverse comparison. The equivalent local options are `--candidate banda --first-tier-threshold 5000`. The override applies only to Banda. Both sides use the same stock compilers. The JSON and Markdown identify the override, and trend comparisons require the same setting. Leave `first_tier` at `default` for release numbers.
 

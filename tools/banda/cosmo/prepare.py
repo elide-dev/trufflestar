@@ -13,6 +13,7 @@ TARGETS = ("darwin-arm64", "linux-arm64", "linux-x86_64")
 MANIFESTS = {
     "v9.4.0-trufflestar.7": "369e38152468b7e65d4591ce5315d0f7fe15b8077a418d8250b0cd33122af211",
     "v9.4.0-trufflestar.8": "9090b615d32ab6698152c7692b95769ef20499ed4146134a44c638d6ce7dd7b4",
+    "v9.4.0-trufflestar.9": "41cd606985f465c48c1b4ced3b951b0c9e6bb767d0380e2c2b534b66e475e4bc",
 }
 ADDON = (
     "https://github.com/elide-dev/toolchain/releases/download/v2026.12.5/"
