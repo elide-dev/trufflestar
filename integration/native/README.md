@@ -2,7 +2,7 @@
 
 This build produces one executable for the host. Bazel's C++ client extracts an ahead-of-time compiled Bazel server and the usual embedded tools. It starts the server once per output base and sends commands over Bazel's normal gRPC connection. The server enters `Bazel.main` and includes Shenandoah and the Graal compiler that Truffle uses to generate machine code at runtime. The package omits the server JAR and the embedded JDK. Individual build actions can still require Java or other toolchains.
 
-[Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs BUILD, MODULE.bazel and .bzl code with Bazel resolution. Native Bazel selects this mode by default from `9.3.3-trufflestar.2` onward. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command for the built-in evaluator. Explicit package and extension selectors retain their narrower scope. [The release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
+[Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs resolved Starlark with Bazel’s parser and binder. Preview 7 also selects programs without the usual filename extensions, including REPO.bazel and inline `cquery` formatters. Native Bazel selects this mode by default from `9.3.3-trufflestar.2` onward. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command for the built-in evaluator. Explicit package and extension selectors retain their narrower scope. [The release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
 ## Linux virtual threads
 
@@ -34,6 +34,12 @@ Skyframe can reuse an unchanged package without executing its BUILD file. When a
 Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown.
 
 On macOS, run `integration/native/check-memory-pressure dist/bazel-native` to reproduce [Banda #3](https://github.com/elide-dev/banda/issues/3). The check uses Clang to give the test server a private notification name. It sends warning and normal events through Bazel's Darwin JNI callback and checks that the same server builds a new target. Preview 6 registers `SystemMemoryPressureMonitor.memoryPressureCallback(int)` explicitly because the Native Image training run can finish without a pressure event.
+
+### Native lookup paths
+
+The macOS launcher checks the output mount with `statfs` before loading Core Foundation volume metadata. Local mounts skip that lookup. A failed check or a nonlocal mount still takes Bazel’s original warning path.
+
+On every command Bazel prepares a default failure result. The [Native Image substitution](Target_com_google_devtools_build_lib_util_DetailedExitCode.java) reads its protobuf command field directly. For other categories it looks up only the active field. The [build-time parity test](DetailedExitCodeTest.java) compares every category and the missing-category diagnostic with the pinned server JAR. Bazel still determines the exit code.
 
 ## Sharing startup options with JVM Bazel
 
@@ -185,6 +191,14 @@ For public comparisons, measure the distribution as installed. `--release` runs 
 ```sh
 tools/bench-build --release --native dist/bazel-native-opt --runs 9 --require-metrics --json dist/release.json
 tools/report-bench dist/release.json
+```
+
+For two local Banda builds, use [the held-out project archive](../../tools/codspeed#trufflecel-edits-and-server-profiles) and an even number of paired cycles. This needs memory for two simultaneous daemons. Each gets an independent checkout and output base. The preflight verifies both against stock Bazel and primes both lockfiles. Timed builds block downloads, check each output and reject daemon restarts. Each cycle runs an unchanged build, a BUILD edit and a module edit, alternating which binary goes first.
+
+```sh
+tools/bench-build --paired --held-out dist/heldout.tar.gz --runs 60 \
+  --native dist/bazel-native-opt --baseline-native dist/previous \
+  --json dist/paired.json
 ```
 
 See the [release measurements](results/release.md) for a held-out incremental workload and [earlier experiments](results/README.md) for other platforms. For a separate exact-package experiment with explicit interpreter and JIT controls, run the following.

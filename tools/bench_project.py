@@ -1,10 +1,12 @@
 """Incremental workspace measurements on a pinned TruffleCEL archive."""
 
+from contextlib import ExitStack, contextmanager
 import json
 import math
 import os
 from pathlib import Path
 import platform
+import shutil
 from statistics import median
 import subprocess
 import tarfile
@@ -48,12 +50,12 @@ def benchmark(work, args, stock_binary):
     archive = args.held_out.resolve()
     if digest(archive) != SHA:
         raise SystemExit("Unexpected TruffleCEL archive checksum")
+    projects = work / "tree-a" if args.paired else work
     with tarfile.open(archive) as source:
-        source.extractall(work, filter="data")
-    cwd = work / f"trufflecel-{REV}"
+        source.extractall(projects, filter="data")
+    cwd = projects / f"trufflecel-{REV}"
     build = cwd / "BUILD.bazel"
     initial = build.read_text() + "\n" + (FIXTURE / "overlay.txt").read_text()
-    module = cwd / "ts_probe.bzl"
     code = (FIXTURE / "ts_probe.bzl").read_text()
     env = dict(os.environ, USE_BAZEL_VERSION=VERSION)
     stock = stock_binary(args.stock, cwd, env)
@@ -73,7 +75,7 @@ def benchmark(work, args, stock_binary):
         "//:ts_probe",
         "--jobs=4",
         "--disk_cache=",
-        "--lockfile_mode=off",
+        "--lockfile_mode=update" if args.paired else "--lockfile_mode=off",
         "--noshow_progress",
     ]
     reference = None
@@ -100,8 +102,20 @@ def benchmark(work, args, stock_binary):
             [previous, "--version"], text=True
         ).strip()
 
-    def exercise(mode, preflight):
+    workspaces = dict.fromkeys(variants, cwd)
+    if args.paired:
+        # Avoid competing edits, output symlinks and file watchers between live daemons.
+        workspaces["baseline"] = shutil.copytree(
+            cwd, work / "tree-b" / cwd.name, symlinks=True
+        )
+        report["schedule"] = "alternating cycles, default first on odd cycles"
+
+    @contextmanager
+    def server(mode, preflight):
         nonlocal reference
+        cwd = workspaces[mode]
+        build = cwd / "BUILD.bazel"
+        module = cwd / "ts_probe.bzl"
         out = work / mode
         trace = work / "jit.log"
         startup = [*variants[mode], "--ignore_all_rc_files", f"--output_base={out}"]
@@ -155,7 +169,8 @@ def benchmark(work, args, stock_binary):
 
             if preflight:
                 check_trace(log, True, True)
-            for n in range(1, (1 if preflight else args.runs) + 1):
+
+            def cycle(n):
                 for phase in rows:
                     if phase == "build_edit":
                         build.write_text(initial.replace('"build-0"', f'"build-{n}"'))
@@ -187,6 +202,8 @@ def benchmark(work, args, stock_binary):
                     if int(pid_file.read_text()) != pid:
                         raise RuntimeError("Daemon restarted")
                     validate(n - (phase == "unchanged"), n - (phase != "module_edit"))
+
+            yield cycle, rows
         finally:
             invoke("shutdown")
         if preflight and mode == "jit":
@@ -198,16 +215,36 @@ def benchmark(work, args, stock_binary):
                 for line in log.splitlines()
             ):
                 raise RuntimeError("Missing successful Tier 2 rule compilation")
-        return rows
 
-    for mode in variants:
-        exercise(mode, True)
+    modes = ("default", "baseline") if args.paired else tuple(variants)
+    preflight_modes = ("stock", *modes) if args.paired else modes
+    for mode in preflight_modes:
+        with server(mode, True) as (cycle, _):
+            cycle(1)
         print(f"{mode} verified", flush=True)
     flags.append("--repository_disable_download")
-    for mode in variants:
-        rows = exercise(mode, False)
-        report["observations"][mode] = rows
-        report["summary"][mode] = summary(rows)
-        print(mode, report["summary"][mode], flush=True)
+    if args.paired:
+        # --repository_disable_download alone permits registry metadata traffic.
+        policy = work / "no-downloads"
+        policy.write_text("block *\n")
+        flags.remove("--lockfile_mode=update")
+        flags.extend(["--lockfile_mode=error", f"--downloader_config={policy}"])
+    # Sequential runs retain the low-memory single-server behavior. Paired runs
+    # warm both daemons first and balance which one goes first across cycles.
+    groups = [modes] if args.paired else [(m,) for m in modes]
+    for group in groups:
+        with ExitStack() as stack:
+            cycles = {}
+            for mode in group:
+                cycle, rows = stack.enter_context(server(mode, False))
+                cycles[mode] = cycle
+                report["observations"][mode] = rows
+            for n in range(1, args.runs + 1):
+                order = group if n % 2 else reversed(group)
+                for mode in order:
+                    cycles[mode](n)
+        for mode in group:
+            report["summary"][mode] = summary(report["observations"][mode])
+            print(mode, report["summary"][mode], flush=True)
     args.json.parent.mkdir(parents=True, exist_ok=True)
     args.json.write_text(json.dumps(report, indent=2) + "\n")
