@@ -12,6 +12,7 @@ import sys
 import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
+import bemo_source
 import elide_llvm
 import json_backend
 import release_files
@@ -192,7 +193,9 @@ def check_profile_symbols(binary, name):
     raise SystemExit(f"Missing {name} text symbols for profiling in {binary}")
 
 
-def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()):
+def compile_server(
+    work, fork, install, jdk, jars, config, flags, *, rpc_jars=(), bemo_root=None
+):
     server = install / "A-server.jar"
     work.mkdir(exist_ok=True)
     static_musl = "--libc=musl" in flags
@@ -208,17 +211,24 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
     )
     if rpc.classifier(static_musl):
         sources.append(HERE / "BemoTransport.java")
+        if bemo_root:
+            sources.extend([HERE / "MimallocBuffers.java", HERE / "BemoHttp2.java"])
+            sources.extend(bemo_source.sources(bemo_root, work))
     if json_backend.classifier(static_musl):
         sources.extend(json_backend.sources(work, fork))
         if not any(f.startswith("--native-compiler-path=") for f in flags):
             flags = [*flags, *json_backend.linker_options(jdk)]
+    compile_cp = classpath
+    if bemo_root:
+        for jar in ("svm-guest-staging.jar", "svm-shared.jar"):
+            compile_cp += os.pathsep + str(jdk / "lib/svm" / jar)
     run(
         jdk / ("bin/javac" + EXE),
         "--release",
         "25",
         "-proc:none",
         "-cp",
-        classpath,
+        compile_cp,
         "-d",
         classes,
         HERE / "NativeBazel.java",
@@ -236,6 +246,8 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         lib / "runtime/commands/info/JavaHomeInfoItem.java",
         lib / "bazel/repository/decompressor/CompressedTarFunction.java",
     )
+    if bemo_root:
+        bemo_source.check_frame_reader(jdk, work, rpc_jars)
     tests = work / "rpc-tests"
     run(
         jdk / ("bin/javac" + EXE),
@@ -266,7 +278,10 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
     )
     image = work / "image"
     image.mkdir()
-    (image / "rpc-notices.txt").write_bytes(rpc.notices(rpc_jars))
+    notices = rpc.notices(rpc_jars)
+    if bemo_root:
+        notices += b"\nMicrosoft mimalloc\n" + (HERE / "mimalloc.LICENSE").read_bytes()
+    (image / "rpc-notices.txt").write_bytes(notices)
     charset = "com.google.devtools.build.lib.bazel.repository.decompressor.CompressedTarFunction$MarkedIso88591Charset"
     args = [
         "--color=never",
@@ -553,6 +568,11 @@ def main():
         type=Path,
         help="Elide LLVM prefix for ThinLTO in the client and native libraries (default ELIDE_TOOLCHAIN)",
     )
+    parser.add_argument(
+        "--bemo-source",
+        type=Path,
+        help="experiment with Bemo DATA headers and mimalloc using a pinned ThinLTO checkout",
+    )
     packaging = parser.add_mutually_exclusive_group()
     packaging.add_argument(
         "--profiling",
@@ -617,6 +637,10 @@ def main():
         )
     if not (args.optimize_client or args.static_musl):
         toolchain = None
+    if args.bemo_source and (not toolchain or not rpc.classifier(args.static_musl)):
+        parser.error(
+            "--bemo-source requires --optimize-client, Elide LLVM and a Bemo host"
+        )
     if toolchain:
         elide_llvm.validate(toolchain, musl=args.static_musl)
     ee = args.ee or args.pgo
@@ -626,7 +650,14 @@ def main():
         fork = work / "fork"
         target = rpc.classifier(args.static_musl)
         extract(args.bazel_archive.resolve(), fork, bemo=bool(target))
-        rpc_jars, rpc_flags = rpc.dependencies(work, target, thinlto=bool(toolchain))
+        rpc_jars, rpc_flags = rpc.dependencies(
+            work,
+            target,
+            thinlto=bool(toolchain),
+            external_native=bool(args.bemo_source),
+        )
+        if args.bemo_source:
+            rpc_flags = bemo_source.stage(args.bemo_source, work, target, toolchain)
         json_jars, json_flags = json_backend.dependencies(
             work,
             json_backend.classifier(args.static_musl),
@@ -676,6 +707,7 @@ def main():
                 )
                 + link,
                 rpc_jars=rpc_jars,
+                bemo_root=args.bemo_source,
             )
             trainer = work / ("trainer" + EXE)
             package(client, instrumented, install, trainer, helpers=helpers)
@@ -694,7 +726,11 @@ def main():
             # build so the layout and compiled code match the final image.
             heap = work / "heap"
             recording = compile_server(
-                heap, *inputs, [*flags, "-H:+HeapBlobProfiling"], rpc_jars=rpc_jars
+                heap,
+                *inputs,
+                [*flags, "-H:+HeapBlobProfiling"],
+                rpc_jars=rpc_jars,
+                bemo_root=args.bemo_source,
             )
             trainer = heap / "trainer"
             package(client, recording, install, trainer, helpers=helpers)
@@ -702,7 +738,9 @@ def main():
             flags.append(f"-H:HeapBlobProfile={blobs}")
         if args.release_files:
             flags.extend(release_files.image_flags(work))
-        image = compile_server(work, *inputs, flags, rpc_jars=rpc_jars)
+        image = compile_server(
+            work, *inputs, flags, rpc_jars=rpc_jars, bemo_root=args.bemo_source
+        )
         if args.profiling:
             check_profile_symbols(image / "bazel-server", "TruffleEvaluator")
         if args.release_files:
@@ -715,6 +753,7 @@ def main():
             binary,
             *(["--static-musl"] if args.static_musl else []),
             *(["--experimental-g1"] if args.experimental_g1 else []),
+            *(["--bemo-preview"] if args.bemo_source else []),
         )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:

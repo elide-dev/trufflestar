@@ -18,6 +18,12 @@ Make the standalone PEG nodes and Banda’s resolved nodes visible to Truffle in
 
 Use a small multi-file fixture with a loaded function, a loop, an untaken branch and a failing call. Verify line coverage, guest profile stacks and call sites, then exercise breakpoints, step into, over and out, and local inspection through the Debug Adapter Protocol (DAP) and Chrome DevTools Protocol (CDP). Include module reload and instrument detach. Record support on JVM and Native Image, verify output, errors and step counts against an uninstrumented run, and measure overhead with probes disabled and enabled.
 
+### TLS-01 Outbound gRPC
+
+Start with a loopback gRPC client built by Bazel’s `GoogleAuthUtils.newChannel` and a configured PEM root. Compare Bemo’s Rustls/AWS-LC `NativeSslContextBuilder` with the existing JDK provider. Verify certificate and hostname rejection, SNI, HTTP/2 ALPN, cancellation and context release over repeated connects. Fail closed on handshake errors. Keep JDK defaults for custom trust managers, platform roots, mTLS and the separate HTTP cache until each has equivalent coverage.
+
+Use the [remote execution fixture](integration/native/remote) to check CAS, action cache and BES behavior before measuring connection setup, warm streams, CPU and RSS on Native Image. Keep provider selection separate from the plaintext local command server and the optional Bemo buffer allocator.
+
 ## Worker contract
 
 * One branch per task named `gap/ID`. Use sibling worktrees. The coordinator assigns each ID once. The planner reads local Git worktree claims, so separate clones need a shared assignment list. Remove the linked worktree after integration to release its files.
@@ -33,6 +39,7 @@ Use a small multi-file fixture with a loaded function, a loop, an untaken branch
 | --- | --- | --- | --- | --- | --- |
 | PERF-03 | open | CORE-04 | integration/native/rust integration/native/build-bazel tools/codspeed/workspace | Profile optional Rust acceleration for TruffleData and other measured bottlenecks. Verify parity and error handling with each crate on and off, build Cosmo without Cargo, and compare CodSpeed profiles, memory and binary size before enabling any default. | - |
 | INSTR-01 | open | AST-00 CORE-04 | StarLanguage.java Lowering.java Statement.java Expression.java Targets.java Comprehensions.java ResolvedProgram.java TruffleEvaluator.java FunctionCallNode.java tools/instruments | Tag both evaluator paths for Truffle instruments. Prove coverage, guest profiling and DAP/CDP debugging with the [instrumentation checks](#instr-01-truffle-instrumentation), including source locations, reloads and disabled overhead. | - |
+| TLS-01 | open | NATIVE-02 | integration/native/remote integration/native/tls | Qualify Bemo client TLS against JDK gRPC policy and lifetimes. Compare cold and warm outbound traffic in native builds before changing any default. | - |
 | PERF-04 | done | CORE-04 | tools/bench_project.py tools/bench_metrics.py integration/native/results/memory | Investigate the [45–85 MiB increase](integration/native/results/evaluator.md#paired-trufflecel-measurements) and occasional one-second stalls in repeated edits. Compare both binaries with workspace evaluation enabled and disabled. Separate GC, native memory and retained call targets. Correlate outliers with client and server phases. Repeat paired measurements before changing defaults. | integration/native/results/memory/README.md |
 | CORE-01 | done | - | BazelSmoke.java | Frozen module calls, fields, interruption and locations match the installed Bazel server on the smoke inputs. | integration/bazel/BazelSmoke.java |
 | CORE-02 | done | - | tools/corpus | Every pinned Go and rules_mx input has a protected static decision. | tools/corpus/baseline.tsv |

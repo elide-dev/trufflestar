@@ -2,16 +2,19 @@
 """Check the command channel, streamed protobuf output and independent opt-outs."""
 
 import argparse
+from itertools import product
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from zipfile import ZipFile
 
 import json_backend
 import rpc
 
 
-def check(binary, work, bemo, native_json):
+def check(binary, work, bemo, native_json, *, preview=False):
     (work / "MODULE.bazel").touch()
     labels = [f"chunk_{i:05}" for i in range(1600)]
     (work / "data.bzl").write_text(
@@ -37,69 +40,110 @@ def check(binary, work, bemo, native_json):
     )
     # With full ordering, independent targets appear in reverse label order.
     expected = "".join(f"//:{label}\n" for label in reversed(labels)).encode()
-    for transport in [True, False] if bemo else [False]:
-        for codec in (True, False):
-            output = work / f"out-{transport}-{codec}"
-            args = [
-                binary,
-                "--ignore_all_rc_files",
-                f"--output_base={output}",
-                "--host_jvm_args=-Dtrufflestar.rpc.trace=true",
+    if preview and not bemo:
+        raise SystemExit("Bemo preview requires a supported host")
+    cases = [
+        (transport, codec, preview and transport, preview and transport)
+        for transport, codec in product(
+            (True, False) if bemo else (False,), (True, False)
+        )
+    ]
+    if preview:
+        cases.extend(
+            [
+                (True, True, True, False),
+                (True, True, False, True),
+                (True, True, False, False),
             ]
-            if not transport:
-                args.append("--host_jvm_args=-Dtrufflestar.bemo=false")
-            if not codec:
-                args.append("--host_jvm_args=-Dtrufflestar.truffledata=false")
-                args.append("--host_jvm_args=-Dtrufflestar.json=false")
+        )
+    for transport, codec, mimalloc, decoder in cases:
+        output = work / f"out-{transport}-{codec}-{mimalloc}-{decoder}"
+        args = [
+            binary,
+            "--ignore_all_rc_files",
+            f"--output_base={output}",
+            "--host_jvm_args=-Dtrufflestar.rpc.trace=true",
+        ]
+        if not transport:
+            args.append("--host_jvm_args=-Dtrufflestar.bemo=false")
+        if preview and transport:
+            if not mimalloc:
+                args.append("--host_jvm_args=-Dtrufflestar.rpc.mimalloc=false")
+            if not decoder:
+                args.append("--host_jvm_args=-Dtrufflestar.rpc.nativeData=false")
+        if not codec:
+            args.append("--host_jvm_args=-Dtrufflestar.truffledata=false")
+            args.append("--host_jvm_args=-Dtrufflestar.json=false")
 
-            def run(*command):
-                return subprocess.run(
-                    [*args, *command], cwd=work, capture_output=True, timeout=90
-                )
-
-            try:
-                query = run("query", "--order_output=full", "//:all")
-                lines = query.stdout
-                if sys.platform == "win32":
-                    lines = lines.replace(b"\r\n", b"\n")
-                if query.returncode or lines != expected:
-                    raise SystemExit(
-                        f"Unexpected query result {query.returncode} {query.stderr!r}"
-                    )
-                error = run("query", "//:missing")
-                if error.returncode == 0 or b"missing" not in error.stderr:
-                    raise SystemExit("Missing target error did not reach the client")
-            finally:
-                run("shutdown").check_returncode()
-            if sys.platform == "win32":
-                # SimpleLogHandler can omit the java.log symlink on Windows.
-                log = "\n".join(
-                    path.read_text(errors="replace")
-                    for path in output.glob("java.log*")
-                )
-            else:
-                log = (output / "java.log").read_text(errors="replace")
-            for marker, enabled in (
-                ("Bemo created native command channel", transport),
-                ("TruffleData encoded RunResponse", codec),
-                ("TruffleData decoded JSON", native_json and codec),
-            ):
-                if (marker in log) != enabled:
-                    raise SystemExit(f"Expected {marker!r} enabled={enabled}")
-            print(
-                f"Verified streamed output and errors with Bemo={transport}, TruffleData={codec}"
+        def run(*command):
+            return subprocess.run(
+                [*args, *command], cwd=work, capture_output=True, timeout=90
             )
+
+        try:
+            query = run("query", "--order_output=full", "//:all")
+            lines = query.stdout
+            if sys.platform == "win32":
+                lines = lines.replace(b"\r\n", b"\n")
+            if query.returncode or lines != expected:
+                raise SystemExit(
+                    f"Unexpected query result {query.returncode} {query.stderr!r}"
+                )
+            error = run("query", "//:missing")
+            if error.returncode == 0 or b"missing" not in error.stderr:
+                raise SystemExit("Missing target error did not reach the client")
+        finally:
+            run("shutdown").check_returncode()
+        if sys.platform == "win32":
+            # SimpleLogHandler can omit the java.log symlink on Windows.
+            log = "\n".join(
+                path.read_text(errors="replace") for path in output.glob("java.log*")
+            )
+        else:
+            log = (output / "java.log").read_text(errors="replace")
+        for marker, enabled in (
+            ("Bemo created native command channel", transport),
+            ("Bemo decoded HTTP/2 DATA header", decoder),
+            ("Bemo mimalloc version=", mimalloc),
+            ("TruffleData encoded RunResponse", codec),
+            ("TruffleData decoded JSON", native_json and codec),
+        ):
+            if (marker in log) != enabled:
+                raise SystemExit(f"Expected {marker!r} enabled={enabled}")
+        if mimalloc:
+            match = re.search(
+                r"Bemo mimalloc version=(\d+) allocations=(\d+) total_bytes=(\d+) peak_bytes=(\d+) live_bytes=(-?\d+)",
+                log,
+            )
+            if not match:
+                raise SystemExit("Missing mimalloc allocation counters")
+            version, count, total, peak, live = map(int, match.groups())
+            if not (version > 0 and count > 0 and total >= peak > 0 and live == 0):
+                raise SystemExit(f"Unexpected allocator state at shutdown: {match[0]}")
+            print(match[0])
+        print(
+            f"Verified streamed output and errors with Bemo={transport}, TruffleData={codec}, mimalloc={mimalloc}, nativeData={decoder}"
+        )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--static-musl", action="store_true")
+    parser.add_argument("--bemo-preview", action="store_true")
     options = parser.parse_args()
+    # Standalone checks on a packaged preview should exercise all opt-outs too.
+    if rpc.classifier(options.static_musl) and not options.bemo_preview:
+        with ZipFile(options.binary) as bundle:
+            if "rpc-notices.txt" in bundle.namelist():
+                options.bemo_preview = b"\nMicrosoft mimalloc\n" in bundle.read(
+                    "rpc-notices.txt"
+                )
     with tempfile.TemporaryDirectory(prefix="ts-rpc-") as tmp:
         check(
             options.binary.resolve(),
             Path(tmp),
             rpc.classifier(options.static_musl),
             bool(json_backend.classifier(options.static_musl)),
+            preview=options.bemo_preview,
         )

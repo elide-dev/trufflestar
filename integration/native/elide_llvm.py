@@ -80,6 +80,44 @@ def validate(prefix, *, musl=False):
     print(f"Elide LLVM {VERSION} for {target} with ThinLTO", flush=True)
 
 
+def mimalloc_flags(prefix, target, bemo):
+    """Resolve one private mimalloc implementation for Bemo's raw buffers."""
+    tools = prefix / "bin"
+    if target == "osx-aarch64":
+        # Bemo uses Rust's allocator on Apple. Elide supplies a prefixed,
+        # non-interposing archive built with the same Darwin LLVM toolchain.
+        library = prefix / "sysroot" / triple() / "usr/lib/libmimalloc.a"
+        verify_bitcode(tools, library, fat=False)
+        options = [f"-H:NativeLinkerOption={library}"]
+    elif target == "linux-x86_64-gnu":
+        # Bemo already supplies mimalloc on glibc. Never link two copies.
+        library = bemo
+        options = []
+    else:
+        raise SystemExit("mimalloc buffers require a supported Bemo host")
+
+    def exports(path):
+        listing = subprocess.check_output(
+            [tools / "llvm-nm", "-g", "--defined-only", path],
+            text=True,
+            stderr=subprocess.PIPE,
+        )
+        return {
+            line.split()[-1].removeprefix("_")
+            for line in listing.splitlines()
+            if line.strip()
+        }
+
+    symbols = exports(library)
+    if not {"mi_zalloc", "mi_free", "mi_version"} <= symbols:
+        raise SystemExit(f"Missing mimalloc buffer functions in {library}")
+    if symbols.intersection({"malloc", "free", "calloc", "realloc"}):
+        raise SystemExit(f"Unexpected global allocator override in {library}")
+    if options and "mi_free" in exports(bemo):
+        raise SystemExit("Bemo and Elide both supply mimalloc")
+    return options
+
+
 def image_flags(prefix):
     # Keep native compilation and linking on the same driver as the client.
     # SVM emits its own machine code. ThinLTO covers link-time LLVM inputs.

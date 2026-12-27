@@ -5,6 +5,7 @@ import dev.elide.bemo.transport.NativeServerSocketChannel;
 import dev.elide.bemo.transport.Workload;
 import dev.elide.bemo.transport.svm.CapiTransportNative;
 import io.grpc.netty.NettyServerBuilder;
+import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
@@ -15,7 +16,7 @@ import java.util.logging.Logger;
 /** One event loop group per daemon, shared across IPv6 and IPv4 bind attempts. */
 final class BemoTransport {
   private static final int EVENT_LOOPS = 2;
-  private static final CapiTransportNative transport = new CapiTransportNative();
+  static final CapiTransportNative transport = new CapiTransportNative();
   private static MultiThreadIoEventLoopGroup group;
 
   static NettyServerBuilder builder(InetSocketAddress address) {
@@ -33,16 +34,19 @@ final class BemoTransport {
     if (System.getProperty("io.grpc.netty.useCustomAllocator") == null
         && System.getProperties().stringPropertyNames().stream()
             .noneMatch(key -> key.startsWith("io.netty.allocator."))) {
-      var allocator =
-          new PooledByteBufAllocator(
-              PooledByteBufAllocator.defaultPreferDirect(),
-              EVENT_LOOPS,
-              EVENT_LOOPS,
-              8192,
-              5, // 8 KiB pages × 2^5 = 256 KiB chunks
-              PooledByteBufAllocator.defaultSmallCacheSize(),
-              PooledByteBufAllocator.defaultNormalCacheSize(),
-              false);
+      var allocator = nativeAllocator(transport);
+      if (allocator == null) {
+        allocator =
+            new PooledByteBufAllocator(
+                PooledByteBufAllocator.defaultPreferDirect(),
+                EVENT_LOOPS,
+                EVENT_LOOPS,
+                8192,
+                5, // 8 KiB pages × 2^5 = 256 KiB chunks
+                PooledByteBufAllocator.defaultSmallCacheSize(),
+                PooledByteBufAllocator.defaultNormalCacheSize(),
+                false);
+      }
       builder
           .withOption(ChannelOption.ALLOCATOR, allocator)
           .withChildOption(ChannelOption.ALLOCATOR, allocator);
@@ -59,11 +63,20 @@ final class BemoTransport {
         });
   }
 
+  // The experimental image substitutes these hooks. Normal images have no native
+  // allocator dependency and preserve the two-arena pool.
+  private static ByteBufAllocator nativeAllocator(CapiTransportNative api) {
+    return null;
+  }
+
+  private static void allocatorClosed() {}
+
   static void close() {
     if (group != null) {
       group.shutdownGracefully(0, 5, TimeUnit.SECONDS).syncUninterruptibly();
       Workload.close(transport, Workload.DEFAULT);
       group = null;
+      allocatorClosed();
     }
   }
 }

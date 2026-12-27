@@ -61,7 +61,7 @@ def _stage_native(jar, directory, target, thinlto):
     return path
 
 
-def dependencies(work, target, *, thinlto=False):
+def dependencies(work, target, *, thinlto=False, external_native=False):
     jars = []
     flags = []
     directory = work / "rpc"
@@ -73,7 +73,7 @@ def dependencies(work, target, *, thinlto=False):
             continue
         base = jar.stem.removesuffix("-thinlto")
         archive = any(base.endswith("-" + name) for name in PLATFORMS.values())
-        if archive and not jar.stem.endswith(variant):
+        if archive and (external_native or not jar.stem.endswith(variant)):
             continue
         if not jar.exists():
             subprocess.run(
@@ -86,7 +86,7 @@ def dependencies(work, target, *, thinlto=False):
             flags = [f"-H:CLibraryPath={path}", f"--native-compiler-options=-I{path}"]
         else:
             jars.append(jar)
-    if target and not flags:
+    if target and not flags and not external_native:
         raise SystemExit(f"Missing Bemo native dependency for {target}")
     return jars, flags
 

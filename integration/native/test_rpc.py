@@ -72,6 +72,14 @@ class RpcDependenciesTest(unittest.TestCase):
                         value = target + ("-thinlto" if thinlto else "")
                         self.assertEqual((stage / file).read_bytes(), value.encode())
 
+    def test_source_overlay_skips_maven_archive(self):
+        jars, flags = rpc.dependencies(
+            self.work, "osx-aarch64", thinlto=True, external_native=True
+        )
+        self.assertEqual(len(jars), 2)
+        self.assertEqual(flags, [])
+        self.assertFalse((self.work / "rpc/META-INF").exists())
+
     def test_no_bemo_for_unavailable_targets(self):
         jars, flags = rpc.dependencies(self.work, None, thinlto=True)
         self.assertEqual([jar.stem for jar in jars], ["truffledata-core-0.29.0"])

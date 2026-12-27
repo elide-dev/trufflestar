@@ -169,6 +169,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--static-musl", action="store_true")
     mode.add_argument("--experimental-g1", action="store_true")
+    parser.add_argument("--bemo-preview", action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
@@ -181,6 +182,7 @@ def main():
         "integration/native/check-rpc",
         binary,
         *(["--static-musl"] if args.static_musl else []),
+        *(["--bemo-preview"] if args.bemo_preview else []),
     )
     run(
         "integration/native/check-daemon",
