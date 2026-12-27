@@ -15,7 +15,7 @@ The catalog prints four filegroups. See the [expected output](#run-standalone), 
 
 ## Use TruffleStar in an editor
 
-The [VS Code extension](editors/vscode) bundles the language server and a Truffle debug adapter. It needs Java 25 or newer. Open a BUILD file, set a breakpoint inside a loaded macro and run **TruffleStar: Debug Current File**. The extension can also use [Banda](https://github.com/elide-dev/banda) for builds, tests, MCP and [Tern dashboards](integration/native/tern).
+The [VS Code extension](editors/vscode) bundles the language server and a Truffle debug adapter. It needs Java 25 or newer. Open a BUILD file, set a breakpoint inside a loaded macro and run **TruffleStar: Debug Current File**. Click **TruffleStar** in the status bar for editor and build actions. [Inline actions](editors/vscode#work-with-build-targets) build, test or copy a target label from a BUILD file. The extension can also use [Banda](https://github.com/elide-dev/banda) for builds, tests, MCP and [Tern dashboards](integration/native/tern).
 
 ### Use the language server directly
 

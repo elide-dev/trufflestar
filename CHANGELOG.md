@@ -4,7 +4,7 @@
 
 This candidate is under evaluation. [Preview 6](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6) remains the published version.
 
-- Added a [VS Code extension](editors/vscode) with a bundled language server, a Truffle statement debugger and optional Banda, Bazel and Tern integration. Banda automatically displays [build and query dashboards](integration/native/tern) in interactive Tern panes with the Bazel plugin.
+- Added a [VS Code extension](editors/vscode) with a bundled language server, a Truffle statement debugger, inline BUILD actions and optional Banda, Bazel and Tern integration. Banda automatically displays [build and query dashboards](integration/native/tern) in interactive Tern panes with the Bazel plugin.
 - Skipped unnecessary private index writes in [compact range comprehensions](integration/native/results/instructions/launcher.md#skipping-intermediate-index-writes). The standalone loop retired 31% fewer instructions in 60 paired runs on Apple silicon.
 - Added an optional [TruffleStar language server](README.md#use-trufflestar-in-an-editor) with syntax diagnostics, completion, hover, symbols and same-document definitions.
 - Added [`bazel mcp`](integration/native/mcp) (also available as `banda mcp`) for trusted local clients. Fifteen tools share the existing Bazel daemon. The [benchmark](integration/native/mcp/bench) includes initialization, command output and closing the session.

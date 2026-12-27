@@ -12,13 +12,27 @@ code --install-extension dist/trufflestar.vsix
 
 Open a trusted local folder or a folder in a remote extension host. The VSIX contains both servers. Editing and debugging need no Bazel executable, project build or TruffleStar checkout. Java is resolved from `trufflestar.javaHome`, `JAVA_HOME`, PATH or the macOS JDK registry. Set `trufflestar.javaHome` to the directory containing `bin/java` if needed.
 
-Run **TruffleStar: Set Up Editor and Build Tools** from the Command Palette to see the available actions.
+Click **★ TruffleStar** in the status bar while editing a Starlark file. Hover to check the language server, or click to choose an action for the current folder. The same menu is available from **TruffleStar: Set Up Editor and Build Tools** in the Command Palette.
+
+![TruffleStar actions for the current BUILD file and workspace](media/quick-pick.png)
+
+## Work with BUILD targets
+
+Open a Bazel workspace root in VS Code. Use **Build**, **Test** or **Copy label** above a declaration in `BUILD` or `BUILD.bazel`. Build and Test save the file and launch a [Banda](#connect-banda) task for that exact label in its workspace folder. Copy label works without a Bazel installation.
+
+![Inline Build, Test and Copy label actions above Java targets](media/build-actions.png)
+
+The extension reads simple top-level calls with a literal `name` from the open buffer. Displaying the actions runs no queries. Test appears on `*_test` rules and `test_suite`. Macros can create different labels from the one they receive. For generated targets, computed names or target patterns, choose **Build Target…** or **Test Target…** from the status menu.
+
+The default `trufflestar.targetCodeLens` value is `auto`. It defers to the official Bazel extension when that extension provides CodeLens. Use `always` to show both providers or `off` to hide TruffleStar’s inline actions.
 
 ## Debug a macro
 
 1. Open the TruffleStar repository as the workspace. Set a breakpoint inside the function in [examples/macros/catalog.bzl](https://github.com/elide-dev/trufflestar/blob/main/examples/macros/catalog.bzl).
 2. Open [examples/catalog/BUILD.bazel](https://github.com/elide-dev/trufflestar/blob/main/examples/catalog/BUILD.bazel) and click the debug icon in the editor title, or press F5 and select **TruffleStar**.
 3. Inspect **Call Stack** and **Variables**. Use Step Over, Step Into, Step Out, Continue or Stop. A pending breakpoint becomes verified when its statement loads.
+
+![The debugger stopped inside doc_group with locals and the BUILD caller visible](media/debug-macro.png)
 
 For repeatable sessions, use this configuration in `.vscode/launch.json`. Set `program` to the BUILD file when you want to follow a macro call. Launching a `.bzl` by itself evaluates its top level.
 
@@ -70,9 +84,16 @@ From the repository root, with Bazelisk installed as `bazel` and Node.js 22+ ava
 cd editors/vscode
 npm ci --ignore-scripts
 npm run package
-npm run test:host
+npm run test:host -- ../../dist/trufflestar.vsix
 ```
 
-The package command checks TypeScript, builds the combined Java server JAR with Bazel, bundles the extension and third-party notices, runs tests and writes `dist/trufflestar.vsix` at the repository root. The optional host test uses an isolated VS Code profile and temporary Bazel workspace. Set `VSCODE_EXECUTABLE` to the desktop executable if needed. Set `VSCODE_BAZEL_EXTENSION` to the installed Bazel extension directory to test both together. The repository's `tools/verify` also runs the JVM protocol suites.
+The package command checks TypeScript, builds the combined Java server JAR with Bazel, bundles the extension and third-party notices, runs tests and writes `dist/trufflestar.vsix` at the repository root. The host test extracts the VSIX into a temporary profile and verifies the loaded extension path. It checks live language features, recovery after disabling and re-enabling the server, breakpoints inside loaded files, stepping, locals, cancellation and a second debug session. It checks inline actions with VS Code’s CodeLens provider and, on POSIX hosts, runs tasks against a small test executable to verify labels, working directory and exit codes.
+
+- Omit the VSIX argument to test the local development bundle.
+- Set `BANDA_TEST_BINARY` to an absolute native Banda path to also build an offline filegroup through CodeLens and check its build event.
+- Set `VSCODE_BAZEL_EXTENSION` to an installed Bazel extension directory to test both extensions together.
+- Set `VSCODE_EXECUTABLE` to the desktop executable when needed. On headless Linux, use `xvfb-run -a npm run test:host -- ../../dist/trufflestar.vsix`.
+
+Compatibility CI packages the VSIX and runs the Linux desktop check on editor, server and build input changes. The repository's `tools/verify` also runs the JVM protocol suites.
 
 Original work is available under Apache-2.0 or MIT. The extension includes `out/ThirdPartyNotices.txt` for bundled libraries.

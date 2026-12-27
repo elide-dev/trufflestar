@@ -35,7 +35,7 @@
     "check": "tsc --noEmit",
     "test": "npm run check && npm run build && node --test test/*.test.mjs",
     "test:host": "node scripts/test-host.mjs",
-    "package": "npm test && vsce package --no-dependencies --out ../../dist/trufflestar.vsix"
+    "package": "npm test && vsce package --no-dependencies --no-rewrite-relative-links --out ../../dist/trufflestar.vsix"
   },
   "dependencies": {
     "vscode-languageclient": "12.0.0"
@@ -52,6 +52,7 @@
     "out/servers.jar",
     "out/ThirdPartyNotices.txt",
     "syntaxes/",
+    "media/",
     "language-configuration.json",
     "README.md",
     "LICENSE",
@@ -106,6 +107,16 @@
         "title": "Set Up Editor and Build Tools",
         "category": "TruffleStar",
         "icon": "$(tools)"
+      },
+      {
+        "command": "trufflestar.output",
+        "title": "Show Output",
+        "category": "TruffleStar"
+      },
+      {
+        "command": "trufflestar.settings",
+        "title": "Open Settings",
+        "category": "TruffleStar"
       },
       {
         "command": "trufflestar.restart",
@@ -267,6 +278,18 @@
           "type": "boolean",
           "default": true,
           "description": "Run TruffleStar completion, navigation and diagnostics."
+        },
+        "trufflestar.targetCodeLens": {
+          "type": "string",
+          "enum": ["auto", "always", "off"],
+          "enumDescriptions": [
+            "Show actions unless the official Bazel extension already supplies CodeLens.",
+            "Show TruffleStar actions even alongside the Bazel extension.",
+            "Hide TruffleStar target actions."
+          ],
+          "default": "auto",
+          "scope": "resource",
+          "description": "Show Build, Test and Copy label above literal target declarations in BUILD files."
         },
         "trufflestar.bandaPath": {
           "type": "string",

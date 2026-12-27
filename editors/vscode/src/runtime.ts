@@ -95,10 +95,15 @@ export async function verifyBanda(path: string, cwd: string) {
     return version;
 }
 
-export function defaultTarget(root: string, directory: string) {
+export function packagePrefix(root: string, directory: string) {
     const pkg = relative(root, directory).split(sep).join("/");
-    if (isAbsolute(pkg) || pkg === ".." || pkg.startsWith("../") || /[:\s]/.test(pkg)) return "//...";
-    return "//" + pkg + ":all";
+    if (isAbsolute(pkg) || pkg === ".." || pkg.startsWith("../") || /[:\s]/.test(pkg) || pkg.includes("...")) return;
+    return "//" + pkg + ":";
+}
+
+export function defaultTarget(root: string, directory: string) {
+    const prefix = packagePrefix(root, directory);
+    return prefix ? prefix + "all" : "//...";
 }
 
 export async function findTern() {

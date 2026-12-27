@@ -1,13 +1,14 @@
 import * as vscode from "vscode";
 import { dirname } from "node:path";
-import { LanguageClient, RevealOutputChannelOn, TransportKind } from "vscode-languageclient/node";
+import { LanguageClient, RevealOutputChannelOn, State, TransportKind } from "vscode-languageclient/node";
 import { Banda } from "./banda";
+import { registerLenses } from "./lenses";
+import { canDebug, debugFile, isStarlark, Workbench } from "./workbench";
 import { findJava, serverArgs } from "./runtime";
 import { inTern } from "./tern";
 
 const { commands, window, workspace, debug } = vscode;
 const config = () => workspace.getConfiguration("trufflestar");
-const supported = /(?:^|[/\\])BUILD(?:\.bazel)?$|\.(?:star|bzl)$/;
 let client: LanguageClient | undefined;
 let pending = Promise.resolve();
 
@@ -17,6 +18,8 @@ export function activate(context: vscode.ExtensionContext) {
     subscriptions.push(output);
     const jar = context.asAbsolutePath("out/servers.jar");
     const banda = new Banda(context, output);
+    const workbench = new Workbench(context);
+    registerLenses(context, banda, failure);
     let java: Promise<string> | undefined;
     const runtime = () => java ??= findJava(config().get<string>("javaHome", "")).catch(err => {
         java = undefined;
@@ -41,7 +44,11 @@ export function activate(context: vscode.ExtensionContext) {
                 await old.dispose();
             }
             java = undefined;
-            if (!config().get<boolean>("languageServer.enabled")) return;
+            if (!config().get<boolean>("languageServer.enabled")) {
+                workbench.setService("disabled");
+                return;
+            }
+            workbench.setService("starting");
             const next = new LanguageClient("trufflestar", "TruffleStar", {
                 command: await runtime(), args: serverArgs(jar, "lsp"),
                 transport: TransportKind.stdio, options: { cwd: context.extensionPath }
@@ -52,15 +59,24 @@ export function activate(context: vscode.ExtensionContext) {
                 ],
                 outputChannel: output, revealOutputChannelOn: RevealOutputChannelOn.Never
             });
+            next.onDidChangeState(({ newState }) => {
+                if (client !== next) return;
+                workbench.setService(newState === State.Running ? "ready" :
+                    newState === State.Starting ? "starting" : "stopped");
+            });
             try {
                 await next.start();
                 client = next;
+                workbench.setService("ready");
                 output.appendLine("TruffleStar language server ready.");
             } catch (err) {
                 await next.dispose();
                 throw err;
             }
-        }).catch(failure);
+        }).catch(err => {
+            workbench.setService("failed");
+            failure(err);
+        });
         return pending;
     }
 
@@ -89,7 +105,7 @@ export function activate(context: vscode.ExtensionContext) {
                 return launch;
             },
             resolveDebugConfigurationWithSubstitutedVariables(_folder, launch) {
-                if (!supported.test(launch.program)) {
+                if (!debugFile.test(launch.program)) {
                     void window.showErrorMessage("Choose a .star, .bzl, BUILD or BUILD.bazel file to debug.");
                     return undefined;
                 }
@@ -99,23 +115,18 @@ export function activate(context: vscode.ExtensionContext) {
         })
     );
 
-    const actions = new Map<string, string>([
-        ["debug", "Debug Current File"], ["restart", "Restart Language Server"],
-        ["selectBanda", "Select Banda Executable"], ["configureBazel", "Use Banda with the Bazel Extension"],
-        ["mcp", "Toggle Banda MCP for This Folder"], ["build", "Build Target with Banda"],
-        ["test", "Test Target with Banda"], ["tern", "Set Up Bazel in Tern"], ["ternBuild", "Build Target in Tern"]
-    ]);
-    for (const id of [...actions.keys(), "setup"]) {
+    const actions = ["setup", "restart", "output", "settings", "debug", "selectBanda", "configureBazel",
+        "mcp", "build", "test", "tern", "ternBuild"];
+    for (const id of actions) {
         subscriptions.push(commands.registerCommand("trufflestar." + id, async () => {
             try {
-                if (id === "setup") {
-                    const choice = await window.showQuickPick([...actions].map(([command, label]) => ({ command, label })), {
-                        title: "TruffleStar", placeHolder: "Edit and debug Starlark or connect optional build tools"
-                    });
-                    if (choice) await commands.executeCommand("trufflestar." + choice.command);
+                if (id === "setup") return await workbench.pick(folder => banda.mcpRegistered(folder));
+                if (id === "output") return output.show();
+                if (id === "settings") {
+                    return await commands.executeCommand("workbench.action.openSettings", "@ext:" + context.extension.id);
                 } else if (id === "debug") {
                     const doc = window.activeTextEditor?.document;
-                    if (!doc || doc.uri.scheme !== "file" || !supported.test(doc.uri.fsPath)) {
+                    if (!doc || !canDebug(doc)) {
                         throw Error("Open a saved .star, .bzl, BUILD or BUILD.bazel file.");
                     }
                     if (doc.isDirty && !await doc.save()) return;
@@ -130,7 +141,6 @@ export function activate(context: vscode.ExtensionContext) {
     if (inTern(process.env) && config().get("tern.offerSetup")) {
         void banda.setupTern(true).catch(err => output.appendLine(String(err)));
     }
-    const isStarlark = (doc: vscode.TextDocument) => ["starlark", "bazel"].includes(doc.languageId);
     if (workspace.textDocuments.some(isStarlark)) {
         void restart();
     } else {

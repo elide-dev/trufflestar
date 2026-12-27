@@ -109,10 +109,14 @@ export class Banda {
         return definitions;
     }
 
+    async mcpRegistered(folder: Folder) {
+        const path = this.state.get<string>("mcp:" + folder.uri.toString());
+        return !!path && (await this.candidates(folder)).includes(path);
+    }
+
     private async toggleMcp(folder: Folder) {
         const key = "mcp:" + folder.uri.toString();
-        const current = this.state.get<string>(key);
-        if (current && (await this.candidates(folder)).includes(current)) {
+        if (await this.mcpRegistered(folder)) {
             await this.state.update(key, undefined);
             this.changed.fire();
             void window.showInformationMessage("Banda MCP registration removed for " + folder.name + ".");
@@ -222,8 +226,19 @@ export class Banda {
             return execute(cli, ["new", "tab", "--cwd", cwd, "--keep-open", "--",
                 await tern.nodeForTern(), await tern.dispatcher(cli), path, cmd, target.trim()]);
         }
+        return this.task(folder, path, cmd, target.trim());
+    }
+
+    async runTarget(folder: Folder, cmd: "build" | "test", label: string) {
+        if (!workspace.isTrusted) return;
+        const path = await this.binary(folder);
+        if (path) return this.task(folder, path, cmd, label);
+    }
+
+    private task(folder: Folder, path: string, cmd: "build" | "test", target: string) {
+        const cwd = folder.uri.fsPath;
         const task = new vscode.Task({ type: "trufflestar", command: cmd, target }, folder,
-            cmd + " " + target, "Banda", new vscode.ProcessExecution(path, [cmd, target.trim()], { cwd }));
+            cmd + " " + target, "Banda", new vscode.ProcessExecution(path, [cmd, target], { cwd }));
         task.group = cmd === "test" ? vscode.TaskGroup.Test : vscode.TaskGroup.Build;
         return vscode.tasks.executeTask(task);
     }
