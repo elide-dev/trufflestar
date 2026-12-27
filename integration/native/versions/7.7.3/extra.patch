@@ -16,3 +16,63 @@
    /**
     * Disables polling of the {@link java.lang.Thread#interrupted} flag during Starlark evaluation.
     */
+--- a/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
++++ b/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
+@@ -117,7 +117,7 @@
+ import java.io.OutputStream;
+ import java.io.PrintStream;
+ import java.lang.reflect.Type;
+-import java.nio.charset.StandardCharsets;
++import java.nio.charset.Charset;
+ import java.time.Duration;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+@@ -976,12 +976,15 @@
+       shutdownDone = true;
+       signalHandler.uninstall();
+       ExecRequest request = result.getExecRequest();
++      // ExecRequest stores raw POSIX bytes. ProcessBuilder re-encodes strings using
++      // the JDK's native charset, which can differ from Bazel's Latin-1 byte mapping.
++      Charset nativeCharset = Charset.forName(System.getProperty("sun.jnu.encoding", "UTF-8"));
+       String[] argv = new String[request.getArgvCount()];
+       for (int i = 0; i < argv.length; i++) {
+-        argv[i] = request.getArgv(i).toString(StandardCharsets.ISO_8859_1);
++        argv[i] = request.getArgv(i).toString(nativeCharset);
+       }
+
+-      String workingDirectory = request.getWorkingDirectory().toString(StandardCharsets.ISO_8859_1);
++      String workingDirectory = request.getWorkingDirectory().toString(nativeCharset);
+       try {
+         ProcessBuilder process =
+             new ProcessBuilder().command(argv).directory(new File(workingDirectory)).inheritIO();
+@@ -991,8 +994,8 @@
+           process
+               .environment()
+               .put(
+-                  variable.getName().toString(StandardCharsets.ISO_8859_1),
+-                  variable.getValue().toString(StandardCharsets.ISO_8859_1));
++                  variable.getName().toString(nativeCharset),
++                  variable.getValue().toString(nativeCharset));
+         }
+
+         return process.start().waitFor();
+--- a/src/main/java/com/google/devtools/build/lib/starlarkdebug/server/StarlarkDebugServer.java
++++ b/src/main/java/com/google/devtools/build/lib/starlarkdebug/server/StarlarkDebugServer.java
+@@ -20,6 +20,7 @@
+ import com.google.devtools.build.lib.events.EventHandler;
+ import com.google.devtools.build.lib.starlarkdebugging.StarlarkDebuggingProtos;
+ import java.io.IOException;
++import java.net.InetAddress;
+ import java.net.ServerSocket;
+ import java.util.List;
+ import javax.annotation.Nullable;
+@@ -40,6 +41,8 @@
+    */
+   public static StarlarkDebugServer createAndWaitForConnection(
+       EventHandler eventHandler, int port, boolean verboseLogging) throws IOException {
+-    ServerSocket serverSocket = new ServerSocket(port, /* backlog */ 1);
++    // The Starlark protocol permits expression evaluation without authentication.
++    ServerSocket serverSocket =
++        new ServerSocket(port, /* backlog */ 1, InetAddress.getByName("127.0.0.1"));
+     return createAndWaitForConnection(eventHandler, serverSocket, verboseLogging);
+   }

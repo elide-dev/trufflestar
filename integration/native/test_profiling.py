@@ -1,6 +1,7 @@
 """Check local profiling options without building Bazel or Native Image."""
 
 from pathlib import Path
+import io
 import platform
 import runpy
 import subprocess
@@ -18,6 +19,20 @@ BUILD = runpy.run_path(str(BUILDER))
 
 
 class ProfilingTest(unittest.TestCase):
+    def test_training_failure_keeps_bounded_server_diagnostics(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("sys.stderr", new_callable=io.StringIO) as stderr,
+        ):
+            work = Path(directory)
+            log = work / "pgo-root/base/server/jvm.out"
+            log.parent.mkdir(parents=True)
+            log.write_bytes(b"old line\n" * 1000 + b"\xffstartup error")
+            BUILD["report_training_failure"](work)
+            self.assertIn("startup error", stderr.getvalue())
+            self.assertIn("(base)", stderr.getvalue())
+            self.assertLessEqual(len(stderr.getvalue().splitlines()), 51)
+
     def test_g1_requires_a_tenured_collector_before_training(self):
         with (
             tempfile.TemporaryDirectory() as directory,

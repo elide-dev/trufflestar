@@ -519,7 +519,43 @@ def compile_server(
     return image
 
 
+def report_training_failure(work):
+    # The launcher's stderr only reports a failed connection if the daemon
+    # aborts early. Preserve the end of its own log before the build tree goes.
+    for directory in (work / "pgo-root").glob("*/server"):
+        cmdline = directory / "cmdline"
+        if cmdline.is_file():
+            args = cmdline.read_bytes().split(b"\0")
+            flag = os.fsencode(f"-XX:ProfilesDumpFile={work}/server.iprof")
+            print(
+                f"Training daemon received profile path: {flag in args}",
+                file=sys.stderr,
+            )
+        log = directory / "jvm.out"
+        if not log.is_file():
+            continue
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 8192))
+            tail = stream.read().decode(errors="replace")
+        print(f"Training daemon log ({log.parent.parent.name})", file=sys.stderr)
+        for line in tail.splitlines()[-50:]:
+            print(f"  | {line}", file=sys.stderr)
+    for profile in (work / "pgo-workspace").rglob("*.iprof"):
+        print(
+            f"Unexpected profile {profile.name} ({profile.stat().st_size} bytes)",
+            file=sys.stderr,
+        )
+
+
 def collect_profile(work, binary, *, heap=False):
+    try:
+        return train_daemon(work, binary, heap=heap)
+    except (subprocess.CalledProcessError, SystemExit):
+        report_training_failure(work)
+        raise
+
+
+def train_daemon(work, binary, *, heap=False):
     # Train in a disposable workspace. The final server has no dependency on
     # the workspace, output base or instrumented executable.
     sys.path.insert(0, str(ROOT / "tools"))

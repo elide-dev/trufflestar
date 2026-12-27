@@ -18,10 +18,10 @@ These are distribution targets for Banda. TruffleStar's standalone CLI is a deve
 
 | Upstream Bazel | Role | Native overlay status |
 | --- | --- | --- |
-| [7.7.3](https://github.com/bazelbuild/bazel/releases/tag/7.7.3) | Backward compatibility | Needs a port of the evaluator, client and server patches. The JSON API and project options also differ. |
-| [8.9.0](https://github.com/bazelbuild/bazel/releases/tag/8.9.0) | Backward compatibility | Needs patch updates. Symlink reuse depends on an unavailable raw link API. |
+| [7.7.3](https://github.com/bazelbuild/bazel/releases/tag/7.7.3) | Backward compatibility | [Adapted evaluator, client and server](../versions/7.7.3). Uses the 7.x JSON API and workspace semantics. No project options or symlink reuse patch. |
+| [8.9.0](https://github.com/bazelbuild/bazel/releases/tag/8.9.0) | Backward compatibility | [Adapted launcher and evaluator](../versions/8.9.0) with static Unix JNI. Uses upstream symlink handling and project options. |
 | [9.4.0](https://github.com/bazelbuild/bazel/releases/tag/9.4.0) | Current release and bootstrap | Current overlays apply without fuzz. |
-| [10.0.0rc5](https://github.com/bazelbuild/bazel/releases/tag/10.0.0rc5) | Forward compatibility | Needs patch updates, including the split gRPC server and the macOS filesystem watcher. |
+| [10.0.0rc5](https://github.com/bazelbuild/bazel/releases/tag/10.0.0rc5) | Forward compatibility | [Adapted gRPC server, startup options and filesystem watcher](../versions/10.0.0rc5). Uses the stock JNI library during qualification. |
 
 Inspect the plan locally without downloading anything or starting CI.
 
@@ -33,18 +33,20 @@ python3 integration/native/release_matrix.py plan --expanded --line 10 --target 
 
 The default dispatch scope, `compare`, checks TruffleStar against each stock executable on Linux AMD64. It compares filegroup labels and sources in the catalog and package examples, follows symlinks and checks cycle and subpackage errors. The stock queries run in disposable workspaces. This test can pass before the corresponding Banda port exists.
 
-To qualify a single version or the full Linux matrix, choose one of these manual dispatches after the workflow is on main.
+All four stock comparisons [passed together](https://github.com/elide-dev/trufflestar/actions/runs/52140223068). Use a separate dispatch to build a native candidate. The Mac pool builds one version at a time. Only 9.4.0 is a published Preview 7 distribution.
 
 ```sh
 # Compare only, across all four pins.
 gh workflow run bazel-versions.yml --ref main -f enabled=true
 # Compare and build just the 9.x control on glibc AMD64.
 gh workflow run bazel-versions.yml --ref main -f enabled=true -f line=9 -f scope=linux-x86_64
+# Compare and build 8.x on Apple silicon.
+gh workflow run bazel-versions.yml --ref main -f enabled=true -f line=8 -f scope=macos-arm64
 # Four comparisons and twelve native jobs, at most two native jobs at once.
 gh workflow run bazel-versions.yml --ref main -f enabled=true -f line=all -f scope=all
 ```
 
-Each native job verifies the chosen source and stock binary, then checks the patches before downloading LLVM. If a patch fails, that job stops and the other versions continue. **Expect failures for the three unported versions.** The [Linux builder](../../../.github/workflows/build-linux.yml) uses 9.4.0 to compile TruffleStar. The selected release supplies the Bazel sources, server JAR, client build, training commands and stock reference. A successful job must pass the optimized EE build with fresh PGO, ThinLTO, package checks, rules_python and documentation extraction. Its seven-day artifact starts with `qualify-banda-<version>-`. Inspect the matching checksums, symbols, SBOM and report before considering a release.
+Each native job verifies the chosen source and stock binary, then checks the patches before downloading LLVM. If a patch fails, that job stops and the other versions continue. The [version overlays](../port.py) apply to private source copies. A successful patch check, launcher build or stock comparison alone does not qualify a native package. The [Linux builder](../../../.github/workflows/build-linux.yml) uses 9.4.0 to compile TruffleStar. The selected release supplies the Bazel sources, server JAR, client build, training commands and stock reference. A successful job must pass the optimized EE build with fresh PGO, ThinLTO, package checks, rules_python and documentation extraction. Its seven-day artifact starts with `qualify-banda-<version>-`. Inspect the matching checksums, symbols, SBOM and report before considering a release.
 
 For a local macOS ARM64 or Linux overlay check, use a fresh directory and the exact pin. This checks the current host's patch set only. Add `--static-musl` for the Linux AMD64 static variant.
 

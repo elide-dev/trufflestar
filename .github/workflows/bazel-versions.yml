@@ -13,10 +13,10 @@ on:
         default: all
         options: [all, '7', '8', '9', '10']
       scope:
-        description: Compare TruffleStar with stock on Linux AMD64 and optionally build Banda
+        description: Choose a native build after the stock comparisons. All covers Linux.
         type: choice
         default: compare
-        options: [compare, linux-x86_64, linux-arm64, linux-x86_64-musl, all]
+        options: [compare, linux-x86_64, linux-arm64, linux-x86_64-musl, macos-arm64, all]
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
           LINE: ${{ inputs.line }}
           SCOPE: ${{ inputs.scope }}
         run: |
-          if [[ "$SCOPE" == compare ]]; then SCOPE=all; fi
+          if [[ "$SCOPE" == compare || "$SCOPE" == macos-arm64 ]]; then SCOPE=all; fi
           plan=$(python3 integration/native/release_matrix.py plan --expanded --line "$LINE" --target "$SCOPE")
           echo "plan=$plan" >> "$GITHUB_OUTPUT"
 
@@ -69,7 +69,7 @@ jobs:
           tools/check-packages --stock-bazel "$RUNNER_TEMP/bin/bazel"
 
   native:
-    if: inputs.enabled && inputs.scope != 'compare'
+    if: inputs.enabled && inputs.scope != 'compare' && inputs.scope != 'macos-arm64'
     needs: plan
     strategy:
       fail-fast: false
@@ -80,3 +80,41 @@ jobs:
       bazel_version: ${{ matrix.version }}
       qualify_arm64: ${{ matrix.target == 'linux-arm64' }}
       static_musl: ${{ matrix.target == 'linux-x86_64-musl' }}
+
+  macos:
+    if: inputs.enabled && inputs.scope == 'macos-arm64'
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        version: ${{ fromJSON(needs.plan.outputs.plan).versions }}
+    runs-on: macos-arm64-cipool
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the native client and profiled server against the selected Bazel
+        shell: bash
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          export PATH="/opt/homebrew/bin:$PATH"
+          tools/upstream/bootstrap-ci macos-arm64 "$RUNNER_TEMP/qualify" --qualify "$VERSION"
+          cd "$RUNNER_TEMP/qualify/bin"
+          cp bazel-native.files/{symbols.tar.gz,build-report.html,sbom.json} .
+          shasum -a 256 bazel bazel-native symbols.tar.gz build-report.html sbom.json > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualify-banda-${{ matrix.version }}-darwin-arm64
+          path: |
+            ${{ runner.temp }}/qualify/bin/bazel
+            ${{ runner.temp }}/qualify/bin/bazel-native
+            ${{ runner.temp }}/qualify/bin/symbols.tar.gz
+            ${{ runner.temp }}/qualify/bin/build-report.html
+            ${{ runner.temp }}/qualify/bin/sbom.json
+            ${{ runner.temp }}/qualify/bin/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
