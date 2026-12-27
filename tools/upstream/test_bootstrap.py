@@ -56,6 +56,29 @@ class BootstrapTest(unittest.TestCase):
             (self.ci["jdk_home"](self.root, "macos-arm64") / "bin/java").is_file()
         )
 
+    def test_cosmo_compares_every_project_with_its_native_payload(self):
+        bench = Path(__file__).with_name("bench")
+        args = [
+            str(bench),
+            "--jdk",
+            "jdk",
+            "--banda",
+            "bazel",
+            "--output",
+            str(self.root / "trial"),
+            "--compare-cosmo",
+            "banda.com",
+            "--cosmo-sha256",
+            "a" * 64,
+        ]
+        with patch.object(sys, "path", list(sys.path)), patch.object(sys, "argv", args):
+            parsed = runpy.run_path(str(bench))["arguments"]()
+        self.assertIn("brotli", parsed.project_lanes)
+        self.assertIn("guice", parsed.project_lanes)
+        self.assertEqual(set(parsed.projects), set(parsed.project_lanes))
+        for lanes in parsed.project_lanes.values():
+            self.assertEqual(lanes, ["banda", "cosmo"])
+
     def test_linux_jdk_has_single_top_level_directory(self):
         def download(url, checksum, dest):
             with tarfile.open(dest, "w:gz") as out:

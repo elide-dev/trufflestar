@@ -13,7 +13,7 @@ esac
 [ -k /tmp ] || { echo 'Banda requires a sticky /tmp' >&2; exit 126; }
 dir=$(/usr/bin/mktemp -d /tmp/banda-ape.XXXXXXXXXX) || exit 126
 trap '/bin/rm -f "$dir/ape"; /bin/rmdir "$dir"' 0
-/bin/dd if="$file" of="$dir/ape" bs=1 skip="$off" count="$len" 2>/dev/null &&
+/bin/dd if="$file" of="$dir/ape" bs="$len" skip="$block" count=1 2>/dev/null &&
   /bin/chmod 500 "$dir/ape" || exit 126
 "$dir/ape" "$file" "$@"
 exit $?

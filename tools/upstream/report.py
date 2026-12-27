@@ -37,11 +37,11 @@ def paired(data, project, lane):
                 return [], "Kotlin class API mismatch"
         if reference["class_names"] != output["class_names"]:
             return [], "class names differ"
-        if (lane == "banda" or baseline == "elide-defaults") and reference[
+        if (lane in ("banda", "cosmo") or baseline == "elide-defaults") and reference[
             "class_bytes"
         ] != output["class_bytes"]:
             return [], "compiler class bytes differ"
-        if baseline == "elide-defaults":
+        if baseline in ("elide-defaults", "banda"):
             for phase in PHASES:
                 a, b = control["phases"][phase], variant["phases"][phase]
                 if (
@@ -91,9 +91,14 @@ def render(data, previous=None):
     host = config["host"]
     baseline = config.get("control", "stock")
     tuning = baseline == "elide-defaults"
-    origin = "Elide defaults" if tuning else "stock"
+    portable = baseline == "banda"
+    origin = {
+        "banda": "native Banda",
+        "elide-defaults": "Elide defaults",
+        "stock": "stock",
+    }[baseline]
     version = data["banda"]["version"]
-    if not tuning:
+    if baseline == "stock":
         version = f"{config['stock']['version']} vs {version}"
     comparable = (
         previous is not None
@@ -107,7 +112,12 @@ def render(data, previous=None):
         else f"{config['rounds']} paired rounds"
     )
     description = "Banda uses the stock compiler."
-    if tuning:
+    if portable:
+        description = (
+            "The Cosmo bundle runs via `/bin/sh` on each command, including verification and extraction. "
+            "The control executes its byte-identical native payload directly. Both use the same stock compilers."
+        )
+    elif tuning:
         description = "Both configurations use the same Banda and Elide binaries."
     elif any("elide" in lanes for lanes in config["lanes"].values()):
         description += " Banda + Elide uses the tuned workers."
@@ -186,11 +196,11 @@ def render(data, previous=None):
         for lane in config["lanes"][project]:
             if lane == baseline:
                 continue
-            title = (
-                "Tuned Elide"
-                if tuning
-                else ("Banda" if lane == "banda" else "Banda + Elide")
-            )
+            title = {
+                "cosmo": "Cosmo",
+                "banda": "Banda",
+                "elide": "Tuned Elide" if tuning else "Banda + Elide",
+            }[lane]
             pairs, error = paired(data, project, lane)
             if error:
                 errors.append(f"{project} / {title} — {error}")

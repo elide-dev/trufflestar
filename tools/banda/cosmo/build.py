@@ -99,6 +99,22 @@ def inputs(tag, directory, checksums, require_all):
     return assets
 
 
+def store_loader(archive, target, loader):
+    # Align a stored ZIP member to its own length. BSD and GNU dd can then
+    # seek and copy the exact executable in one block, including its signature.
+    entry = ZipInfo("loaders/" + target)
+    pad = ZipInfo("loaders/.pad-" + target)
+    pad.CRC = entry.CRC = 0  # FileHeader needs a value until writestr computes it.
+    position = archive.start_dir + len(pad.FileHeader()) + len(entry.FileHeader())
+    archive.writestr(pad, bytes(-position % len(loader)))
+    archive.writestr(entry, loader)
+    offset = entry.header_offset + len(entry.FileHeader())
+    block, remainder = divmod(offset, len(loader))
+    if remainder:
+        raise ValueError(f"Misaligned loader for {target}")
+    return block
+
+
 def compile_launcher(tools, work, assets):
     # SHA-256 verifies the release. The launcher uses Cosmopolitan's built-in
     # BLAKE2b-256 to recheck bytes as it extracts the selected executable.
@@ -153,11 +169,9 @@ def compile_launcher(tools, work, assets):
     with ZipFile(output, "a") as archive:
         for target, file in LOADERS.items():
             loader = ((work if target == "darwin-arm64" else tools) / file).read_bytes()
-            entry = ZipInfo("loaders/" + target)
-            archive.writestr(entry, loader)
-            offset = entry.header_offset + len(entry.FileHeader())
+            block = store_loader(archive, target, loader)
             token = f"@{target}_loader_position@"
-            assignment = f"off={offset};len={len(loader)}"
+            assignment = f"block={block};len={len(loader)}"
             if len(assignment) > len(token) or bootstrap.count(token) != 1:
                 raise ValueError(f"Invalid bootstrap slot for {target}")
             bootstrap = bootstrap.replace(token, assignment.ljust(len(token)))

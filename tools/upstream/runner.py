@@ -307,7 +307,7 @@ def profile(folder, workspace, base, prefix, options, spec, label, env):
 def trial(args, name, lane, index, *, installed=None):
     spec = PROJECTS[name]
     compiled = "archive" in spec
-    if compiled and lane not in ("banda", "stock"):
+    if compiled and lane not in ("banda", "stock", "cosmo"):
         raise ValueError("Native projects require the host C/C++ compiler")
     folder = args.output / "local" / f"{name}-{index}-{lane}"
     folder.mkdir(parents=True)
@@ -326,7 +326,10 @@ def trial(args, name, lane, index, *, installed=None):
         use_elide = lane in ("elide", "elide-defaults")
         workspace = prepare(work, archive, spec, use_elide, tuned=tuned)
         binary = args.stock if lane == "stock" else args.banda
-        prefix = [str(binary), "--ignore_all_rc_files", f"--output_base={base}"]
+        prefix = (
+            ["/bin/sh", str(args.compare_cosmo)] if lane == "cosmo" else [str(binary)]
+        )
+        prefix.extend(["--ignore_all_rc_files", f"--output_base={base}"])
         if lane != "stock" and args.first_tier_threshold is not None:
             prefix.append(
                 "--host_jvm_args=-Dpolyglot.engine.FirstTierCompilationThreshold="

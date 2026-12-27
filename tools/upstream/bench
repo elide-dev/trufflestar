@@ -54,6 +54,13 @@ def arguments():
     )
     group = p.add_mutually_exclusive_group()
     group.add_argument(
+        "--compare-cosmo",
+        type=Path,
+        help="Compare a verified APE with its native Banda payload",
+    )
+    p.add_argument("--cosmo-sha256", help="Trusted SHA-256 of the complete APE")
+    p.add_argument("--checksums", type=Path, help="Banda release checksum manifest")
+    group.add_argument(
         "--compare-workers",
         action="store_true",
         help="Compare Elide toolchain defaults with the tuned workers on the same Banda binary",
@@ -106,15 +113,24 @@ def arguments():
     )
     if not args.projects:
         p.error("No matching projects")
-    args.lanes = (
-        ["elide-defaults", "elide"]
-        if args.compare_workers
-        else ["stock", *dict.fromkeys(args.candidates or runner.LANES[1:])]
-    )
-    if not args.compare_workers and not args.stock:
-        p.error("--stock is required unless comparing Elide workers")
+    if args.compare_cosmo:
+        if not args.cosmo_sha256 or args.first_tier_threshold is not None:
+            p.error(
+                "Cosmo requires --cosmo-sha256 and the release compilation settings"
+            )
+        args.lanes = ["banda", "cosmo"]
+    elif args.cosmo_sha256 or args.checksums:
+        p.error("--cosmo-sha256 and --checksums require --compare-cosmo")
+    elif args.compare_workers:
+        args.lanes = ["elide-defaults", "elide"]
+    else:
+        if not args.stock:
+            p.error("--stock is required for a stock comparison")
+        args.lanes = ["stock", *dict.fromkeys(args.candidates or runner.LANES[1:])]
     args.project_lanes = {
-        k: ["stock", "banda"] if "archive" in runner.PROJECTS[k] else args.lanes
+        k: ["stock", "banda"]
+        if not args.compare_cosmo and "archive" in runner.PROJECTS[k]
+        else args.lanes
         for k in args.projects
     }
     if args.install_elide_once and not any(
@@ -141,6 +157,20 @@ def metadata(args):
         raise SystemExit("Use a native macOS ARM64 or Linux AMD64 host")
     if "stock" in args.lanes and digest(args.stock) != PINS[BOOTSTRAP]["sha256"][host]:
         raise SystemExit(f"Expected the pinned stock Bazel {BOOTSTRAP} executable")
+    bundle = None
+    if args.compare_cosmo:
+        from banda.cosmo.bench import verify
+
+        bundle = verify(
+            args.banda,
+            args.compare_cosmo,
+            "v" + LABEL,
+            args.checksums,
+            args.cosmo_sha256,
+            host,
+        )
+        if command("/bin/sh", args.compare_cosmo, "--version") != "bazel " + LABEL:
+            raise SystemExit("Cosmo returned the wrong release label")
     release = dict(
         line.split("=", 1)
         for line in (args.jdk / "release").read_text().splitlines()
@@ -162,6 +192,7 @@ def metadata(args):
             "rss_scope": "bazel-server",
             "banda_first_tier_threshold": args.first_tier_threshold,
             "control": args.lanes[0],
+            "cosmo_sha256": bundle,
             "install_elide_once": args.install_elide_once,
             "protocol": {
                 name: digest(ROOT / "tools/upstream" / name)

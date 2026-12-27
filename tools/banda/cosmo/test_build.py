@@ -9,7 +9,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import check
-from build import inputs, LICENSES
+from build import inputs, LICENSES, store_loader
 
 
 def elf(machine):
@@ -52,6 +52,19 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(self.read()["banda/linux-x86_64"], self.binary.read_bytes())
         with self.assertRaisesRegex(ValueError, "windows-arm64"):
             self.read(require_all=True)
+
+    def test_loader_is_one_exact_block_inside_a_self_extracting_archive(self):
+        path = self.root / "bundle.com"
+        path.write_bytes(b"launcher" * 127)
+        with ZipFile(path, "a") as archive:
+            for i, size in enumerate((9072, 9249, 38696)):
+                target = f"host-{i}"
+                payload = bytes([i + 1]) * size
+                block = store_loader(archive, target, payload)
+                self.assertEqual(archive.read("loaders/" + target), payload)
+                with path.open("rb") as stream:
+                    stream.seek(block * size)
+                    self.assertEqual(stream.read(size), payload)
 
     def test_wrong_target(self):
         for options in (dict(client=183), dict(server=183)):

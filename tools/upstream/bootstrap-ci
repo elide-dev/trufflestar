@@ -146,6 +146,8 @@ def main():
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--suite", choices=("all", "jvm", "native"), default="all")
     parser.add_argument("--first-tier-threshold", type=int)
+    parser.add_argument("--compare-cosmo", type=Path)
+    parser.add_argument("--cosmo-sha256")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--release", help="Use the published binaries pinned on main")
     mode.add_argument(
@@ -154,6 +156,12 @@ def main():
         help="Build and verify a macOS candidate without benchmarking",
     )
     args = parser.parse_args()
+    if bool(args.compare_cosmo) != bool(args.cosmo_sha256) or (
+        args.compare_cosmo and (not args.release or args.first_tier_threshold)
+    ):
+        parser.error(
+            "Cosmo requires --release, --compare-cosmo, --cosmo-sha256 and default settings"
+        )
     host, _, _, triple, codspeed_sha = TOOLS[args.platform]
     if release_matrix.host_name() != host:
         parser.error(f"Expected a native {host} host")
@@ -228,6 +236,17 @@ def main():
         )
     if args.previous:
         command.extend(["--previous", args.previous.resolve(strict=True)])
+    if args.compare_cosmo:
+        command.extend(
+            [
+                "--compare-cosmo",
+                args.compare_cosmo.resolve(strict=True),
+                "--cosmo-sha256",
+                args.cosmo_sha256,
+                "--checksums",
+                work / args.release / "SHA256SUMS",
+            ]
+        )
     subprocess.run(command, check=True)
 
 

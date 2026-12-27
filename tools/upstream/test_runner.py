@@ -224,6 +224,24 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(errors)
         self.assertNotIn("Targets ahead", summary)
 
+    def test_cosmo_pairs_against_native_payload_and_checks_compiler_parity(self):
+        config = self.data["config"]
+        config.update(control="banda", stock=None, lanes={"x": ["banda", "cosmo"]})
+        for row in self.data["trials"]:
+            row["lane"] = "banda" if row["lane"] == "stock" else "cosmo"
+            for phase in row["phases"].values():
+                phase.update(routes={}, target_routes={})
+        summary, errors = report.render(self.data)
+        self.assertFalse(errors)
+        self.assertIn("native Banda → candidate", summary)
+        self.assertIn("| Cosmo | warm | 1/1 |", summary)
+        self.assertNotIn("Banda + Elide", summary)
+        candidate = self.data["trials"][1]
+        candidate["phases"]["warm"]["routes"]["elide"] = 1
+        self.assertIn("compiler routes differ", report.render(self.data)[1][0])
+        candidate["output"]["class_bytes"] = "different"
+        self.assertIn("compiler class bytes differ", report.render(self.data)[1][0])
+
     def test_threshold_experiment_does_not_trend_against_defaults(self):
         prior = copy.deepcopy(self.data)
         self.data["config"]["banda_first_tier_threshold"] = 5000
