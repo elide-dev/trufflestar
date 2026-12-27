@@ -1,0 +1,23 @@
+--- a/src/main/java/com/google/devtools/build/lib/skyframe/IncrementalPackageRoots.java
++++ b/src/main/java/com/google/devtools/build/lib/skyframe/IncrementalPackageRoots.java
+@@ -60,9 +60,9 @@
+  * <p>This class is also in charge of planting the necessary symlinks.
+  */
+ public class IncrementalPackageRoots implements PackageRoots {
+-  // This work is I/O bound: set the parallelism to something similar to the default number of
+-  // loading threads.
+-  private static final int SYMLINK_PLANTING_PARALLELISM = 200;
++  // This pool is created for each build, even when the execroot is already up to date.
++  // Keep I/O parallel and bound the cost of starting workers for short package checks.
++  private static final int MAX_SYMLINK_PLANTERS = 8;
+
+   // We only keep track of PackageIdentifier from external repos here as a memory optimization:
+   // packages belong to the main repository all share the same root, which is singleSourceRoot.
+@@ -114,6 +114,6 @@
+     this.symlinkPlantingPool =
+         MoreExecutors.listeningDecorator(
+             Executors.newFixedThreadPool(
+-                SYMLINK_PLANTING_PARALLELISM,
++                Math.min(MAX_SYMLINK_PLANTERS, Runtime.getRuntime().availableProcessors()),
+                 new ThreadFactoryBuilder().setNameFormat("Non-eager Symlink planter %d").build()));
+   }

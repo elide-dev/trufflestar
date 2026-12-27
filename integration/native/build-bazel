@@ -75,6 +75,7 @@ def extract(archive, fork, *, bemo=False, strict=False):
                 HERE / "filesystem.patch",
                 HERE / "disk-cache.patch",
                 HERE / "action_cache.patch",
+                HERE / "symlink_threads.patch",
             ]
             if TUNE_SKYFRAME_AND_CACHE
             else []
@@ -285,6 +286,7 @@ def compile_server(
                 lib / "remote/disk/DiskCacheClient.java",
                 lib / "buildtool/BuildRequestOptions.java",
                 lib / "util/PersistentMap.java",
+                lib / "skyframe/IncrementalPackageRoots.java",
             ]
         )
     if not WINDOWS:
@@ -350,6 +352,9 @@ def compile_server(
     if TUNE_SKYFRAME_AND_CACHE:
         checks["ActionCacheJournalTest.java"] = (
             "com.google.devtools.build.lib.util.ActionCacheJournalTest"
+        )
+        checks["SymlinkThreadsTest.java"] = (
+            "com.google.devtools.build.lib.skyframe.SymlinkThreadsTest"
         )
         checks["FilesystemThreadsTest.java"] = (
             "dev.trufflestar.bazel.FilesystemThreadsTest"
