@@ -1,0 +1,2028 @@
+{
+  "date": "2026-12-27",
+  "revision": "0e32dbf707b82f3510002c1f1fbeff371e028650",
+  "banda_source": "370c382eec948bf5139a42a69e3f511091e5a30a",
+  "banda": {
+    "version": "bazel 9.4.0-trufflestar.7",
+    "sha256": "f7b475cad84cbdce2ae70481571fd93b81163ca87a96af81050bf6bc6782a3d6"
+  },
+  "config": {
+    "schema": 2,
+    "control": "elide-defaults",
+    "install_elide_once": true,
+    "protocol": {
+      "runner.py": "b855ff0e30d43c6f3812c6cf4b5ca1e389ba38da4e85658bc8e4e2c93f730541",
+      "metrics.py": "514b115198d976f10d179c9468f185e5a58fc174730f6686b48dc2d3d1e3840b",
+      "invoke": "3409e4100877d68bd76530663a2d8e0e6031a26c85ccf2fd6af54fcbe03ea086",
+      "stack.py": "a336d55f2d4a18cd5d0f7e5507d819bd0dfbf4b309e34b6b413081f046f2d93c",
+      "workers.bzl": "799121cd0131f74b594772c3b47ef263d12457bf4f57a4fbf450cead705fbf95",
+      "kotlin.py": "8aa312461746516f239cf51ed62f5df8f9425d94ca31244f776af908da34a982",
+      "../bench_metrics.py": "5dbfdc0dbc930d54ecf1f5282e6bbf2916bac00b8d2e2b68ae71e90d4c62fc2c"
+    },
+    "host": {
+      "platform": "darwin-arm64",
+      "cpu": "Apple M5 Max",
+      "kernel": "25.6.0",
+      "cores": 18
+    },
+    "jdk": "25.0.2+10-69",
+    "kotlin_language_api": "2.2",
+    "kotlin_jvm_target": "1.8",
+    "stock": null,
+    "codspeed": "5.8.3",
+    "jobs": 4,
+    "rounds": 3,
+    "overlay": {
+      "rules_elide": "b597d600ccdcdf442e12ff70f67da2102cfd4cb9",
+      "worker_protobuf_sha256": {
+        "4.36.2": "0773e72eaf375e1285df330575bfec5bda5da674d544d0e142a17f89c8f754da",
+        "4.37.1": "fd095d0dfc1823c6278def082433c7d644def7518d81f033f13592b1e3c143b3"
+      },
+      "rules_elide_sha256": "194a7685cb2a3fc1d16ed677f0e9c5303063106efa71758488d90bfd40f95156",
+      "elide": "1.7.0-rc.3",
+      "elide_tgz_sha256": {
+        "linux_amd64": "c99938b7e4dcca92a4294e3daa265625d16a97d222bcd388843412930875b103",
+        "linux_arm64": "731d7a0d270a412f613e79d7fa95b97d85b7f1623a1e1a1d03f3e2f269b0aaae",
+        "macos_arm64": "c73f678f8f9d8ad8fdfc16b19f7f5882253e1ed6318fecc890bb7b077ddaf76e"
+      },
+      "google_bazel_common_rules_jvm_external": "7.3"
+    },
+    "projects": {
+      "dagger": {
+        "repo": "google/dagger",
+        "rev": "6d328d76a9a01a08dd4b95ec75871b0f54a0596e",
+        "sha256": "3913cf66929caabeb70fc7b9a66219379a9608b0a09c5a652a72f383d9eb1876",
+        "java": 11,
+        "target": "//hilt-compiler/main/java/dagger/hilt/processor/internal/root/ir:ir",
+        "edit": "hilt-compiler/main/java/dagger/hilt/processor/internal/root/ir/AggregatedRootIrValidator.kt",
+        "jar": "hilt-compiler/main/java/dagger/hilt/processor/internal/root/ir/ir.jar",
+        "mnemonic": "KotlinCompile",
+        "flags": [
+          "--javacopt=-Xlint:-options",
+          "--@rules_java//toolchains:incompatible_language_version_bootclasspath",
+          "--incompatible_disable_autoloads_in_main_repo=false",
+          "--incompatible_autoload_externally=+aar_import",
+          "--extra_toolchains=//tools/toolchains:dagger_kotlin_toolchain"
+        ]
+      },
+      "flogger": {
+        "repo": "google/flogger",
+        "rev": "1861ca553a7e4a595143f6daf93eb906771ad20c",
+        "sha256": "745acf8f75cd591a3a2b4d329010c5b1ced6882460106e6b26c295f217342fec",
+        "java": 8,
+        "target": "//google:flogger",
+        "edit": "google/src/main/java/com/google/common/flogger/GoogleLogger.java",
+        "jar": "google/libflogger.jar",
+        "flags": [
+          "--javacopt=-Xlint:-options",
+          "--@rules_java//toolchains:incompatible_language_version_bootclasspath"
+        ]
+      }
+    },
+    "lanes": {
+      "dagger": [
+        "elide-defaults",
+        "elide"
+      ],
+      "flogger": [
+        "elide-defaults",
+        "elide"
+      ]
+    }
+  },
+  "trials": [
+    {
+      "project": "dagger",
+      "lane": "elide-defaults",
+      "round": 1,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 9000129625,
+          "server_peak_rss": 1202651136,
+          "tree_peak_rss": 3226435584,
+          "server_end_rss": 1201143808,
+          "samples": 690,
+          "max_gap_ns": 15818959,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 72,
+          "non_status_actions": 71,
+          "analysis_ms": 255,
+          "execution_ms": 5861,
+          "critical_path": "5.090956500s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1280336
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260496
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 360064
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 32
+            }
+          ],
+          "javac": 7,
+          "kotlin": 1,
+          "digest": "f9bce7f0204f38de33734a8abfc930e1b537ba24bef79dca4fb7b0c3fb1fb6f4"
+        },
+        "warm": {
+          "elapsed_ns": 297172625,
+          "server_peak_rss": 1202913280,
+          "tree_peak_rss": 3274948608,
+          "server_end_rss": 1202749440,
+          "samples": 23,
+          "max_gap_ns": 15357958,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 3,
+          "non_status_actions": 2,
+          "analysis_ms": 4,
+          "execution_ms": 247,
+          "critical_path": "0.245866875s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1280336
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260496
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 360064
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 32
+            }
+          ],
+          "javac": 0,
+          "kotlin": 1,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        },
+        "hot": {
+          "elapsed_ns": 46286334,
+          "server_peak_rss": 1204879360,
+          "tree_peak_rss": 3272654848,
+          "server_end_rss": 1204879360,
+          "samples": 3,
+          "max_gap_ns": 14957458,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 4,
+          "execution_ms": 0,
+          "critical_path": "0.000452333s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1280336
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260496
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 360064
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 32
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        }
+      },
+      "output": {
+        "classes": 26,
+        "class_names": "241855ffc61389cff9703b3aa69dbd309903fec38d4fcaa26f1db6174887996e",
+        "class_bytes": "00afc248101db07d8ea9f756fa828f7b20c31a03125d26651314cc2287e2701e",
+        "api": "40d9e77e144b23d9e00318760b46beb89405d0e05955edd2e783f91e272dc38d"
+      },
+      "routes": {
+        "elide": 2,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "dagger",
+      "lane": "elide",
+      "round": 1,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 7003261458,
+          "server_peak_rss": 1089224704,
+          "tree_peak_rss": 2169962496,
+          "server_end_rss": 1088552960,
+          "samples": 535,
+          "max_gap_ns": 15876375,
+          "elide_javac_ms": [],
+          "worker_runtime": {
+            "@@rules_elide+//elide/kotlin/builder/proto:deps_proto": "4.36.2",
+            "@@rules_elide+//elide/kotlin/builder/proto:worker_protocol_proto": "4.36.2"
+          },
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 44,
+          "non_status_actions": 43,
+          "analysis_ms": 259,
+          "execution_ms": 3937,
+          "critical_path": "3.462978208s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 361744
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 259808
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 358016
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 32
+            }
+          ],
+          "javac": 5,
+          "kotlin": 1,
+          "digest": "f9bce7f0204f38de33734a8abfc930e1b537ba24bef79dca4fb7b0c3fb1fb6f4"
+        },
+        "warm": {
+          "elapsed_ns": 288078583,
+          "server_peak_rss": 1089732608,
+          "tree_peak_rss": 2212446208,
+          "server_end_rss": 1089683456,
+          "samples": 22,
+          "max_gap_ns": 15450416,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 3,
+          "non_status_actions": 2,
+          "analysis_ms": 4,
+          "execution_ms": 239,
+          "critical_path": "0.238365084s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 361744
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 259808
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 358016
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 32
+            }
+          ],
+          "javac": 0,
+          "kotlin": 1,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        },
+        "hot": {
+          "elapsed_ns": 59966250,
+          "server_peak_rss": 1093697536,
+          "tree_peak_rss": 2170830848,
+          "server_end_rss": 1093697536,
+          "samples": 5,
+          "max_gap_ns": 15460167,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 7,
+          "execution_ms": 1,
+          "critical_path": "0.000619542s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 361744
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 259808
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 358016
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 32
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        }
+      },
+      "output": {
+        "classes": 26,
+        "class_names": "241855ffc61389cff9703b3aa69dbd309903fec38d4fcaa26f1db6174887996e",
+        "class_bytes": "00afc248101db07d8ea9f756fa828f7b20c31a03125d26651314cc2287e2701e",
+        "api": "40d9e77e144b23d9e00318760b46beb89405d0e05955edd2e783f91e272dc38d"
+      },
+      "routes": {
+        "elide": 2,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "flogger",
+      "lane": "elide",
+      "round": 1,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 7055468875,
+          "server_peak_rss": 1076756480,
+          "tree_peak_rss": 3426140160,
+          "server_end_rss": 1075314688,
+          "samples": 534,
+          "max_gap_ns": 16643250,
+          "elide_javac_ms": [
+            {
+              "compile": 41,
+              "outputs_deps": 5
+            },
+            {
+              "compile": 49,
+              "outputs_deps": 0
+            },
+            {
+              "compile": 87,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 104,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 256,
+              "outputs_deps": 11
+            }
+          ],
+          "worker_runtime": {
+            "@@rules_elide+//elide/kotlin/builder/proto:worker_protocol_proto": "4.36.2",
+            "@@rules_elide+//elide/kotlin/builder/proto:deps_proto": "4.36.2"
+          },
+          "routes": {
+            "elide": 5,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 66,
+          "non_status_actions": 65,
+          "analysis_ms": 271,
+          "execution_ms": 4013,
+          "critical_path": "3.349945540s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 482288
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260304
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 182336
+            }
+          ],
+          "javac": 12,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "warm": {
+          "elapsed_ns": 178791125,
+          "server_peak_rss": 1077362688,
+          "tree_peak_rss": 2095087616,
+          "server_end_rss": 1076953088,
+          "samples": 14,
+          "max_gap_ns": 15486208,
+          "elide_javac_ms": [
+            {
+              "compile": 89,
+              "outputs_deps": 0
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 2,
+          "non_status_actions": 1,
+          "analysis_ms": 4,
+          "execution_ms": 94,
+          "critical_path": "0.093553458s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 482288
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260288
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 251568
+            }
+          ],
+          "javac": 1,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "hot": {
+          "elapsed_ns": 54579958,
+          "server_peak_rss": 1081114624,
+          "tree_peak_rss": 2099118080,
+          "server_end_rss": 1081114624,
+          "samples": 4,
+          "max_gap_ns": 13930417,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 7,
+          "execution_ms": 0,
+          "critical_path": "0.002364958s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 482288
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260288
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 251568
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        }
+      },
+      "output": {
+        "classes": 8,
+        "class_names": "c5b1c78607c4095c824ca1573b527a5ee6716d58e35536e8a0432858f56eeadf",
+        "class_bytes": "a4318ecca897171d6e1a7e1f86a1350f4cdd1fd03c5d1e5291fd4164d2141795"
+      },
+      "routes": {
+        "elide": 6,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "flogger",
+      "lane": "elide-defaults",
+      "round": 1,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 8539489416,
+          "server_peak_rss": 1085915136,
+          "tree_peak_rss": 2790162432,
+          "server_end_rss": 1084588032,
+          "samples": 642,
+          "max_gap_ns": 19341125,
+          "elide_javac_ms": [
+            {
+              "compile": 31,
+              "outputs_deps": 6
+            },
+            {
+              "compile": 31,
+              "outputs_deps": 6
+            },
+            {
+              "compile": 27,
+              "outputs_deps": 2
+            },
+            {
+              "compile": 91,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 239,
+              "outputs_deps": 12
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 5,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 95,
+          "non_status_actions": 94,
+          "analysis_ms": 277,
+          "execution_ms": 5470,
+          "critical_path": "5.282425999s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 699952
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 261696
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 352176
+            }
+          ],
+          "javac": 14,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "warm": {
+          "elapsed_ns": 203312833,
+          "server_peak_rss": 1088143360,
+          "tree_peak_rss": 2493464576,
+          "server_end_rss": 1088012288,
+          "samples": 15,
+          "max_gap_ns": 15432958,
+          "elide_javac_ms": [
+            {
+              "compile": 99,
+              "outputs_deps": 1
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 2,
+          "non_status_actions": 1,
+          "analysis_ms": 8,
+          "execution_ms": 106,
+          "critical_path": "0.105206s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 699952
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 261680
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 408848
+            }
+          ],
+          "javac": 1,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "hot": {
+          "elapsed_ns": 49501458,
+          "server_peak_rss": 1088602112,
+          "tree_peak_rss": 2491973632,
+          "server_end_rss": 1088602112,
+          "samples": 5,
+          "max_gap_ns": 14288084,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 4,
+          "execution_ms": 0,
+          "critical_path": "0.000439417s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 699952
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 261680
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 408848
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        }
+      },
+      "output": {
+        "classes": 8,
+        "class_names": "c5b1c78607c4095c824ca1573b527a5ee6716d58e35536e8a0432858f56eeadf",
+        "class_bytes": "a4318ecca897171d6e1a7e1f86a1350f4cdd1fd03c5d1e5291fd4164d2141795"
+      },
+      "routes": {
+        "elide": 6,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "dagger",
+      "lane": "elide",
+      "round": 2,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 7127408250,
+          "server_peak_rss": 1100464128,
+          "tree_peak_rss": 2192179200,
+          "server_end_rss": 1100464128,
+          "samples": 550,
+          "max_gap_ns": 17641375,
+          "elide_javac_ms": [],
+          "worker_runtime": {
+            "@@rules_elide+//elide/kotlin/builder/proto:deps_proto": "4.36.2",
+            "@@rules_elide+//elide/kotlin/builder/proto:worker_protocol_proto": "4.36.2"
+          },
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 44,
+          "non_status_actions": 43,
+          "analysis_ms": 316,
+          "execution_ms": 4018,
+          "critical_path": "3.503258666s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 369152
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 259808
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 359632
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 32
+            }
+          ],
+          "javac": 5,
+          "kotlin": 1,
+          "digest": "f9bce7f0204f38de33734a8abfc930e1b537ba24bef79dca4fb7b0c3fb1fb6f4"
+        },
+        "warm": {
+          "elapsed_ns": 376696875,
+          "server_peak_rss": 1100775424,
+          "tree_peak_rss": 2232025088,
+          "server_end_rss": 1078231040,
+          "samples": 30,
+          "max_gap_ns": 15356292,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 3,
+          "non_status_actions": 2,
+          "analysis_ms": 6,
+          "execution_ms": 279,
+          "critical_path": "0.278128626s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 298288
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 106912
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 337728
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 77520
+            }
+          ],
+          "javac": 0,
+          "kotlin": 1,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        },
+        "hot": {
+          "elapsed_ns": 56681917,
+          "server_peak_rss": 1078411264,
+          "tree_peak_rss": 1871888384,
+          "server_end_rss": 1078280192,
+          "samples": 4,
+          "max_gap_ns": 15300167,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 4,
+          "execution_ms": 0,
+          "critical_path": "0.000601917s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 298288
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 106912
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 337728
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 77520
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        }
+      },
+      "output": {
+        "classes": 26,
+        "class_names": "241855ffc61389cff9703b3aa69dbd309903fec38d4fcaa26f1db6174887996e",
+        "class_bytes": "00afc248101db07d8ea9f756fa828f7b20c31a03125d26651314cc2287e2701e",
+        "api": "40d9e77e144b23d9e00318760b46beb89405d0e05955edd2e783f91e272dc38d"
+      },
+      "routes": {
+        "elide": 2,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "dagger",
+      "lane": "elide-defaults",
+      "round": 2,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 10064799375,
+          "server_peak_rss": 1150828544,
+          "tree_peak_rss": 2445230080,
+          "server_end_rss": 1055031296,
+          "samples": 771,
+          "max_gap_ns": 18998458,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 72,
+          "non_status_actions": 71,
+          "analysis_ms": 319,
+          "execution_ms": 6933,
+          "critical_path": "5.968146418s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 629264
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 257920
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 356112
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 69344
+            }
+          ],
+          "javac": 7,
+          "kotlin": 1,
+          "digest": "f9bce7f0204f38de33734a8abfc930e1b537ba24bef79dca4fb7b0c3fb1fb6f4"
+        },
+        "warm": {
+          "elapsed_ns": 332708041,
+          "server_peak_rss": 1062518784,
+          "tree_peak_rss": 2468511744,
+          "server_end_rss": 1059307520,
+          "samples": 25,
+          "max_gap_ns": 15474625,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 3,
+          "non_status_actions": 2,
+          "analysis_ms": 5,
+          "execution_ms": 268,
+          "critical_path": "0.267144458s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 629264
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 257920
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 356112
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 69344
+            }
+          ],
+          "javac": 0,
+          "kotlin": 1,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        },
+        "hot": {
+          "elapsed_ns": 45904041,
+          "server_peak_rss": 1062322176,
+          "tree_peak_rss": 2466906112,
+          "server_end_rss": 1062322176,
+          "samples": 4,
+          "max_gap_ns": 15504333,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 4,
+          "execution_ms": 0,
+          "critical_path": "0.000428417s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 629264
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 257920
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 356112
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 69344
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        }
+      },
+      "output": {
+        "classes": 26,
+        "class_names": "241855ffc61389cff9703b3aa69dbd309903fec38d4fcaa26f1db6174887996e",
+        "class_bytes": "00afc248101db07d8ea9f756fa828f7b20c31a03125d26651314cc2287e2701e",
+        "api": "40d9e77e144b23d9e00318760b46beb89405d0e05955edd2e783f91e272dc38d"
+      },
+      "routes": {
+        "elide": 2,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "flogger",
+      "lane": "elide-defaults",
+      "round": 2,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 9553560333,
+          "server_peak_rss": 980926464,
+          "tree_peak_rss": 3161849856,
+          "server_end_rss": 980090880,
+          "samples": 727,
+          "max_gap_ns": 18034291,
+          "elide_javac_ms": [
+            {
+              "compile": 33,
+              "outputs_deps": 8
+            },
+            {
+              "compile": 33,
+              "outputs_deps": 8
+            },
+            {
+              "compile": 33,
+              "outputs_deps": 2
+            },
+            {
+              "compile": 103,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 249,
+              "outputs_deps": 14
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 5,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 95,
+          "non_status_actions": 94,
+          "analysis_ms": 346,
+          "execution_ms": 6445,
+          "critical_path": "5.378473125s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 693504
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 261888
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 327600
+            }
+          ],
+          "javac": 14,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "warm": {
+          "elapsed_ns": 205721792,
+          "server_peak_rss": 981483520,
+          "tree_peak_rss": 2431090688,
+          "server_end_rss": 981123072,
+          "samples": 16,
+          "max_gap_ns": 15284666,
+          "elide_javac_ms": [
+            {
+              "compile": 107,
+              "outputs_deps": 1
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 2,
+          "non_status_actions": 1,
+          "analysis_ms": 5,
+          "execution_ms": 112,
+          "critical_path": "0.111284166s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 693504
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 261872
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 459088
+            }
+          ],
+          "javac": 1,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "hot": {
+          "elapsed_ns": 69427500,
+          "server_peak_rss": 985071616,
+          "tree_peak_rss": 2433482752,
+          "server_end_rss": 985071616,
+          "samples": 5,
+          "max_gap_ns": 15391167,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 8,
+          "execution_ms": 0,
+          "critical_path": "0.000535292s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 693504
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 261872
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 459088
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        }
+      },
+      "output": {
+        "classes": 8,
+        "class_names": "c5b1c78607c4095c824ca1573b527a5ee6716d58e35536e8a0432858f56eeadf",
+        "class_bytes": "a4318ecca897171d6e1a7e1f86a1350f4cdd1fd03c5d1e5291fd4164d2141795"
+      },
+      "routes": {
+        "elide": 6,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "flogger",
+      "lane": "elide",
+      "round": 2,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 7355239375,
+          "server_peak_rss": 1101299712,
+          "tree_peak_rss": 3331801088,
+          "server_end_rss": 1100267520,
+          "samples": 565,
+          "max_gap_ns": 18371875,
+          "elide_javac_ms": [
+            {
+              "compile": 38,
+              "outputs_deps": 6
+            },
+            {
+              "compile": 46,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 93,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 114,
+              "outputs_deps": 2
+            },
+            {
+              "compile": 291,
+              "outputs_deps": 12
+            }
+          ],
+          "worker_runtime": {
+            "@@rules_elide+//elide/kotlin/builder/proto:deps_proto": "4.36.2",
+            "@@rules_elide+//elide/kotlin/builder/proto:worker_protocol_proto": "4.36.2"
+          },
+          "routes": {
+            "elide": 5,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 66,
+          "non_status_actions": 65,
+          "analysis_ms": 285,
+          "execution_ms": 4003,
+          "critical_path": "3.558080501s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 460880
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260400
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 182576
+            }
+          ],
+          "javac": 12,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "warm": {
+          "elapsed_ns": 199752958,
+          "server_peak_rss": 1101643776,
+          "tree_peak_rss": 2098200576,
+          "server_end_rss": 1101463552,
+          "samples": 17,
+          "max_gap_ns": 15046834,
+          "elide_javac_ms": [
+            {
+              "compile": 97,
+              "outputs_deps": 0
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 2,
+          "non_status_actions": 1,
+          "analysis_ms": 7,
+          "execution_ms": 103,
+          "critical_path": "0.102089625s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 460880
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260400
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 251952
+            }
+          ],
+          "javac": 1,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "hot": {
+          "elapsed_ns": 51178875,
+          "server_peak_rss": 1101955072,
+          "tree_peak_rss": 2098528256,
+          "server_end_rss": 1101955072,
+          "samples": 4,
+          "max_gap_ns": 11793833,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 4,
+          "execution_ms": 0,
+          "critical_path": "0.000509875s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 460880
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260400
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 251952
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        }
+      },
+      "output": {
+        "classes": 8,
+        "class_names": "c5b1c78607c4095c824ca1573b527a5ee6716d58e35536e8a0432858f56eeadf",
+        "class_bytes": "a4318ecca897171d6e1a7e1f86a1350f4cdd1fd03c5d1e5291fd4164d2141795"
+      },
+      "routes": {
+        "elide": 6,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "dagger",
+      "lane": "elide-defaults",
+      "round": 3,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 9636115875,
+          "server_peak_rss": 1081458688,
+          "tree_peak_rss": 2892529664,
+          "server_end_rss": 1081458688,
+          "samples": 734,
+          "max_gap_ns": 18672292,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 72,
+          "non_status_actions": 71,
+          "analysis_ms": 321,
+          "execution_ms": 6463,
+          "critical_path": "5.543559959s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1063872
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 268320
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 360352
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 65392
+            }
+          ],
+          "javac": 7,
+          "kotlin": 1,
+          "digest": "f9bce7f0204f38de33734a8abfc930e1b537ba24bef79dca4fb7b0c3fb1fb6f4"
+        },
+        "warm": {
+          "elapsed_ns": 372823083,
+          "server_peak_rss": 1084866560,
+          "tree_peak_rss": 2941960192,
+          "server_end_rss": 1081769984,
+          "samples": 29,
+          "max_gap_ns": 15377125,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 3,
+          "non_status_actions": 2,
+          "analysis_ms": 7,
+          "execution_ms": 292,
+          "critical_path": "0.290962333s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1063872
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 268320
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 360352
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 65392
+            }
+          ],
+          "javac": 0,
+          "kotlin": 1,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        },
+        "hot": {
+          "elapsed_ns": 63294167,
+          "server_peak_rss": 1084211200,
+          "tree_peak_rss": 2943942656,
+          "server_end_rss": 1084211200,
+          "samples": 5,
+          "max_gap_ns": 13906000,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 7,
+          "execution_ms": 0,
+          "critical_path": "0.000602375s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1063872
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 268320
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 360352
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 65392
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        }
+      },
+      "output": {
+        "classes": 26,
+        "class_names": "241855ffc61389cff9703b3aa69dbd309903fec38d4fcaa26f1db6174887996e",
+        "class_bytes": "00afc248101db07d8ea9f756fa828f7b20c31a03125d26651314cc2287e2701e",
+        "api": "40d9e77e144b23d9e00318760b46beb89405d0e05955edd2e783f91e272dc38d"
+      },
+      "routes": {
+        "elide": 2,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "dagger",
+      "lane": "elide",
+      "round": 3,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 6911120709,
+          "server_peak_rss": 1203650560,
+          "tree_peak_rss": 2258485248,
+          "server_end_rss": 1202634752,
+          "samples": 569,
+          "max_gap_ns": 16605250,
+          "elide_javac_ms": [],
+          "worker_runtime": {
+            "@@rules_elide+//elide/kotlin/builder/proto:deps_proto": "4.36.2",
+            "@@rules_elide+//elide/kotlin/builder/proto:worker_protocol_proto": "4.36.2"
+          },
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 44,
+          "non_status_actions": 43,
+          "analysis_ms": 292,
+          "execution_ms": 3837,
+          "critical_path": "3.346693249s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 326576
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 269392
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 356912
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 57520
+            }
+          ],
+          "javac": 5,
+          "kotlin": 1,
+          "digest": "f9bce7f0204f38de33734a8abfc930e1b537ba24bef79dca4fb7b0c3fb1fb6f4"
+        },
+        "warm": {
+          "elapsed_ns": 526557209,
+          "server_peak_rss": 1207205888,
+          "tree_peak_rss": 2313388032,
+          "server_end_rss": 1203994624,
+          "samples": 43,
+          "max_gap_ns": 13705416,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 3,
+          "non_status_actions": 2,
+          "analysis_ms": 22,
+          "execution_ms": 430,
+          "critical_path": "0.428872834s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 326576
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 269376
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 403264
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 77216
+            }
+          ],
+          "javac": 0,
+          "kotlin": 1,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        },
+        "hot": {
+          "elapsed_ns": 72866166,
+          "server_peak_rss": 1207271424,
+          "tree_peak_rss": 2309406720,
+          "server_end_rss": 1207271424,
+          "samples": 6,
+          "max_gap_ns": 12977625,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 8,
+          "execution_ms": 0,
+          "critical_path": "0.000882584s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 326576
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 269376
+            },
+            {
+              "mnemonic": "KotlinCompile",
+              "memory_kb": 403264
+            },
+            {
+              "mnemonic": "JdepsMerge",
+              "memory_kb": 77216
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "94d5b5e909e5eec49facbfd2243c1c9db86ff52ab382a06a8f7a2cdbdc2152ed"
+        }
+      },
+      "output": {
+        "classes": 26,
+        "class_names": "241855ffc61389cff9703b3aa69dbd309903fec38d4fcaa26f1db6174887996e",
+        "class_bytes": "00afc248101db07d8ea9f756fa828f7b20c31a03125d26651314cc2287e2701e",
+        "api": "40d9e77e144b23d9e00318760b46beb89405d0e05955edd2e783f91e272dc38d"
+      },
+      "routes": {
+        "elide": 2,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "flogger",
+      "lane": "elide",
+      "round": 3,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 7725749792,
+          "server_peak_rss": 1034567680,
+          "tree_peak_rss": 3192619008,
+          "server_end_rss": 1010089984,
+          "samples": 646,
+          "max_gap_ns": 17075208,
+          "elide_javac_ms": [
+            {
+              "compile": 36,
+              "outputs_deps": 6
+            },
+            {
+              "compile": 45,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 106,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 128,
+              "outputs_deps": 2
+            },
+            {
+              "compile": 280,
+              "outputs_deps": 13
+            }
+          ],
+          "worker_runtime": {
+            "@@rules_elide+//elide/kotlin/builder/proto:worker_protocol_proto": "4.36.2",
+            "@@rules_elide+//elide/kotlin/builder/proto:deps_proto": "4.36.2"
+          },
+          "routes": {
+            "elide": 5,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 66,
+          "non_status_actions": 65,
+          "analysis_ms": 358,
+          "execution_ms": 4587,
+          "critical_path": "3.731980790s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 437360
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260960
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 182608
+            }
+          ],
+          "javac": 12,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "warm": {
+          "elapsed_ns": 210915250,
+          "server_peak_rss": 1015562240,
+          "tree_peak_rss": 1986543616,
+          "server_end_rss": 1012498432,
+          "samples": 18,
+          "max_gap_ns": 12939500,
+          "elide_javac_ms": [
+            {
+              "compile": 104,
+              "outputs_deps": 1
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 2,
+          "non_status_actions": 1,
+          "analysis_ms": 4,
+          "execution_ms": 110,
+          "critical_path": "0.108625292s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 437360
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260944
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 251872
+            }
+          ],
+          "javac": 1,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "hot": {
+          "elapsed_ns": 64583542,
+          "server_peak_rss": 1016135680,
+          "tree_peak_rss": 1989115904,
+          "server_end_rss": 1016135680,
+          "samples": 5,
+          "max_gap_ns": 13020250,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 9,
+          "execution_ms": 0,
+          "critical_path": "0.000750667s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 437360
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 260944
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 251872
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        }
+      },
+      "output": {
+        "classes": 8,
+        "class_names": "c5b1c78607c4095c824ca1573b527a5ee6716d58e35536e8a0432858f56eeadf",
+        "class_bytes": "a4318ecca897171d6e1a7e1f86a1350f4cdd1fd03c5d1e5291fd4164d2141795"
+      },
+      "routes": {
+        "elide": 6,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    },
+    {
+      "project": "flogger",
+      "lane": "elide-defaults",
+      "round": 3,
+      "phases": {
+        "cold": {
+          "elapsed_ns": 9040932458,
+          "server_peak_rss": 1129693184,
+          "tree_peak_rss": 3324821504,
+          "server_end_rss": 1129693184,
+          "samples": 747,
+          "max_gap_ns": 14435208,
+          "elide_javac_ms": [
+            {
+              "compile": 30,
+              "outputs_deps": 7
+            },
+            {
+              "compile": 30,
+              "outputs_deps": 7
+            },
+            {
+              "compile": 27,
+              "outputs_deps": 3
+            },
+            {
+              "compile": 105,
+              "outputs_deps": 1
+            },
+            {
+              "compile": 243,
+              "outputs_deps": 14
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 5,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 95,
+          "non_status_actions": 94,
+          "analysis_ms": 301,
+          "execution_ms": 5952,
+          "critical_path": "5.582607415s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1241664
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 214112
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 374928
+            }
+          ],
+          "javac": 14,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "warm": {
+          "elapsed_ns": 161309292,
+          "server_peak_rss": 1130397696,
+          "tree_peak_rss": 3088531456,
+          "server_end_rss": 1130217472,
+          "samples": 13,
+          "max_gap_ns": 12977875,
+          "elide_javac_ms": [
+            {
+              "compile": 99,
+              "outputs_deps": 1
+            }
+          ],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 1,
+            "stock": 0
+          },
+          "actions": 2,
+          "non_status_actions": 1,
+          "analysis_ms": 4,
+          "execution_ms": 105,
+          "critical_path": "0.103943083s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1241664
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 214112
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 374928
+            }
+          ],
+          "javac": 1,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        },
+        "hot": {
+          "elapsed_ns": 97132583,
+          "server_peak_rss": 1131986944,
+          "tree_peak_rss": 3089154048,
+          "server_end_rss": 1130856448,
+          "samples": 8,
+          "max_gap_ns": 12917375,
+          "elide_javac_ms": [],
+          "worker_runtime": {},
+          "routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "target_routes": {
+            "elide": 0,
+            "stock": 0
+          },
+          "actions": 1,
+          "non_status_actions": 0,
+          "analysis_ms": 5,
+          "execution_ms": 1,
+          "critical_path": "0.000520291s",
+          "live_workers": [
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 1241664
+            },
+            {
+              "mnemonic": "ElideKotlinc",
+              "memory_kb": 214096
+            },
+            {
+              "mnemonic": "Javac",
+              "memory_kb": 455536
+            }
+          ],
+          "javac": 0,
+          "kotlin": 0,
+          "digest": "278605f791d9cf108fe3426481b54823bd21f23f3648394377490d43992aaee3"
+        }
+      },
+      "output": {
+        "classes": 8,
+        "class_names": "c5b1c78607c4095c824ca1573b527a5ee6716d58e35536e8a0432858f56eeadf",
+        "class_bytes": "a4318ecca897171d6e1a7e1f86a1350f4cdd1fd03c5d1e5291fd4164d2141795"
+      },
+      "routes": {
+        "elide": 6,
+        "stock": 0
+      },
+      "target_routes": {
+        "elide": 2,
+        "stock": 0
+      }
+    }
+  ],
+  "failures": []
+}

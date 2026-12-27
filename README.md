@@ -19,7 +19,7 @@ The catalog prints four filegroups. See the [expected output](#run-standalone), 
 
 This checkout builds [**Preview 7 in development**](CHANGELOG.md). On the TruffleCEL edit benchmark on macOS ARM64, [median instructions fell 53% and median daemon RSS fell 48%](integration/native/results/instructions) against stock Bazel across 180 paired commands. See the [memory experiments](integration/native/results/memory) and [standalone TruffleStar profiles](integration/native/results/instructions/standalone.md).
 
-The [upstream Java and Kotlin suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler. The [macOS pilot](integration/native/results/upstream) includes first builds, incremental edits, unchanged rebuilds and peak RSS for both the server and its workers.
+The [upstream Java and Kotlin suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler. The [macOS results](integration/native/results/upstream) include first builds, incremental edits, unchanged rebuilds and peak RSS for the server and its workers. The [worker comparison](integration/native/results/upstream/workers.md) holds Banda and Elide fixed and changes compiler settings and setup.
 
 For published Preview 6 sources, use [the tagged revision](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6). Both previews use TruffleStar by default in native Bazel. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
 

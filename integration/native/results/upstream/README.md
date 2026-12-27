@@ -1,5 +1,45 @@
 # Upstream builds on Apple silicon
 
+## Native worker tuning
+
+The worker comparisons hold Banda Preview 7, Elide 1.7.0-rc.3, rules_elide `b597d600`, OpenJDK 25.0.2+10 and four Bazel jobs fixed. Both sides use resident compilers. The [tuned settings](../../../../tools/upstream#compare-native-workers) cap the resident pool and heaps, adjust JIT compilation, enable javac's classpath cache and use a verified protobuf runtime to build the compiler tools. These results measure that combination. Each pair must match the dispatch counts in each phase and every class byte in the requested JAR.
+
+### One installed release
+
+In [three paired rounds](workers.md) ([JSON](workers.json)) on Apple M5 Max, the tuned settings reduced cold time in all six pairs and reduced the process tree's hot RSS. Each trial built from a new output base with a fresh server. The [reproduction command](../../../../tools/upstream#compare-native-workers) uses one verified installation across all trials.
+
+| Target | Cold | Edit | Unchanged | Median paired cold speedup | Median paired hot tree change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dagger Hilt IR | 9.64 → 7.00 s | 333 → 377 ms | 46 → 60 ms | 1.39× | −605 MiB |
+| Flogger | 9.04 → 7.36 s | 203 → 200 ms | 69 → 55 ms | 1.21× | −375 MiB |
+
+The time columns are separate medians. The biggest tradeoffs were Dagger's slower unchanged builds in all three trials and Flogger's higher cold peak tree RSS (+162 MiB paired median). Dagger's KotlinCompile action took 220, 241 and 263 ms with default workers and 212, 245 and 398 ms with tuning, from the warm build events. The median action cost rose by 4 ms while the end-to-end median rose by 44 ms. Flogger's warm javac dispatch took 99, 107 and 99 ms by default and 89, 97 and 104 ms with tuning. Both targets' edit speedups crossed 1×. These samples support a cold-start and retained-memory improvement. They do not establish a consistent edit speedup.
+
+### Fresh installation per trial
+
+The [six-target run](workers-fresh.md) ([JSON](workers-fresh.json)) used a separate extraction during each batch fetch. This was one exploratory round on the working tree based on `aed0875`. The JSON records the measurement file hashes. The final harness also records JavaBuilder timings, checks routing per phase and blocks a Kotlin one-shot retry. We rechecked the saved build events against the route and class requirements.
+
+| Target | Cold actions | Cold time | Edit time | Hot tree RSS, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Dagger Hilt IR | 72 → 44 | 14.46 → 12.98 s | 333 → 427 ms | 2,541 → 2,227 |
+| Flogger | 95 → 66 | 13.71 → 13.01 s | 161 → 183 ms | 2,447 → 2,129 |
+| Flogger Checks | 67 → 38 | 13.21 → 10.74 s | 63 → 59 ms | 2,109 → 1,748 |
+| TruffleCEL | 108 → 78 | 21.14 → 17.79 s | 942 → 967 ms | 3,155 → 2,633 |
+| Guice | 99 → 70 | 16.52 → 14.28 s | 1,026 → 1,006 ms | 3,814 → 2,605 |
+| Closure Compiler | 172 → 143 | 21.91 → 20.19 s | 6,140 → 4,755 ms | 4,679 → 3,496 |
+
+Elide compiled the requested Dagger and Flogger targets. TruffleCEL, Guice and Closure used stock JavaBuilder for the requested target and Elide for other actions. Closure still built its application protobuf libraries from source. Only the compiler protocol actions used the published runtime. The hot tree was smaller across all six cases. The cold peak rose by 105 MiB on Flogger and 75 MiB on TruffleCEL.
+
+The installation policy matters on this Mac. For example, the first Dagger build's `ElideKotlinc` action for `@rules_elide//elide/private/worker:lib` took 5.24 s with a newly extracted release and 0.20 s with an installed one, both with default workers. Those durations come from the action start and end events. The installed run probes Elide, the JVM tools and the Java launcher before starting CodSpeed. Neither run reuses a build server or class outputs between trials.
+
+### Comparing with stock
+
+In a [separate single round](installed-vs-stock.md) ([JSON](installed-vs-stock.json)), Banda with tuned Elide completed the Dagger cold build in 7.04 s versus stock Bazel's 11.45 s. Flogger took 7.11 s versus 8.13 s. Both edits were also faster. The tuned tree still used 623 MiB more than stock on the unchanged Dagger build and 722 MiB more on Flogger. Repeat the comparison before treating these differences as durable. Use the worker command with `--stock dist/bazel --candidate elide` in place of `--compare-workers` and `--rounds 1` to repeat this check.
+
+The two Kotlin rules versions previously used different defaults for converting a lambda to a Java interface. Explicit class-based conversions now give both compilers 26 Dagger classes with identical names and public JVM signatures. The class bytes still differ between compilers. Flogger's eight classes match byte for byte.
+
+## Original pilot
+
 The [phase-by-phase report](summary.md) and [raw observations](results.json) cover six targets on an Apple M5 Max. The first pass used one round per target with four jobs and CodSpeed profiling. It identifies where to investigate. Individual ratios are too sensitive to background activity and worker startup to use as release thresholds.
 
 **Banda with the stock compiler completed every cold build and unchanged rebuild faster in this pass.** Edits were mixed. Guice took 1,972 ms after an edit, up from 1,403 ms. Closure Compiler took 5,063 ms, close to stock at 5,007 ms. Adding Elide increased cold process-tree RSS on all six targets.
@@ -13,13 +53,13 @@ The [phase-by-phase report](summary.md) and [raw observations](results.json) cov
 | Guice | 10.34 s | 10.13 s | 11.56 s | 2,089 / 1,960 / 3,362 | Stock fallback |
 | Closure Compiler | 20.54 s | 17.14 s | 16.22 s | 2,126 / 2,038 / 4,274 | Stock fallback |
 
-## What to investigate
+### What to investigate
 
 * **Retained workers.** On the unchanged Closure build, the server alone peaked at 510 MiB for Banda and 670 MiB with Elide. The trees peaked at 1,924 and 3,261 MiB respectively. Bazel's build events reported one live Javac worker with Banda, and two Javac workers plus an ElideKotlinc worker with Elide. Worker snapshots are diagnostic and need not coincide with the sampled peak.
 * **Compiler routing.** Closure, Guice and TruffleCEL routed their main actions to stock JavaBuilder for native header handling. Closure's Elide run compiled four generated protobuf actions via Elide. Check the router before attributing changes in whole-build time to compiler speed.
 * **Setup cost.** The one-class Flogger control executed 18 cold actions with stock tools and 67 with the combined stack. That stack reduced the edit from 182 to 88 ms but kept the hot tree at 2,119 MiB, compared with 1,022 MiB for stock. On a separate clean rerun, the combined cold build took 13.56 s. Repeat the cold comparison before estimating a break-even point.
 
-## Dagger with the order rotated
+### Dagger with the order rotated
 
 The 372 ms unchanged stock build in the pilot looked unusual. We repeated Dagger for [three independent rounds](dagger.md), giving each configuration the first slot once. Stock took 92–101 ms on unchanged builds. The paired median speedup for Banda was **1.71×**, well below the pilot's 7.38×. Use the [repeated observations](dagger.json) for this target.
 
@@ -31,7 +71,7 @@ The 372 ms unchanged stock build in the pilot looked unusual. We repeated Dagger
 
 These are separate medians. Elide's edit speedup over stock was 1.66–2.84× across the three pairs. Its cold build was slower in every round. With the stock compiler, Banda used less tree RSS in all nine phase comparisons. Cold and edit times went in both directions.
 
-## Scope
+### Pilot scope
 
 This development pilot used the [Preview 7 executable built with Elide 25.7.0-elide.17](../memory/idle.json) and the source revision recorded in the JSON. Java trials reused the verified extracted Elide release during dependency setup. Dagger ran through the CLI with automatic fetching. The pilot records the order of completed trials and excludes failed setup attempts. The two Flogger targets share a repository. Their results should not be weighted as two independent projects.
 

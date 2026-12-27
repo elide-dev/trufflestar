@@ -1,6 +1,6 @@
 # Upstream JVM builds
 
-Use this suite to compare Banda with stock Bazel on the same real source trees. Start with the [macOS pilot](../../integration/native/results/upstream) or [run the suite](#run-locally). The benchmark builds the named production libraries. It does not time a repository-wide test suite.
+Use this suite to compare Banda with stock Bazel on the same real source trees. Start with the [macOS results](../../integration/native/results/upstream) or [run the suite](#run-locally). The benchmark builds the named production libraries. It does not time a repository-wide test suite.
 
 | Workload | What the edit exercises | Language |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ For a quick check add `--project flogger-checks --rounds 1`. Repeat `--project` 
 
 ## Compare native workers
 
-Use the same Banda executable on both sides. This example exercises Java with Flogger and Kotlin with Dagger.
+Use the same Banda executable on both sides. This example reproduces the [three-round worker comparison](../../integration/native/results/upstream/workers.md) for Java with Flogger and Kotlin with Dagger.
 
 ```sh
 tools/upstream/bench --banda dist/bazel-native --jdk "$JAVA_HOME" \
@@ -71,6 +71,6 @@ Each run writes `results.json` with binary hashes, source pins, per-round time i
 
 [Native Bazel benchmarks](../../.github/workflows/benchmarks.yml) calls the [upstream workflow](../../.github/workflows/upstream.yml) on qualifying main pushes, weekly on Monday at 04:17 UTC and by manual dispatch with `upstream` enabled on main. Linux AMD64 reuses the verified glibc release on dedicated hardware after the existing measurements finish. macOS ARM64 builds the same revision with EE, PGO and the optimized client. The [bootstrapper](bootstrap-ci) verifies tools and uses a temporary home directory.
 
-Each platform writes a GitHub step summary and retains only the summary and JSON artifact for 90 days. The comparison uses the last available successful main report on the same platform. Changes in host configuration, source pins, measurement code, compiler versions or job settings suppress trends. A changed router selection suppresses that candidate's trend. Keep the two platforms separate.
+CI uses a fresh Elide extraction per trial. Each platform writes a GitHub step summary and retains only the summary and JSON artifact for 90 days. The comparison uses the last available successful main report on the same platform. Changes in host configuration, source pins, measurement code, compiler versions or job settings suppress trends. A changed router selection suppresses that candidate's trend. Keep the two platforms separate.
 
 To refresh a case, check the upstream revision, update the archive hash and target in the manifest, and run all three lanes. Update compiler releases and archive hashes together in [stack.py](stack.py). Run the offline protocol tests with `python3 -m unittest discover -s tools/upstream`.
