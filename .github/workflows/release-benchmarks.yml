@@ -45,6 +45,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Allocate a fresh home and workspace on the shared runner
+        shell: bash
+        run: |
+          dir=$(mktemp -d "$RUNNER_TEMP/bXXXXXX")
+          echo "BANDA_WORK=$dir" >> "$GITHUB_ENV"
       - name: Verify downloads and run first, unchanged and incremental builds
         if: inputs.suite == 'fixtures'
         shell: bash
@@ -53,8 +58,8 @@ jobs:
           BASELINE: ${{ inputs.baseline }}
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
-          python3 tools/banda/benchmark_release.py "$RUNNER_TEMP/replay" --tag "$TAG" --baseline "$BASELINE"
-          tools/report-bench "$RUNNER_TEMP/replay/build.json" >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/banda/benchmark_release.py "$BANDA_WORK/replay" --tag "$TAG" --baseline "$BASELINE"
+          tools/report-bench "$BANDA_WORK/replay/build.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Compare published binaries on upstream projects
         if: inputs.suite != 'fixtures'
         shell: bash
@@ -68,17 +73,17 @@ jobs:
           if [[ "$SUITE" == upstream ]]; then SUITE=all; fi
           args=()
           if [[ "$FIRST_TIER" != default ]]; then args+=(--first-tier-threshold "$FIRST_TIER"); fi
-          tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" --release "$TAG" --suite "$SUITE" "${args[@]}"
+          tools/upstream/bootstrap-ci "$HOST" "$BANDA_WORK" --release "$TAG" --suite "$SUITE" "${args[@]}"
       - name: Collect only the current suite's reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.BANDA_WORK != '' }}
         id: reports
         shell: bash
         env:
           SUITE: ${{ inputs.suite }}
         run: |
-          dir="$RUNNER_TEMP/replay"
+          dir="$BANDA_WORK/replay"
           if [[ "$SUITE" != fixtures ]]; then
-            dir="$RUNNER_TEMP/work/report"
+            dir="$BANDA_WORK/report"
             if [[ -s "$dir/summary.md" ]]; then
               cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
             fi

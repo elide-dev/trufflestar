@@ -32,13 +32,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Allocate a fresh home and workspace on the shared runner
+        id: scratch
+        shell: bash
+        run: |
+          dir=$(mktemp -d "$RUNNER_TEMP/bXXXXXX")
+          echo "BANDA_WORK=$dir" >> "$GITHUB_ENV"
+          echo "directory=$dir" >> "$GITHUB_OUTPUT"
 
       - name: Reuse this run's verified Linux release
         if: matrix.platform == 'linux-amd64'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-bazel-linux-amd64
-          path: ${{ runner.temp }}/upstream/bin
+          path: ${{ steps.scratch.outputs.directory }}/bin
 
       - name: Locate the last successful main run with a report for this platform
         id: history
@@ -73,7 +80,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: ${{ env.ARTIFACT }}
-          path: ${{ runner.temp }}/previous
+          path: ${{ steps.scratch.outputs.directory }}/previous
           github-token: ${{ github.token }}
           run-id: ${{ steps.history.outputs.run }}
 
@@ -86,17 +93,17 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
           options=()
           if [[ -n "$HISTORY" ]]; then
-            options+=(--previous "$RUNNER_TEMP/previous/results.json")
+            options+=(--previous "$BANDA_WORK/previous/results.json")
             echo "[Previous run $HISTORY]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$HISTORY)" >> "$GITHUB_STEP_SUMMARY"
           fi
-          tools/upstream/bootstrap-ci "$PLATFORM" "$RUNNER_TEMP/upstream" "${options[@]}"
+          tools/upstream/bootstrap-ci "$PLATFORM" "$BANDA_WORK" "${options[@]}"
 
       - name: Publish available results, including incomplete comparisons
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scratch.outcome == 'success' }}
         id: report
         shell: bash
         run: |
-          report="$RUNNER_TEMP/upstream/report"
+          report="$BANDA_WORK/report"
           if [[ -f "$report/summary.md" || -f "$report/results.json" ]]; then
             echo 'present=true' >> "$GITHUB_OUTPUT"
           fi
@@ -109,8 +116,8 @@ jobs:
         with:
           name: ${{ env.ARTIFACT }}
           path: |
-            ${{ runner.temp }}/upstream/report/results.json
-            ${{ runner.temp }}/upstream/report/summary.md
+            ${{ steps.scratch.outputs.directory }}/report/results.json
+            ${{ steps.scratch.outputs.directory }}/report/summary.md
           if-no-files-found: error
           overwrite: true
           retention-days: 90

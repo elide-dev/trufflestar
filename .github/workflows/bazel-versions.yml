@@ -95,26 +95,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Allocate a fresh home and workspace on the shared runner
+        id: scratch
+        shell: bash
+        run: |
+          dir=$(mktemp -d "$RUNNER_TEMP/bXXXXXX")
+          echo "BANDA_WORK=$dir" >> "$GITHUB_ENV"
+          echo "directory=$dir" >> "$GITHUB_OUTPUT"
       - name: Verify the native client and profiled server against the selected Bazel
         shell: bash
         env:
           VERSION: ${{ matrix.version }}
         run: |
           export PATH="/opt/homebrew/bin:$PATH"
-          tools/upstream/bootstrap-ci macos-arm64 "$RUNNER_TEMP/qualify" --qualify "$VERSION"
-          cd "$RUNNER_TEMP/qualify/bin"
+          tools/upstream/bootstrap-ci macos-arm64 "$BANDA_WORK" --qualify "$VERSION"
+          cd "$BANDA_WORK/bin"
           cp bazel-native.files/{symbols.tar.gz,build-report.html,sbom.json} .
           shasum -a 256 bazel bazel-native symbols.tar.gz build-report.html sbom.json > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qualify-banda-${{ matrix.version }}-darwin-arm64
           path: |
-            ${{ runner.temp }}/qualify/bin/bazel
-            ${{ runner.temp }}/qualify/bin/bazel-native
-            ${{ runner.temp }}/qualify/bin/symbols.tar.gz
-            ${{ runner.temp }}/qualify/bin/build-report.html
-            ${{ runner.temp }}/qualify/bin/sbom.json
-            ${{ runner.temp }}/qualify/bin/SHA256SUMS
+            ${{ steps.scratch.outputs.directory }}/bin/bazel
+            ${{ steps.scratch.outputs.directory }}/bin/bazel-native
+            ${{ steps.scratch.outputs.directory }}/bin/symbols.tar.gz
+            ${{ steps.scratch.outputs.directory }}/bin/build-report.html
+            ${{ steps.scratch.outputs.directory }}/bin/sbom.json
+            ${{ steps.scratch.outputs.directory }}/bin/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

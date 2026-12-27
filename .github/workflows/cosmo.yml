@@ -115,10 +115,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Allocate a fresh home and workspace on the shared runner
+        id: scratch
+        shell: bash
+        run: |
+          dir=$(mktemp -d "$RUNNER_TEMP/bXXXXXX")
+          echo "BANDA_WORK=$dir" >> "$GITHUB_ENV"
+          echo "directory=$dir" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: cosmo-bundle
-          path: ${{ runner.temp }}/bundle
+          path: ${{ steps.scratch.outputs.directory }}/bundle
       - name: Compare upstream builds with the same bundle
         shell: bash
         env:
@@ -126,17 +133,17 @@ jobs:
           SHA: ${{ needs.bundle.outputs.sha256 }}
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
-          bundle="$RUNNER_TEMP/bundle/banda.com"
+          bundle="$BANDA_WORK/bundle/banda.com"
           printf '%s  %s\n' "$SHA" "$bundle" | shasum -a 256 -c -
           chmod +x "$bundle"
-          tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" \
+          tools/upstream/bootstrap-ci "$HOST" "$BANDA_WORK" \
             --release "$TAG" --compare-cosmo "$bundle" --cosmo-sha256 "$SHA"
       - name: Collect upstream results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scratch.outcome == 'success' }}
         id: report
         shell: bash
         run: |
-          report="$RUNNER_TEMP/work/report"
+          report="$BANDA_WORK/report"
           if [[ -s "$report/summary.md" ]]; then
             cat "$report/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -151,8 +158,8 @@ jobs:
         with:
           name: cosmo-upstream-${{ matrix.platform }}
           path: |
-            ${{ runner.temp }}/work/report/results.json
-            ${{ runner.temp }}/work/report/summary.md
+            ${{ steps.scratch.outputs.directory }}/report/results.json
+            ${{ steps.scratch.outputs.directory }}/report/summary.md
           if-no-files-found: error
           overwrite: true
           retention-days: 90
