@@ -74,6 +74,14 @@ These are the [combined changes](cli-combined.json) between `f0201e9` and `322b8
 
 The [two CodSpeed profiles](launcher.json) compare the initial driver with the first change, before direct returns and flat arguments. We counted main-thread samples with a positive CPU delta and a stack across all four workloads. The first run had 2,740 of 14,772 samples inside a comprehension before the change and 942 of 13,370 afterward. Reversing order gave 2,745 of 14,330 and 919 of 13,426. The sample counts depend on how many launches fit in the time window. The separate instruction measurements above use fixed launch counts.
 
+### Skipping intermediate index writes
+
+After the flat-arguments change, a profile still showed slot writes in the compact range path. When the result is an identity or a fixed integer translation, the evaluator can compute the whole progression after the first binding. It now writes the private index at the first and last elements and keeps a step check and safepoint at every iteration. Filters, nested generators and expressions that can invoke user code take the original path.
+
+On the same Apple M5 Max, [60 alternating pairs](cli-bindings.json) on the unchanged `loop` workload reduced median retired instructions from 150.18 million to 103.82 million (30.9%) and median end-to-end time from 14.48 ms to 13.02 ms (10.1%). The new binary won 55 of 60 pairs. The other three workload medians moved by less than 2% in elapsed time. These are fresh standalone process launches. The resolved evaluator embedded in Bazel uses a separate implementation.
+
+To repeat, build `//:trufflestar_profile` at `5db4108` and with the binding change. Run `tools/bench-cli --compare-profiles dist/flat dist/bindings --runs 60 --json dist/bindings.json` with those two executables. Use the same machine for both. The harness checks all four workloads against their expected output.
+
 ## Reproduce
 
 Build `//:trufflestar_profile` with `--config=local` at `f0201e9`, `730e5e0`, `d2a3fa0` and `322b847`. Save the executables as `initial`, `candidate`, `direct` and `flat`. Use [the optimized Banda build](../../README.md#optimized-build) at `22080f8`, the previous Preview 7 build and [the pinned TruffleCEL archive](../../../../tools/codspeed#trufflecel-edits-and-server-profiles).

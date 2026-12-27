@@ -1097,6 +1097,52 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void progressionStepsMatchEagerIterationAtEveryBudgetBoundary() throws Exception {
+    var host =
+        new Host() {
+          long limit;
+
+          @Override
+          public long maxSteps() {
+            return limit;
+          }
+        };
+    for (String input : List.of("range(307, 300, -2)", "[307, 305, 303, 301]")) {
+      String source = "record(str([i + 9 for i in " + input + "]))";
+      for (host.limit = 1; host.limit < 5; host.limit++) {
+        var error = assertThrows(EvaluationException.class, () -> host.run(source));
+        assertTrue(error.getMessage(), error.getMessage().contains("step limit"));
+        assertEquals(new Location("test.star", 1, 12), error.location());
+        assertEquals(host.limit + 1, host.steps);
+        assertTrue(host.calls.isEmpty());
+      }
+      host.run(source);
+      assertEquals(5, host.steps);
+      assertEquals(List.of(List.of("[316, 314, 312, 310]")), host.calls);
+      host.calls.clear();
+    }
+    host.limit = 2;
+    host.run("record(str([i for i in range(1)]))");
+    assertEquals(2, host.steps);
+    assertEquals(List.of(List.of("[0]")), host.calls);
+  }
+
+  @Test
+  public void progressionBindingsStayPrivateAndCapturedIndicesAreEvaluated() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        i = 300
+        items = [i + 2 for i in range(i, 305)]
+        readers = [lambda saved=i: saved for i in range(300, 305)]
+        record(str(items), str([read() for read in readers]), str(i))
+        """);
+    assertEquals(
+        List.of(List.of("[302, 303, 304, 305, 306]", "[300, 301, 302, 303, 304]", "300")),
+        host.calls);
+  }
+
+  @Test
   public void rangeComprehensionPreservesStepsAndFirstError() {
     var host =
         new Host() {

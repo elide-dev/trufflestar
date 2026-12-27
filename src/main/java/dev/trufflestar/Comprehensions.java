@@ -97,7 +97,12 @@ final class Comprehensions {
         bind(frame, state, range, 0);
         var progression = progression(frame, item.element, range);
         if (progression != null) {
-          for (int i = 1; i < range.size(); i++) bind(frame, state, range, i);
+          // The only consumer of this temporary is the pure expression represented by
+          // the progression. No filter, nested generator or closure can read it. Keep
+          // the final binding and every step (including its safepoint and error site).
+          int last = range.size() - 1;
+          for (int i = 1; i < last; i++) state.step(first);
+          if (last > 0) bind(frame, state, range, last);
           return finish(progression);
         }
         var items = new Object[range.size()];

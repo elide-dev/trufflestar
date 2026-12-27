@@ -68,6 +68,26 @@ public final class StarLanguageTest {
   }
 
   @Test
+  public void compactComprehensionRemainsOneInstrumentedStatement() {
+    var program =
+        source(
+            "BUILD",
+            "values = [10000 + i for i in range(4096)]\n"
+                + "filegroup(name=str(values[-1]), srcs=[])");
+    try (var allowed = withStatementLimit(2)) {
+      var result = allowed.eval(program);
+      assertEquals("14095", result.getArrayElement(0).getMember("name").asString());
+    }
+    var limited = withStatementLimit(1);
+    try {
+      var error = assertThrows(PolyglotException.class, () -> limited.eval(program));
+      assertTrue(error.toString(), error.isResourceExhausted());
+    } finally {
+      limited.close(true);
+    }
+  }
+
+  @Test
   public void tripleQuotedStringsRetainPhysicalCrLfExceptInContinuations() {
     var item =
         build(
