@@ -192,6 +192,21 @@
  
    if (KillRunningServerIfDifferentStartupOptions(
            startup_options, server_exe_args, logging_info, blaze_server) &&
+@@ -1818,7 +1750,13 @@
+     return false;
+   }
+ 
+-  const std::string port = server_info.address();
++  std::string port = server_info.address();
++  // Netty may report the IPv6 loopback with a zero scope ID on Darwin.
++  // Canonicalize only that exact endpoint before the usual localhost check.
++  const std::string scoped_loopback = "[0:0:0:0:0:0:0:1%0]:";
++  if (port.compare(0, scoped_loopback.size(), scoped_loopback) == 0) {
++    port.replace(0, scoped_loopback.size(), "[::1]:");
++  }
+   const std::string ipv4_prefix = "127.0.0.1:";
+   const std::string ipv6_prefix_1 = "[0:0:0:0:0:0:0:1]:";
+   const std::string ipv6_prefix_2 = "[::1]:";
 --- a/src/main/cpp/startup_options.h
 +++ b/src/main/cpp/startup_options.h
 @@ -32,6 +32,8 @@

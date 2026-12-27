@@ -9,7 +9,17 @@
        } catch (EvalException error) {
          return new Result(thread.getExecutedSteps(), null, error.getMessageWithStack());
        }
-@@ -97,7 +97,7 @@
+@@ -86,7 +86,8 @@
+           @Override
+           public void close() {}
+         });
+-    try (var mu = Mutability.create("program")) {
++    try (var mu =
++        program.isMutationFreeAtTopLevel() ? Mutability.IMMUTABLE : Mutability.create("program")) {
+       var module = environment();
+       var library = Module.create();
+       library.setGlobal("answer", StarlarkInt.of(42));
+@@ -97,7 +98,7 @@
          return name.equals("lib") ? library : null;
        });
        thread.setPostAssignHook(
@@ -18,7 +28,7 @@
        try {
          Starlark.execFileProgram(program, module, thread);
          return new Trace(thread.getExecutedSteps(), events, null);
-@@ -112,7 +112,10 @@
+@@ -112,7 +113,10 @@
    private static void compare(String source, String expectedFailure) throws Exception {
      var file = StarlarkFile.parse(ParserInput.fromString(source, "probe.bzl"), FileOptions.DEFAULT);
      if (!file.ok()) throw new AssertionError(file.errors());
@@ -30,11 +40,18 @@
      var expected = evaluate(program, false, Long.MAX_VALUE);
      if (expectedFailure == null
          ? expected.error() != null
-@@ -127,6 +130,21 @@
+@@ -127,6 +131,28 @@
    }
  
    private static void programs() throws Exception {
 +    compare("value = (..., repr(...), type(...))", null);
++    compare(
++        """
++        names = ["a", "b"]
++        exported = {"x": 1} | {k: 2 for k in names}
++        copied = [x for x in names]
++        """,
++        null);
 +    var typed =
 +        StarlarkFile.parse(
 +            ParserInput.fromString(
