@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from offline_fixture import configure
 from version import VERSION
 
 
@@ -28,33 +29,10 @@ def check(binary, root, expect_reuse):
     sentinel.write_text("untouched")
 
     # Local native platform and an internal template action need no toolchains.
-    policy = root / "offline"
-    policy.write_text("block *\n")
-    if VERSION.startswith("7."):
-        # Bazel 7 resolves platforms in the registry even with an empty
-        # bazel_tools override. Its WORKSPACE mode uses the embedded tools.
-        (workspace / "WORKSPACE").write_text('workspace(name = "symlinks")\n')
-        execroot = output / "execroot/symlinks"
-        offline = ["--noenable_bzlmod", f"--experimental_downloader_config={policy}"]
-    else:
-        tools = root / "tools"
-        tools.mkdir()
-        (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
-        execroot = output / "execroot/_main"
-        offline = [
-            f"--downloader_config={policy}",
-            f"--override_repository=bazel_tools={tools}",
-        ]
-    module = 'module(name = "symlinks")\n'
-    if VERSION.startswith("8."):
-        # Bazel 8 still resolves the built-in platforms module with these overrides.
-        platforms = root / "platforms"
-        platforms.mkdir()
-        (platforms / "MODULE.bazel").write_text('module(name = "platforms")\n')
-        module += (
-            'local_path_override(module_name = "platforms", path = "../platforms")\n'
-        )
-    (workspace / "MODULE.bazel").write_text(module)
+    offline = configure(workspace, "symlinks")
+    execroot = (
+        output / "execroot" / ("symlinks" if VERSION.startswith("7.") else "_main")
+    )
     (workspace / "BUILD.bazel").write_text(
         'load(":probe.bzl", "probe")\n'
         'platform(name = "platform")\n'

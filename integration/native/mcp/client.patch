@@ -154,8 +154,7 @@
          "blaze.cc",
          "blaze.h",
          "main.cc",
-@@ -143,5 +145,7 @@
-         "//src/main/protobuf:command_server_cc_grpc",
+@@ -144,4 +146,6 @@
          "//src/main/protobuf:command_server_cc_proto",
          "//third_party/ijar:zip",
 +        "@com_google_protobuf//:json",

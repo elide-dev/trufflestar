@@ -13,8 +13,7 @@
 
    // We only keep track of PackageIdentifier from external repos here as a memory optimization:
    // packages belong to the main repository all share the same root, which is singleSourceRoot.
-@@ -114,6 +114,6 @@
-     this.symlinkPlantingPool =
+@@ -115,5 +115,5 @@
          MoreExecutors.listeningDecorator(
              Executors.newFixedThreadPool(
 -                SYMLINK_PLANTING_PARALLELISM,

@@ -1,4 +1,5 @@
 {
+  "bemo": false,
   "skip": [
     "project-options.patch",
     "symlinks.patch"
@@ -13,6 +14,7 @@
   "extra": [
     "net/starlark/java/eval/StarlarkThread.java",
     "com/google/devtools/build/lib/runtime/BlazeRuntime.java",
+    "com/google/devtools/build/lib/server/ShutdownHooks.java",
     "com/google/devtools/build/lib/starlarkdebug/server/StarlarkDebugServer.java"
   ]
 }

@@ -9,6 +9,8 @@ import shlex
 import subprocess
 import tempfile
 
+from offline_fixture import configure
+
 
 def vectors(large):
     # Reference digests from b3sum 1.5.4. No external hash utility needed to run.
@@ -29,12 +31,7 @@ def vectors(large):
 def check(binary, root, large=False):
     workspace = root / "workspace"
     workspace.mkdir()
-    (workspace / "MODULE.bazel").write_text('module(name = "digest_probe")\n')
-    tools = root / "tools"
-    tools.mkdir()
-    (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
-    policy = root / "offline"
-    policy.write_text("block *\n")
+    offline = configure(workspace, "digest_probe")
     (workspace / "BUILD.bazel").write_text(
         'load(":probe.bzl", "probe")\n'
         'platform(name = "platform")\n'
@@ -74,8 +71,7 @@ probe = rule(implementation = _copy, attrs = {
             "--disk_cache=",
             "--lockfile_mode=off",
             "--repository_disable_download",
-            f"--downloader_config={policy}",
-            f"--override_repository=bazel_tools={tools}",
+            *offline,
             "--incompatible_autoload_externally=",
             "--host_platform=//:platform",
             "--platforms=//:platform",

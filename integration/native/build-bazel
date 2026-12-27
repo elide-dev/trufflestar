@@ -386,6 +386,10 @@ def compile_server(
         "RunResponseCodecTest.java": "com.google.devtools.build.lib.server.RunResponseCodecTest",
         "DetailedExitCodeTest.java": "dev.trufflestar.bazel.DetailedExitCodeTest",
     }
+    if VERSION in ("7.7.3", "8.9.0"):
+        checks["PidShutdownTest.java"] = (
+            "com.google.devtools.build.lib.server.PidShutdownTest"
+        )
     if rpc.classifier(static_musl) and VERSION == "9.4.0":
         checks["gzip/TraceGzipTest.java"] = (
             "com.google.devtools.build.lib.profiler.TraceGzipTest"

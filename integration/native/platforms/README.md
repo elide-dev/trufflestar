@@ -18,7 +18,7 @@ These are distribution targets for Banda. TruffleStar's standalone CLI is a deve
 
 | Upstream Bazel | Role | Native overlay status |
 | --- | --- | --- |
-| [7.7.3](https://github.com/bazelbuild/bazel/releases/tag/7.7.3) | Backward compatibility | [Adapted evaluator, client and server](../versions/7.7.3). Uses the 7.x JSON API and workspace semantics. No project options or symlink reuse patch. |
+| [7.7.3](https://github.com/bazelbuild/bazel/releases/tag/7.7.3) | Backward compatibility | [Adapted evaluator, client and server](../versions/7.7.3). Uses the 7.x JSON API and workspace semantics. Keeps the bundled gRPC and Netty pair because the older gRPC headers cannot satisfy Netty 4.2 validation. No project options or symlink reuse patch. |
 | [8.9.0](https://github.com/bazelbuild/bazel/releases/tag/8.9.0) | Backward compatibility | [Adapted launcher and evaluator](../versions/8.9.0) with static Unix JNI. Uses upstream symlink handling and project options. |
 | [9.4.0](https://github.com/bazelbuild/bazel/releases/tag/9.4.0) | Current release and bootstrap | Current overlays apply without fuzz. |
 | [10.0.0rc5](https://github.com/bazelbuild/bazel/releases/tag/10.0.0rc5) | Forward compatibility | [Adapted gRPC server, startup options and filesystem watcher](../versions/10.0.0rc5). Uses the stock JNI library during qualification. |
