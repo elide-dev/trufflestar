@@ -23,8 +23,12 @@ integration/native/tls/benchmark --binary dist/tls-probe/tls-probe \
   --output dist/tls-comparison --profile both
 ```
 
-The script repeats both clients’ checks before starting CodSpeed in walltime mode with `--skip-upload`. The forward order runs the JDK first. The reverse order runs Bemo first. Each profile goes into its own subdirectory of the new output directory. To run one order, use `--profile forward` or `--profile reverse`.
+The forward order runs the JDK first. The reverse order runs Bemo first. Each order starts a fresh loopback listener with the same certificate and repeats both clients’ checks before starting CodSpeed in walltime mode with `--skip-upload`. Each profile goes into its own subdirectory of the new output directory. To run one order, use `--profile forward` or `--profile reverse`.
+
+CodSpeed runs exactly 20 launches per provider per order with no timed warmup. This gives both clients the same workload and limits the number of sockets waiting for local ports to become reusable. The peer verifies all 3,840 measured connections in each order.
 
 Each measured process starts one event loop, loads one explicit CA and creates one client context. It opens 96 fresh TCP connections to the same Python SSL peer. Both clients use TLS 1.3 with `TLS_AES_128_GCM_SHA256`. The peer disables session tickets and fails the check if any session resumes. Each connection negotiates `h2` and exchanges the same short preface and SETTINGS. Bemo’s context must reach zero references and its workload must have zero charged bytes before release.
 
-The result includes startup, setup, loopback I/O, handshake and cleanup. The peer runs outside the measured process, but its response time contributes to walltime. This experiment does not measure a full gRPC request, steady-state throughput, or a remote build. It uses explicit CA certificates and cannot establish equivalence with custom JDK trust policies.
+The result includes startup, setup, loopback I/O, handshakes and cleanup. Netty delivers the event loop’s termination notification on a non-daemon `GlobalEventExecutor` that checks for idle shutdown once per second. The probe exits explicitly after all checks, resource releases and event loop shutdown succeed. This excludes the executor’s remaining idle wait for both providers. A failed check or cleanup still fails the run.
+
+The peer runs outside the measured process, but its response time contributes to walltime. This experiment does not measure a full gRPC request, steady-state throughput, or a remote build. It uses explicit CA certificates and cannot establish equivalence with custom JDK trust policies.

@@ -189,5 +189,8 @@ public final class Probe {
     } finally {
       group.shutdownGracefully(0, 3, TimeUnit.SECONDS).sync();
     }
+    // Netty delivers termination on a non-daemon GlobalEventExecutor. Skip its idle
+    // wait only after successful verification, buffer release and event loop shutdown.
+    System.exit(0);
   }
 }
