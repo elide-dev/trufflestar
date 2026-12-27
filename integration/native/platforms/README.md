@@ -33,7 +33,7 @@ python3 integration/native/release_matrix.py plan --expanded --line 10 --target 
 
 The default dispatch scope, `compare`, checks TruffleStar against each stock executable on Linux AMD64. It compares filegroup labels and sources in the catalog and package examples, follows symlinks and checks cycle and subpackage errors. The stock queries run in disposable workspaces. This test can pass before the corresponding Banda port exists.
 
-All four stock comparisons [passed together](https://github.com/elide-dev/trufflestar/actions/runs/52140223068). Use a separate dispatch to build a native candidate. The Mac pool builds one version at a time. Only 9.4.0 is a published Preview 7 distribution.
+All four stock comparisons [passed together](https://github.com/elide-dev/trufflestar/actions/runs/52140223068). Choose a native scope to also build a candidate. The Mac pool builds one version at a time.
 
 ```sh
 # Compare only, across all four pins.
@@ -46,7 +46,22 @@ gh workflow run bazel-versions.yml --ref main -f enabled=true -f line=8 -f scope
 gh workflow run bazel-versions.yml --ref main -f enabled=true -f line=all -f scope=all
 ```
 
-Each native job verifies the chosen source and stock binary, then checks the patches before downloading LLVM. If a patch fails, that job stops and the other versions continue. The [version overlays](../port.py) apply to private source copies. A successful patch check, launcher build or stock comparison alone does not qualify a native package. The [Linux builder](../../../.github/workflows/build-linux.yml) uses 9.4.0 to compile TruffleStar. The selected release supplies the Bazel sources, server JAR, client build, training commands and stock reference. A successful job must pass the optimized EE build with fresh PGO, ThinLTO, package checks, rules_python and documentation extraction. Its seven-day artifact starts with `qualify-banda-<version>-`. Inspect the matching checksums, symbols, SBOM and report before considering a release.
+Each native job verifies the chosen source and stock binary and applies the [version overlays](../port.py) to private source copies. Bazel 9.4.0 compiles TruffleStar. The selected release supplies the Bazel sources, server JAR, client build, training commands and stock reference.
+
+### Native builds verified on December 27, 2026
+
+These manual runs passed the optimized EE build with fresh PGO and ThinLTO, [package checks](../check), daemon reuse, persistent worker and Tier 2 compilation tests. The [Linux jobs](../../../.github/workflows/build-linux.yml) also matched stock Bazel on `rules_python` queries and documentation extraction. The downloaded artifacts matched their checksums. **Only Bazel 9.4.0 ships in Preview 7.** The candidates below are unpublished seven-day CI artifacts.
+
+| Bazel source | Host | TruffleStar | Workflow run | `bazel-native` SHA-256 |
+| --- | --- | --- | --- | --- |
+| [7.7.3](https://github.com/bazelbuild/bazel/commit/90ec89d47183f40dc9c320e4a53a3b5a4a52dc69) | Linux AMD64 glibc | [c759f2a](https://github.com/elide-dev/trufflestar/commit/c759f2a364d5a37478d5da2ea0bba140e8c08853) | [52145059091](https://github.com/elide-dev/trufflestar/actions/runs/52145059091) | `200e5e98a3346b822395ed925900e14ed57611210409056f3930f52849099922` |
+| [8.9.0](https://github.com/bazelbuild/bazel/commit/b8ba1a3e027f566d2b22b9a51d2f946cadc9830d) | Linux AMD64 glibc | [7e3090d](https://github.com/elide-dev/trufflestar/commit/7e3090d19f3f36a6cfcf18d9c1bc2fb67094839f) | [52143359528](https://github.com/elide-dev/trufflestar/actions/runs/52143359528) | `b1db709633eb19ed677993b94cd4302805027ce3f76d5e4c5627df211961a941` |
+| [10.0.0rc5](https://github.com/bazelbuild/bazel/commit/220b36d59e63de2472a7eb56fc42f5385eac6642) | Linux AMD64 glibc | [288e492](https://github.com/elide-dev/trufflestar/commit/288e4923833ed4f6aea000202f6609484aa6df5c) | [52146223479](https://github.com/elide-dev/trufflestar/actions/runs/52146223479) | `d765cdc7bbc00d0dd21669f9de5b74c6c66e8cdab44dbd917f934522de7fed28` |
+| [7.7.3](https://github.com/bazelbuild/bazel/commit/90ec89d47183f40dc9c320e4a53a3b5a4a52dc69) | macOS ARM64 | [288e492](https://github.com/elide-dev/trufflestar/commit/288e4923833ed4f6aea000202f6609484aa6df5c) | [52146079273](https://github.com/elide-dev/trufflestar/actions/runs/52146079273) | `7eb9d0f369699e2554b8f783056502fe06fb69f32b639e3c486dc3e7d468458a` |
+
+The Linux runs for Bazel 7 and 8 predate the [JIT regression test for conditionals](../../../tools/check-jit) and the default first-tier compilation threshold of 5,000 for workspace loads. Bazel 10 on Linux and Bazel 7 on macOS passed that test with the new default.
+
+### Local qualification
 
 For a local macOS ARM64 or Linux overlay check, use a fresh directory and the exact pin. This checks the current host's patch set only. Add `--static-musl` for the Linux AMD64 static variant.
 
