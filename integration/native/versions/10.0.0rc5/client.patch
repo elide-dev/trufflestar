@@ -203,7 +203,7 @@
  
  // A startup flag tagged with its origin, either an rc file or the empty
  // string for the ones specified in the command line.
-@@ -90,11 +92,8 @@
+@@ -90,12 +92,6 @@
    virtual void AddJVMArgumentPrefix(const blaze_util::Path &javabase,
                                      std::vector<std::string> *result) const;
  
@@ -212,12 +212,11 @@
 -  virtual void AddJVMArgumentSuffix(const blaze_util::Path &real_install_dir,
 -                                    const std::string &jar_path,
 -                                    std::vector<std::string> *result) const;
-+  // Logging properties are shared by the JVM and Native Image.
-+  virtual void AddJVMLoggingArguments(std::vector<std::string> *result) const;
- 
+-
    // Adds JVM tuning flags for Blaze.
    //
-@@ -385,6 +384,9 @@
+   // Returns the exit code after this operation. "error" will be set to a
+@@ -385,6 +381,9 @@
                                  const std::string &new_name);
  
   private:

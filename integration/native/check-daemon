@@ -11,6 +11,8 @@ import sys
 import tempfile
 import time
 
+from version import VERSION
+
 
 def check(binary, work, *, g1=False):
     workspace = work / "workspace"
@@ -106,9 +108,11 @@ def check(binary, work, *, g1=False):
         source.write_text(
             source.read_text().replace(" + MESSAGE + ", ' + "edited-" + MESSAGE + ')
         )
-        # Run a real action on Bazel's virtual-thread execution path after JIT warmup.
-        build("edited-updated", changed=True, async_execution=True)
-        build("edited-updated", changed=False, async_execution=True)
+        # Bazel 7 predates --experimental_async_execution. Exercise its
+        # regular execution path for the same edit and no-op rebuild.
+        asynchronous = not VERSION.startswith("7.")
+        build("edited-updated", changed=True, async_execution=asynchronous)
+        build("edited-updated", changed=False, async_execution=asynchronous)
         gc_log = (output / "server/jvm.out").read_text()
         if f"Using {collector}" not in gc_log:
             raise SystemExit(f"Expected the native daemon to use {collector}")
@@ -135,8 +139,9 @@ def check(binary, work, *, g1=False):
         or "opt deopt" in log
     ):
         raise SystemExit(f"Expected one compilation per BUILD revision\n{log}")
+    execution = "async" if asynchronous else "regular"
     print(
-        f"Native server {pid} used {collector}, reloaded a module, rebuilt with async execution and shut down"
+        f"Native server {pid} used {collector}, reloaded a module, rebuilt with {execution} execution and shut down"
     )
 
 

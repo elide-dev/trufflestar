@@ -95,6 +95,8 @@ def _llvm_flags(toolchain, mac, arm, static_musl=False):
             f"--repo_env=BAZEL_COPTS=-isysroot{sdk}",
             f"--repo_env=BAZEL_LINKOPTS=-isysroot{sdk}",
         ]
+        if VERSION == "10.0.0rc5":
+            flags.append("--repo_env=BAZEL_USE_LEGACY_MACOS_TOOLCHAIN=1")
         if VERSION in ("7.7.3", "8.9.0"):
             # Older toolchain configurations lose BAZEL_COPTS in some compile actions.
             flags.extend(

@@ -56,6 +56,11 @@ def prepare(base):
         folder = workspace / name
         shutil.copytree(FIXTURE / name, folder)
         (folder / "BUILD.in").rename(folder / "BUILD.bazel")
+    # set() first shipped in Bazel 8. Keep the remaining binding checks
+    # identical for all releases, including the source locations of failures.
+    if not VERSION.startswith("7."):
+        with (workspace / "lib/expressions.bzl").open("a") as module:
+            module.write((FIXTURE / "set-mutations.bzl.in").read_text())
     shutil.copy2(FIXTURE / "MODULE.bazel.in", workspace / "MODULE.bazel")
     # //app:report depends on //lib:node through this repository default.
     (workspace / "REPO.bazel").write_text(

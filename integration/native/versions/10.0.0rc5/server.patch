@@ -18,3 +18,58 @@
              .directExecutor()
              .build()
              .start();
+--- a/src/main/java/com/google/devtools/build/lib/runtime/HostJvmStartupOptions.java
++++ b/src/main/java/com/google/devtools/build/lib/runtime/HostJvmStartupOptions.java
+@@ -24,11 +24,20 @@
+ /**
+  * Options that will be evaluated by the blaze client startup code only.
+  *
+- * <p>The only reason we have this interface is that we'd like to print a nice help page for the
+- * client startup options. These options do not affect the server's behavior in any way.
++ * The only reason we have this interface is that we'd like to print a nice
++ * help page for the client startup options. These options do not affect the
++ * server's behavior in any way.
+  */
+ @OptionsClass
+ public abstract class HostJvmStartupOptions extends OptionsBase {
++
++  @Option(
++      name = "experimental_strict_native_bazel",
++      defaultValue = "false",
++      documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
++      effectTags = {OptionEffectTag.UNKNOWN},
++      help = "Fail on JVM startup settings that native Bazel would warn about.")
++  public abstract boolean getExperimentalStrictNativeBazel();
+ 
+   @Option(
+       name = "server_javabase",
+@@ -36,7 +45,7 @@
+       valueHelp = "<jvm path>",
+       documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
+       effectTags = {OptionEffectTag.UNKNOWN},
+-      help = "Path to the JVM used to execute Bazel itself.")
++      help = "Records the selected JDK. Native Bazel does not use it for class loading yet.")
+   public abstract String getServerJavabase();
+ 
+   @Option(
+@@ -46,7 +55,7 @@
+       valueHelp = "<jvm_arg>",
+       documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
+       effectTags = {OptionEffectTag.UNKNOWN},
+-      help = "Flags to pass to the JVM executing Blaze.")
++      help = "Native Image runtime options. Known HotSpot-only settings trigger a warning.")
+   public abstract List<String> getHostJvmArgs();
+ 
+   @Option(
+@@ -54,10 +63,7 @@
+       defaultValue = "null", // NOTE: purely decorative!  See BlazeServerStartupOptions.
+       documentationCategory = OptionDocumentationCategory.UNCATEGORIZED,
+       effectTags = {OptionEffectTag.UNKNOWN},
+-      help =
+-          "Convenience option to add some additional JVM startup flags, which cause "
+-              + "the JVM to wait during startup until you connect from a JDWP-compliant debugger "
+-              + "(like Eclipse) to port 5005.",
++      help = "Requests JVM debugging, which native Bazel does not support.",
+       expansion = {
+         "--host_jvm_args=-agentlib:jdwp=transport=dt_socket,server=y,address=5005",
+       })

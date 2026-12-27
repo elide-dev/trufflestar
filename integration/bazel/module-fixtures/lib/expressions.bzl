@@ -124,11 +124,3 @@ def check_bindings():
     xs[0], (a, b) = (saved(), (1, 2))
     if xs != [7] or [x + y for x, y in [(a, b)]] != [3] or _return_none() != None:
         fail("incorrect capture, destructuring or control flow")
-    seen = set([1, 2])
-    alias = seen
-    seen |= set([3])
-    seen &= set([1, 3])
-    seen ^= set([1, 4])
-    seen -= set([3])
-    if list(alias) != [4]:
-        fail("in-place set mutation lost its alias")

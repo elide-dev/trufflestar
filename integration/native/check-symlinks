@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise Bazel 9.4.0's top-level execroot symlinks offline on macOS or Linux."""
+"""Exercise Bazel's top-level execroot symlinks offline on macOS or Linux."""
 
 import argparse
 from contextlib import ExitStack
@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+
+from version import VERSION
 
 
 def check_link(link, target):
@@ -20,19 +22,39 @@ def check(binary, root, expect_reuse):
     workspace = root / "workspace"
     workspace.mkdir()
     output = root / "output"
-    execroot = output / "execroot/_main"
     outside = root / "outside"
     (outside / "child").mkdir(parents=True)
     sentinel = outside / "input.txt"
     sentinel.write_text("untouched")
 
     # Local native platform and an internal template action need no toolchains.
-    tools = root / "tools"
-    tools.mkdir()
-    (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
     policy = root / "offline"
     policy.write_text("block *\n")
-    (workspace / "MODULE.bazel").write_text('module(name = "symlinks")\n')
+    if VERSION.startswith("7."):
+        # Bazel 7 resolves platforms in the registry even with an empty
+        # bazel_tools override. Its WORKSPACE mode uses the embedded tools.
+        (workspace / "WORKSPACE").write_text('workspace(name = "symlinks")\n')
+        execroot = output / "execroot/symlinks"
+        offline = ["--noenable_bzlmod", f"--experimental_downloader_config={policy}"]
+    else:
+        tools = root / "tools"
+        tools.mkdir()
+        (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
+        execroot = output / "execroot/_main"
+        offline = [
+            f"--downloader_config={policy}",
+            f"--override_repository=bazel_tools={tools}",
+        ]
+    module = 'module(name = "symlinks")\n'
+    if VERSION.startswith("8."):
+        # Bazel 8 still resolves the built-in platforms module with these overrides.
+        platforms = root / "platforms"
+        platforms.mkdir()
+        (platforms / "MODULE.bazel").write_text('module(name = "platforms")\n')
+        module += (
+            'local_path_override(module_name = "platforms", path = "../platforms")\n'
+        )
+    (workspace / "MODULE.bazel").write_text(module)
     (workspace / "BUILD.bazel").write_text(
         'load(":probe.bzl", "probe")\n'
         'platform(name = "platform")\n'
@@ -88,8 +110,7 @@ probe = rule(implementation = _emit, attrs = {
             "--disk_cache=",
             "--lockfile_mode=off",
             "--repository_disable_download",
-            f"--downloader_config={policy}",
-            f"--override_repository=bazel_tools={tools}",
+            *offline,
             "--incompatible_autoload_externally=",
             "--host_platform=//:platform",
             "--platforms=//:platform",
@@ -165,13 +186,15 @@ probe = rule(implementation = _emit, attrs = {
         if (execroot / "bazel-keep").read_text() != "reserved":
             raise SystemExit("Modified a reserved execroot entry")
 
-        sibling = "--experimental_sibling_repository_layout"
-        build("repaired", sibling)
-        stray = execroot.parent / "stale-repo"
-        stray.symlink_to(outside)
-        build("repaired", sibling)
-        if os.path.lexists(stray):
-            raise SystemExit("Stale sibling repository survived")
+        # Bazel 10 accepts the legacy flag but removed the sibling layout.
+        if not VERSION.startswith("10."):
+            sibling = "--experimental_sibling_repository_layout"
+            build("repaired", sibling)
+            stray = execroot.parent / "stale-repo"
+            stray.symlink_to(outside)
+            build("repaired", sibling)
+            if os.path.lexists(stray):
+                raise SystemExit("Stale sibling repository survived")
     finally:
         run("shutdown")
     suffix = " and reuse" if expect_reuse else ""

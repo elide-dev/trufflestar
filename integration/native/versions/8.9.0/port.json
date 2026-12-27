@@ -1,4 +1,5 @@
 {
+  "jni": true,
   "skip": ["project-options.patch", "symlinks.patch"],
   "omit": [
     "BuildTool.java",

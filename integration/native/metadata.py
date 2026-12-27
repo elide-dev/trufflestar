@@ -138,12 +138,13 @@ def supplement(
         reflection.append(
             {"type": name, "jniAccessible": True, "allDeclaredConstructors": True}
         )
+    # Bazel 10 moved FSEvents' native state from the watcher to its JNI service.
+    watcher = "com.google.devtools.build.lib.skyframe.FsEventsNativeDepsServiceImpl"
+    if watcher.replace(".", "/") not in classes:
+        watcher = "com.google.devtools.build.lib.skyframe.MacOSXFsEventsDiffAwareness"
     for name, field in (
         ("java.io.FileDescriptor", "fd"),
-        (
-            "com.google.devtools.build.lib.skyframe.MacOSXFsEventsDiffAwareness",
-            "nativePointer",
-        ),
+        (watcher, "nativePointer"),
     ):
         reflection.append(
             {"type": name, "jniAccessible": True, "fields": [{"name": field}]}

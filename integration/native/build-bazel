@@ -334,6 +334,10 @@ def compile_server(
         sources.extend(json_backend.sources(work, fork))
         if not any(f.startswith("--native-compiler-path=") for f in flags):
             flags = [*flags, *json_backend.linker_options(jdk)]
+    if VERSION == "10.0.0rc5":
+        import options_processor
+
+        options_processor.generate(work, fork, jdk, classpath, classes)
     compile_cp = classpath
     if bemo_root:
         for jar in ("svm-guest-staging.jar", "svm-shared.jar"):

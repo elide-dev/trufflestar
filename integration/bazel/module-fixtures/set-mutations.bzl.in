@@ -1,0 +1,8 @@
+    seen = set([1, 2])
+    alias = seen
+    seen |= set([3])
+    seen &= set([1, 3])
+    seen ^= set([1, 4])
+    seen -= set([3])
+    if list(alias) != [4]:
+        fail("in-place set mutation lost its alias")
