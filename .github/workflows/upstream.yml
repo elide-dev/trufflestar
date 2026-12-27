@@ -1,4 +1,4 @@
-name: Upstream Java and Kotlin builds
+name: Upstream C, C++, Java and Kotlin builds
 
 on:
   workflow_call:

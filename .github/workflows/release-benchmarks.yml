@@ -9,9 +9,9 @@ on:
         options: [macos-arm64, linux-amd64, both]
         default: macos-arm64
       suite:
-        description: Fixtures compare two releases. Upstream runs the Java and Kotlin projects.
+        description: Compare releases on fixtures, all upstream projects, Java and Kotlin, or C and C++.
         type: choice
-        options: [fixtures, upstream]
+        options: [fixtures, upstream, jvm, native]
         default: fixtures
       tag:
         description: Published TruffleStar tag with a reviewed checksum pin on main
@@ -35,7 +35,7 @@ jobs:
         platform: ${{ inputs.host == 'both' && fromJSON('["macos-arm64","linux-amd64"]') || fromJSON(format('["{0}"]', inputs.host)) }}
     runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-arm64-cipool' || fromJSON('{"group":"Components hardware benchmarks","labels":"linux-amd64-hwbench"}') }}
     concurrency: banda-published-${{ matrix.platform }}
-    timeout-minutes: ${{ inputs.suite == 'upstream' && 120 || 45 }}
+    timeout-minutes: ${{ inputs.suite == 'fixtures' && 45 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,15 +50,17 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
           python3 tools/banda/benchmark_release.py "$RUNNER_TEMP/replay" --tag "$TAG" --baseline "$BASELINE"
           tools/report-bench "$RUNNER_TEMP/replay/build.json" >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare published binaries on the upstream Java and Kotlin corpus
-        if: inputs.suite == 'upstream'
+      - name: Compare published binaries on upstream projects
+        if: inputs.suite != 'fixtures'
         shell: bash
         env:
           TAG: ${{ inputs.tag }}
           HOST: ${{ matrix.platform }}
+          SUITE: ${{ inputs.suite }}
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
-          tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" --release "$TAG"
+          if [[ "$SUITE" == upstream ]]; then SUITE=all; fi
+          tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" --release "$TAG" --suite "$SUITE"
       - name: Collect only the current suite's reports
         if: ${{ !cancelled() }}
         id: reports
@@ -67,7 +69,7 @@ jobs:
           SUITE: ${{ inputs.suite }}
         run: |
           dir="$RUNNER_TEMP/replay"
-          if [[ "$SUITE" == upstream ]]; then
+          if [[ "$SUITE" != fixtures ]]; then
             dir="$RUNNER_TEMP/work/report"
             if [[ -s "$dir/summary.md" ]]; then
               cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"

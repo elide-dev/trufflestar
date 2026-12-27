@@ -34,6 +34,7 @@ def arguments():
     )
     for key in ("banda", "jdk", "output"):
         p.add_argument("--" + key, type=Path, required=True)
+    p.add_argument("--suite", choices=("all", "jvm", "native"), default="all")
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--cache", type=Path, default=ROOT / "dist/upstream-cache")
@@ -66,12 +67,35 @@ def arguments():
         p.error("jobs and rounds must be positive")
     if args.output.exists():
         p.error("choose a fresh output directory")
+    if args.projects and args.suite != "all":
+        p.error("Select projects or a suite, not both")
+    if args.suite == "native" and (
+        args.compare_workers or args.candidates == ["elide"]
+    ):
+        p.error("Native projects do not use Elide workers")
+    jvm_only = args.compare_workers or set(args.candidates or []) == {"elide"}
+    if (
+        args.projects
+        and jvm_only
+        and any("archive" in runner.PROJECTS[k] for k in args.projects)
+    ):
+        p.error("Native projects do not use Elide workers")
     args.projects = list(
         dict.fromkeys(
             args.projects
-            or [k for k, v in runner.PROJECTS.items() if not v.get("optional")]
+            or [
+                k
+                for k, v in runner.PROJECTS.items()
+                if not v.get("optional")
+                and (not jvm_only or "archive" not in v)
+                and (
+                    args.suite == "all" or (args.suite == "native") == ("archive" in v)
+                )
+            ]
         )
     )
+    if not args.projects:
+        p.error("No matching projects")
     args.lanes = (
         ["elide-defaults", "elide"]
         if args.compare_workers
@@ -79,7 +103,13 @@ def arguments():
     )
     if not args.compare_workers and not args.stock:
         p.error("--stock is required unless comparing Elide workers")
-    if args.install_elide_once and "elide" not in args.lanes:
+    args.project_lanes = {
+        k: ["stock", "banda"] if "archive" in runner.PROJECTS[k] else args.lanes
+        for k in args.projects
+    }
+    if args.install_elide_once and not any(
+        "elide" in lanes for lanes in args.project_lanes.values()
+    ):
         p.error("--install-elide-once requires an Elide comparison")
     return args
 
@@ -118,7 +148,8 @@ def metadata(args):
         "banda_source": command("git", "rev-parse", "HEAD:banda"),
         "banda": identity(args.banda, LABEL),
         "config": {
-            "schema": 2,
+            "schema": 3,
+            "rss_scope": "bazel-server",
             "control": args.lanes[0],
             "install_elide_once": args.install_elide_once,
             "protocol": {
@@ -130,6 +161,7 @@ def metadata(args):
                     "stack.py",
                     "workers.bzl",
                     "kotlin.py",
+                    "native.py",
                     "../bench_metrics.py",
                 )
             },
@@ -148,7 +180,7 @@ def metadata(args):
             "rounds": args.rounds,
             "overlay": stack.metadata(),
             "projects": {name: runner.PROJECTS[name] for name in args.projects},
-            "lanes": {name: args.lanes for name in args.projects},
+            "lanes": args.project_lanes,
         },
         "trials": [],
         "failures": [],

@@ -175,7 +175,6 @@ class ReportTest(unittest.TestCase):
             for lane, duration in [("stock", s), ("banda", b)]:
                 row = {
                     "elapsed_ns": duration * 1_000_000,
-                    "tree_peak_rss": 1000,
                     "server_peak_rss": 500,
                 }
                 self.data["trials"].append(
@@ -202,6 +201,35 @@ class ReportTest(unittest.TestCase):
         self.assertIn("+0.0%", summary)
         previous["config"]["host"]["cpu"] = "other"
         self.assertIn("Trend omitted", report.render(self.data, previous)[0])
+
+    def test_server_only_rss_including_legacy_inputs(self):
+        for t in self.data["trials"]:
+            for row in t["phases"].values():
+                row["server_peak_rss"] = (
+                    30 if t["lane"] == "stock" else 20
+                ) * report.MIB
+                row["tree_peak_rss"] = 99999 * report.MIB
+        summary, errors = report.render(self.data, self.data)
+        self.assertFalse(errors)
+        self.assertIn("30 → 20 | -10 |", summary)
+        self.assertNotIn("99999", summary)
+        self.assertNotIn("tree rss", summary.lower())
+
+    def test_native_outputs_must_match(self):
+        self.data["config"]["projects"]["x"]["archive"] = "libtest.a"
+        for t in self.data["trials"]:
+            t["output"] = {
+                "objects": 5,
+                "object_names": "test.o",
+                "object_bytes": "abc",
+            }
+        text, errors = report.render(self.data)
+        self.assertFalse(errors)
+        self.assertIn("5 objects", text)
+        for key in ("objects", "object_bytes", "object_names"):
+            data = copy.deepcopy(self.data)
+            data["trials"][1]["output"][key] = "different"
+            self.assertTrue(report.render(data)[1])
 
     def test_incomplete_or_mismatched_pairs_are_excluded(self):
         for key in ("class_names", "class_bytes"):

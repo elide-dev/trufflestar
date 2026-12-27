@@ -95,5 +95,64 @@
       "--javacopt=-Xlint:-options",
       "--@rules_java//toolchains:incompatible_language_version_bootclasspath"
     ]
+  },
+  "brotli": {
+    "repo": "google/brotli",
+    "rev": "eb91887887564007363be8e098a1809bae3967b0",
+    "sha256": "790262e71bf8a9085e60faceea97da64e43a54ebef44ca132ae3b032cf1cbe75",
+    "language": "c",
+    "target": "//:brotlienc",
+    "edit": "c/enc/encode.c",
+    "archive": "libbrotlienc.a",
+    "mnemonic": "CppCompile",
+    "flags": [
+      "--compilation_mode=fastbuild",
+      "--dynamic_mode=off"
+    ]
+  },
+  "snappy": {
+    "repo": "google/snappy",
+    "rev": "946606459314e55d029c85f9a8c46f8809467f0f",
+    "sha256": "78767c8f8d9ac0eb26a7ab04ed33ed9b33b9de7f80434bc66d4792fb55c83cb8",
+    "language": "c++",
+    "target": "//:snappy",
+    "edit": "snappy.cc",
+    "archive": "libsnappy.a",
+    "mnemonic": "CppCompile",
+    "flags": [
+      "--compilation_mode=fastbuild",
+      "--dynamic_mode=off",
+      "--cxxopt=-std=c++17"
+    ]
+  },
+  "re2": {
+    "repo": "google/re2",
+    "rev": "f8d59480c652c6ced3de7de5a54f43769c6feb1a",
+    "sha256": "de56e7730fa8aa2a6a14419011ab1dc9c194e492cba702c07867b30d0198a6db",
+    "language": "c++",
+    "target": "//:re2",
+    "edit": "re2/re2.cc",
+    "archive": "libre2.a",
+    "mnemonic": "CppCompile",
+    "flags": [
+      "--compilation_mode=fastbuild",
+      "--dynamic_mode=off",
+      "--cxxopt=-std=c++17"
+    ]
+  },
+  "abseil-cpp": {
+    "repo": "abseil/abseil-cpp",
+    "rev": "c8713eceb8a95713b52c067c735ef4dd8cdba460",
+    "sha256": "af764ae11b3eb49730e22929c57a34fe5c05d0dab1d4e79d0130e05b157fb1f1",
+    "language": "c++",
+    "target": "//absl/strings:strings",
+    "edit": "absl/strings/str_cat.cc",
+    "archive": "absl/strings/libstrings.a",
+    "mnemonic": "CppCompile",
+    "flags": [
+      "--compilation_mode=fastbuild",
+      "--dynamic_mode=off",
+      "--cxxopt=-std=c++17"
+    ]
   }
 }

@@ -1,9 +1,13 @@
-# Upstream JVM builds
+# Upstream Bazel builds
 
-Use this suite to compare Banda with stock Bazel on the same real source trees. Start with the [macOS results](../../integration/native/results/upstream) or [run the suite](#run-locally). The benchmark builds the named production libraries. It does not time a repository-wide test suite.
+Use this suite to compare Banda with stock Bazel on the same real source trees. Start with the [published results](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci) or [run the suite](#run-locally). The benchmark builds the named production libraries. It does not time a repository-wide test suite.
 
 | Workload | What the edit exercises | Language |
 | --- | --- | --- |
+| [Brotli](https://github.com/google/brotli) | Encoder library, editing `c/enc/encode.c` | C |
+| [Snappy](https://github.com/google/snappy) | Small compression library, editing `snappy.cc` | C++17 |
+| [RE2](https://github.com/google/re2) | Regular expression engine and Abseil dependencies, editing `re2/re2.cc` | C++17 |
+| [Abseil](https://github.com/abseil/abseil-cpp) | String utilities, editing `absl/strings/str_cat.cc` | C++17 |
 | [Flogger Checks](https://github.com/google/flogger) | One source, one class, a small control for fixed costs | Java 8 |
 | [Flogger](https://github.com/google/flogger) | Three-source Google logging facade over the 72-source API and backend | Java 8 |
 | [Dagger](https://github.com/google/dagger) | Hilt processor intermediate representation and root validation, three Kotlin sources | Kotlin 2.2 |
@@ -11,7 +15,9 @@ Use this suite to compare Banda with stock Bazel on the same real source trees. 
 | [Guice](https://github.com/google/guice) | Core dependency injection library, 249 sources | Java 11 |
 | [Closure Compiler](https://github.com/google/closure-compiler) | Compiler library, generated protobufs and annotation processing, 767 sources | Java 21 |
 
-[projects.json](projects.json) pins each repository commit, source archive SHA-256, target, edited file, expected JAR and compatibility flags. The source counts describe the requested compile. Flogger contributes two different targets from the same archive. TruffleData core remains an optional case, selectable with `--project truffledata`.
+[projects.json](projects.json) pins each repository commit, source archive SHA-256, target, edited file, expected archive or JAR and compatibility flags. The source counts describe the requested compile. Flogger contributes two different targets from the same archive. TruffleData core remains an optional case, selectable with `--project truffledata`.
+
+Native targets use the same host C/C++ toolchain with stock and Banda. The Elide worker comparison applies to Java and Kotlin only. In a disposable checkout the native edit appends one external marker function to a translation unit. The original BUILD files stay intact. The [native checks](native.py) require the requested compile and archive actions, the marker in the edited object, unchanged hot output, no extra actions and byte-for-byte object parity in archive order. Archive timestamps and symbol directories are excluded from the comparison.
 
 ## Read the comparisons
 
@@ -35,7 +41,7 @@ tools/upstream/bench --stock dist/bazel --banda dist/bazel-native \
 cat dist/upstream-01/summary.md
 ```
 
-For a quick check add `--project flogger-checks --rounds 1`. Repeat `--project` to select a subset. Choose `--candidate banda` or `--candidate elide` for only that comparison with stock. Pass `--previous dist/upstream-01/results.json` and use a fresh output directory for a trend report. Use `--cache` for verified project tarballs and `--repository-cache` for Bazel's shared download cache.
+Select `--suite native` for C and C++, `--suite jvm` for Java and Kotlin or omit the selector to run all ten targets. Install `ar` from the host toolchain for the native comparison. For a quick check add `--project flogger-checks --rounds 1`. Repeat `--project` to select a subset. Choose `--candidate banda` or `--candidate elide` for only that comparison with stock. Pass `--previous dist/upstream-01/results.json` and use a fresh output directory for a trend report. Use `--cache` for verified project tarballs and `--repository-cache` for Bazel's shared download cache.
 
 ## Compare native workers
 
@@ -60,12 +66,12 @@ The worker comparison rejects changes to compiler route counts or output class b
 ## Measurement and checks
 
 1. Rotate the first lane by project and round. Run one lane at a time. Each starts with a new checkout and output base. All lanes ignore rc files and disable the disk action cache. A separate batch fetch populates repositories without starting a persistent server. Dependency resolution uses `--lockfile_mode=off` for the different module graphs. Project snapshots and compiler releases are pinned, while transitive registries and system tools can still change.
-2. CodSpeed walltime profiles three ordered commands once per trial with zero warmups. **Cold** starts the daemon and builds with no existing outputs. Dependency downloads, tool installation and OS page-cache eviction are outside the experiment. **Warm** appends a comment to one source and requires recompilation on the same daemon. **Hot** repeats that command unchanged and permits only the workspace status action. The timed commands use `--nofetch --repository_disable_download`.
-3. Join the daemon samples to each CodSpeed round using its monotonic timestamps. Reject missing samples, restarts, unexpected phase order and extra rounds. Sample roughly every 10 ms. Server RSS covers the Bazel daemon. Tree RSS sums that process and its live descendants, including workers and compilers, at each sample, then takes the peak. Short peaks can be missed and shared pages can be counted more than once. Neither figure includes the client or the sampler. Wall time includes the launcher, client and build. macOS can prevent profiler attachment to system tools such as sandbox-exec.
+2. CodSpeed walltime profiles three ordered commands once per trial with zero warmups. **Cold** starts the daemon and builds with no existing outputs. Dependency downloads, tool installation and OS page-cache eviction are outside the experiment. **Warm** adds a marker function to one native source or appends a comment to one JVM source and requires recompilation on the same daemon. **Hot** repeats that command unchanged and permits only the workspace status action. The timed commands use `--nofetch --repository_disable_download`.
+3. Join the daemon samples to each CodSpeed round using its monotonic timestamps. Reject missing samples, restarts, unexpected phase order and extra rounds. Sample roughly every 10 ms. Sample only the PID in Bazel’s server PID file. RSS is the peak for that daemon alone. The client, workers, compilers, actions and sampler are excluded. Short peaks can be missed. Wall time includes the launcher, client and build. macOS can prevent profiler attachment to system tools such as sandbox-exec.
 4. Check the Build Event Protocol for success, actual compiler work and output digests. Check the warm and hot JAR digest against disk, ZIP integrity and the edited class. Stock and Banda must match class bytes. Cross-compiler comparisons require identical class names and disclose byte differences. Dagger compares public JVM signatures for every class using `javap`. These checks do not establish behavioral equivalence.
 5. Report the median paired baseline/candidate time ratio for each phase. The bracketed range is the minimum and maximum paired speedup. The absolute columns are separate medians. The RSS delta is the median paired difference in MiB. Treat three rounds as a regression screen and repeat close calls. The runner excludes incomplete comparisons, retains successful independent trials and exits nonzero on failures.
 
-Each run writes `results.json` with binary hashes, source pins, per-round time in nanoseconds, RSS in bytes, sample counts, Bazel analysis and execution times, critical paths, live worker snapshots and output hashes. Bazel's worker memory values are in KiB and can differ from the sampled process-tree peak. Look in `local/<project>-<round>-<lane>/` for fetch and run logs, build events and `profile/samply-profile.json.gz`.
+Each run writes `results.json` with binary hashes, source pins, per-round time in nanoseconds, RSS in bytes, sample counts, Bazel analysis and execution times, critical paths and output hashes. Look in `local/<project>-<round>-<lane>/` for fetch and run logs, build events and `profile/samply-profile.json.gz`.
 
 ## Replay a published release
 
@@ -78,7 +84,7 @@ gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f ho
 
 Use `host=both` for both systems. The default tag is `v9.4.0-trufflestar.7`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
 
-- **Upstream** profiles the six Java and Kotlin targets described above. Download `published-<platform>` for `summary.md` and `results.json`. The revision in this report identifies the harness checkout. The `banda` object identifies the measured executable by version and SHA-256.
+- **Upstream** profiles all default targets. Select `native` for C and C++ or `jvm` for Java and Kotlin. Download `published-<platform>` for `summary.md` and `results.json`. The revision in this report identifies the harness checkout. The `banda` object identifies the measured executable by version and SHA-256.
 - **Fixtures** compares with stock and Preview 6. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
 
 ## Continuous runs

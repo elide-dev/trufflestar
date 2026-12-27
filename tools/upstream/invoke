@@ -5,6 +5,12 @@ phase=$1
 source_file=$2
 shift 2
 if [[ $phase == warm ]]; then
-  printf '\n// Incremental compilation input.\n' >> "$source_file"
+  case "$source_file" in
+    *.c|*.cc|*.cpp|*.cxx)
+      printf '\nint banda_incremental_marker(void);\nint banda_incremental_marker(void) { return 1; }\n' >> "$source_file" ;;
+    *.java|*.kt)
+      printf '\n// Incremental compilation input.\n' >> "$source_file" ;;
+    *) echo "Unsupported incremental input" >&2; exit 2 ;;
+  esac
 fi
 exec "$@"

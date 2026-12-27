@@ -13,15 +13,17 @@ import metrics
 
 
 class MetricsTest(unittest.TestCase):
-    def test_linux_tree_includes_nested_workers_only(self):
-        proc = self.profile / "proc"
-        for pid, parent in [(1, 0), (42, 1), (43, 42), (44, 43), (55, 1)]:
-            entry = proc / str(pid)
-            entry.mkdir(parents=True)
-            (entry / "stat").write_text(f"{pid} (Java ) thread) S {parent} 10")
-        (proc / "56").mkdir()  # Exited before stat was read.
-        with patch("metrics.Path", return_value=proc):
-            self.assertEqual(metrics.linux_tree(42), {42, 43, 44})
+    def test_only_samples_daemon(self):
+        with (
+            patch("metrics.resident_bytes", return_value=512) as read,
+            patch("metrics.time.monotonic_ns", return_value=17),
+        ):
+            self.assertEqual(metrics.sample(42), (17, 42, 512))
+            read.assert_called_once_with(42)
+
+    def test_exited_daemon_has_no_sample(self):
+        with patch("metrics.resident_bytes", return_value=None):
+            self.assertIsNone(metrics.sample(42))
 
     def setUp(self):
         folder = TemporaryDirectory()
@@ -45,12 +47,12 @@ class MetricsTest(unittest.TestCase):
             )
         # Other processes, setup and between-round peaks must stay outside the result.
         self.samples = [
-            (1, 41, 990, 999),
-            (12, 42, 50, 51),
-            (17, 42, 40, 60),
-            (25, 42, 980, 999),
-            (36, 42, 42, 70),
-            (54, 42, 45, 52),
+            (1, 41, 990),
+            (12, 42, 50),
+            (17, 42, 40),
+            (25, 42, 980),
+            (36, 42, 42),
+            (54, 42, 45),
         ]
 
     def summarize(self):
@@ -67,26 +69,25 @@ class MetricsTest(unittest.TestCase):
         )
         return metrics.summarize(self.profile, self.samples, 42, self.names)
 
-    def test_distinct_peaks_and_end(self):
+    def test_server_peak_and_end(self):
         rows = self.summarize()
         self.assertEqual(
             rows["cold"],
             dict(
                 elapsed_ns=10,
                 server_peak_rss=50,
-                tree_peak_rss=60,
                 server_end_rss=40,
                 samples=2,
                 max_gap_ns=5,
             ),
         )
-        self.assertEqual(rows["warm"]["tree_peak_rss"], 70)
+        self.assertEqual(rows["warm"]["server_peak_rss"], 42)
         self.assertEqual(rows["hot"]["server_end_rss"], 45)
 
     def test_missing_phase_or_restarted_server(self):
-        for value in [[], [(17, 43, 10, 11)]]:
+        for value in [[], [(17, 43, 10)]]:
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "cold"):
-                self.samples = [(12, 42, 5, 6)] + value if value else []
+                self.samples = [(12, 42, 5)] + value if value else []
                 self.summarize()
 
     def test_invalid_windows(self):

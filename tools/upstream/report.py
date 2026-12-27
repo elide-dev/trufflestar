@@ -21,6 +21,17 @@ def paired(data, project, lane):
         if not control or not variant:
             return [], "incomplete"
         reference, output = control["output"], variant["output"]
+        if "archive" in data["config"]["projects"][project]:
+            if (
+                not reference.get("objects")
+                or not reference.get("object_names")
+                or not reference.get("object_bytes")
+            ):
+                return [], "empty native archive"
+            if reference != output:
+                return [], "native object mismatch"
+            pairs.append((control, variant))
+            continue
         if project == "dagger" and lane == "elide":
             if not reference.get("api") or reference["api"] != output.get("api"):
                 return [], "Kotlin class API mismatch"
@@ -58,11 +69,10 @@ def summarize(pairs, phase):
         "speedup": median(ratios),
         "range": (min(ratios), max(ratios)),
         "server": [median(values(i, "server_peak_rss")) / MIB for i in (0, 1)],
-        "tree": [median(values(i, "tree_peak_rss")) / MIB for i in (0, 1)],
-        "tree_delta": median(
+        "server_delta": median(
             (v - s) / MIB
             for s, v in zip(
-                values(0, "tree_peak_rss"), values(1, "tree_peak_rss"), strict=True
+                values(0, "server_peak_rss"), values(1, "server_peak_rss"), strict=True
             )
         ),
     }
@@ -101,19 +111,22 @@ def render(data, previous=None):
         description = "Both configurations use the same Banda and Elide binaries."
     elif any("elide" in lanes for lanes in config["lanes"].values()):
         description += " Banda + Elide uses the tuned workers."
+    jvm = any("archive" not in spec for spec in config["projects"].values())
+    if jvm:
+        version += f" · JDK {config['jdk']} · rules_elide `{config['overlay']['rules_elide'][:12]}` · Elide {config['overlay']['elide']}"
+        description += " Routes show the requested target / all observed dispatches, including fallbacks."
     lines = [
         f"## Upstream builds on {host['platform']} · {host['cpu']}",
         "",
         f"{data['date']} UTC · `{data['revision'][:12]}` · {rounds} · {config['jobs']} jobs · CodSpeed {config['codspeed']} with profiling",
         "",
-        f"{version} · JDK {config['jdk']} · rules_elide `{config['overlay']['rules_elide'][:12]}` · Elide {config['overlay']['elide']}",
+        version,
         "",
         "Cold starts a new server after fetching dependencies. Warm edits one source and recompiles it. Hot rebuilds unchanged on the same server.",
         "",
-        f"Each pair shows {origin} → candidate medians. Speedup is the median of baseline time divided by candidate time. Above 1× favors the candidate. RSS is sampled peak MiB. The tree sums the server and its descendants at each sample. Δ tree is the median paired difference.",
+        f"Each pair shows {origin} → candidate medians. Speedup is the median of baseline time divided by candidate time. Above 1× favors the candidate. RSS measures the Bazel server alone, in MiB. Δ RSS is the median paired difference in sampled peaks.",
         "",
-        description
-        + " Routes show the requested target / all observed dispatches, including fallbacks.",
+        description,
         "",
     ]
     if config.get("install_elide_once"):
@@ -138,7 +151,7 @@ def render(data, previous=None):
     if previous is not None:
         if comparable:
             lines += [
-                f"Changes vs `{previous['revision'][:12]}` show candidate time and tree RSS. Negative values favor the new build.",
+                f"Changes vs `{previous['revision'][:12]}` show candidate time and server RSS. Negative values favor the new build.",
                 "",
             ]
         else:
@@ -155,9 +168,9 @@ def render(data, previous=None):
             "",
         ]
         table = [
-            "| Candidate | Phase | Time (ms) | Speedup | Server RSS | Tree RSS | Δ tree |"
-            + (" Δ time vs prior | Δ tree vs prior |" if comparable else ""),
-            "|---|---|---:|---:|---:|---:|---:|" + ("---:|---:|" if comparable else ""),
+            "| Candidate | Phase | Time (ms) | Speedup | Server RSS | Δ RSS |"
+            + (" Δ time vs prior | Δ RSS vs prior |" if comparable else ""),
+            "|---|---|---:|---:|---:|---:|" + ("---:|---:|" if comparable else ""),
         ]
         for lane in config["lanes"][project]:
             if lane == baseline:
@@ -172,20 +185,25 @@ def render(data, previous=None):
                 errors.append(f"{project} / {title} — {error}")
                 continue
             prior = paired(previous, project, lane)[0] if comparable else None
-            different = any(
-                c["output"]["class_bytes"] != v["output"]["class_bytes"]
-                for c, v in pairs
-            )
-            note = (
-                "same names, different class bytes"
-                if different
-                else "matching class bytes"
-            )
-            if project == "dagger" and lane == "elide":
-                note += ", matching public JVM signatures"
-            route = f" · routes {route_label(pairs)}" if lane == "elide" else ""
-            count = pairs[0][1]["output"]["classes"]
-            unit = "class" if count == 1 else "classes"
+            if "archive" in spec:
+                count = pairs[0][1]["output"]["objects"]
+                unit = "object" if count == 1 else "objects"
+                note, route = "matching object bytes", ""
+            else:
+                different = any(
+                    c["output"]["class_bytes"] != v["output"]["class_bytes"]
+                    for c, v in pairs
+                )
+                note = (
+                    "same names, different class bytes"
+                    if different
+                    else "matching class bytes"
+                )
+                if project == "dagger" and lane == "elide":
+                    note += ", matching public JVM signatures"
+                route = f" · routes {route_label(pairs)}" if lane == "elide" else ""
+                count = pairs[0][1]["output"]["classes"]
+                unit = "class" if count == 1 else "classes"
             lines += [
                 f"{title} · {count:,} {unit} · {note}{route}",
                 "",
@@ -199,18 +217,18 @@ def render(data, previous=None):
                     before = summarize(prior, phase)
                     trend = "".join(
                         f" {result[k][1] / before[k][1] - 1:+.1%} |"
-                        for k in ("ms", "tree")
+                        for k in ("ms", "server")
                     )
                 elif comparable:
                     trend = " — | — |"
-                ms, server, tree = result["ms"], result["server"], result["tree"]
+                ms, server = result["ms"], result["server"]
                 speedup = f"{result['speedup']:.2f}×"
                 if len(pairs) > 1:
                     low, high = result["range"]
                     speedup += f" [{low:.2f}–{high:.2f}]"
                 table.append(
                     f"| {title} | {phase} | {ms[0]:.1f} → {ms[1]:.1f} | {speedup} "
-                    f"| {server[0]:.0f} → {server[1]:.0f} | {tree[0]:.0f} → {tree[1]:.0f} | {result['tree_delta']:+.0f} |{trend}"
+                    f"| {server[0]:.0f} → {server[1]:.0f} | {result['server_delta']:+.0f} |{trend}"
                 )
         if len(table) > 2:
             lines.extend([*table, ""])

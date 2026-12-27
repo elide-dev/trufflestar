@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       upstream:
-        description: Compare upstream Java and Kotlin builds on Linux and macOS using a fresh default build
+        description: Compare upstream C, C++, Java and Kotlin builds on Linux and macOS using a fresh default build
         type: boolean
         default: false
       profile_banda:

@@ -1,4 +1,4 @@
-"""Isolated Java builds, verified through Bazel's Build Event Protocol."""
+"""Isolated upstream builds, verified through Bazel's Build Event Protocol."""
 
 import hashlib
 import json
@@ -104,7 +104,7 @@ def worker_runtime(action, consumers):
             consumers[label] = version[1]
 
 
-def events(path, jar):
+def events(path, artifact):
     result = None
     outputs = set()
     success = False
@@ -118,16 +118,17 @@ def events(path, jar):
             if "progress" in event:
                 progress.append(event["progress"].get("stderr", ""))
             for entry in event.get("namedSetOfFiles", {}).get("files", []):
-                if entry.get("name") == jar and entry.get("digest"):
+                if entry.get("name") == artifact and entry.get("digest"):
                     outputs.add(entry["digest"])
             if "finished" in event:
                 success = event["finished"].get("exitCode", {}).get("code", 0) == 0
             if "buildMetrics" in event:
                 result = event["buildMetrics"].get("actionSummary", {})
                 timing = event["buildMetrics"].get("timingMetrics", {})
-                workers = event["buildMetrics"].get("workerMetrics", [])
     if result is None or not success or len(outputs) != 1:
-        raise ValueError(f"Incomplete build events or missing {jar} in {path.name}")
+        raise ValueError(
+            f"Incomplete build events or missing {artifact} in {path.name}"
+        )
     counts = {
         row["mnemonic"]: int(row.get("actionsExecuted", 0))
         for row in result.get("actionData", [])
@@ -143,7 +144,7 @@ def events(path, jar):
         ],
         worker_runtime=consumers,
         routes=stack.routes(log),
-        target_routes=stack.target_routes(log, jar),
+        target_routes=stack.target_routes(log, artifact),
         actions=int(result.get("actionsExecuted", 0)),
         non_status_actions=sum(
             n for k, n in counts.items() if k != "BazelWorkspaceStatusAction"
@@ -151,17 +152,6 @@ def events(path, jar):
         analysis_ms=int(timing.get("analysisPhaseTimeInMs", 0)),
         execution_ms=int(timing.get("executionPhaseTimeInMs", 0)),
         critical_path=timing.get("criticalPathTime"),
-        # One row per worker process. Multiplex worker IDs share memory.
-        live_workers=[
-            {
-                "mnemonic": worker["mnemonic"],
-                "memory_kb": (worker.get("workerStats") or [{}])[-1].get(
-                    "workerMemoryInKb"
-                ),
-            }
-            for worker in workers
-            if worker.get("workerStatus") == "ALIVE"
-        ],
         javac=counts.get("Javac", 0),
         kotlin=counts.get("KotlinCompile", 0),
         digest=outputs.pop(),
@@ -310,12 +300,15 @@ def profile(folder, workspace, base, prefix, options, spec, label, env):
         output, samples, int(pidfile.read_text()), [b["name"] for b in benchmarks]
     )
     for phase, row in rows.items():
-        row.update(events(folder / f"{phase}.bep", spec["jar"]))
+        row.update(events(folder / f"{phase}.bep", spec.get("archive") or spec["jar"]))
     return rows
 
 
 def trial(args, name, lane, index, *, installed=None):
     spec = PROJECTS[name]
+    compiled = "archive" in spec
+    if compiled and lane not in ("banda", "stock"):
+        raise ValueError("Native projects require the host C/C++ compiler")
     folder = args.output / "local" / f"{name}-{index}-{lane}"
     folder.mkdir(parents=True)
     archive = archive_for(name, spec, args.cache)
@@ -325,7 +318,7 @@ def trial(args, name, lane, index, *, installed=None):
         PATH=str(args.jdk / "bin") + os.pathsep + os.environ["PATH"],
     )
     with tempfile.TemporaryDirectory(
-        prefix="banda-java-", ignore_cleanup_errors=True
+        prefix="banda-upstream-", ignore_cleanup_errors=True
     ) as temporary:
         work = Path(temporary).resolve()
         base = work / "out"
@@ -345,12 +338,16 @@ def trial(args, name, lane, index, *, installed=None):
             "--noshow_progress",
             "--color=no",
             "--build_event_publish_all_actions",
-            *stack.flags(spec["java"], elide=use_elide, tuned=tuned),
+            *(
+                ["--repo_env=ANDROID_HOME="]
+                if compiled
+                else stack.flags(spec["java"], elide=use_elide, tuned=tuned)
+            ),
             *spec["flags"],
         ]
         if name == "dagger":
             options.extend(kotlin.prepare(workspace, elide=use_elide, tuned=tuned))
-        if name == "truffledata" and sys.platform == "darwin":
+        if (compiled or name == "truffledata") and sys.platform == "darwin":
             options.append(
                 "--extra_toolchains=@@apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains//:all"
             )
@@ -370,8 +367,9 @@ def trial(args, name, lane, index, *, installed=None):
                 stderr=subprocess.STDOUT,
                 check=True,
             )
-        if (workspace / "bazel-bin" / spec["jar"]).exists():
-            raise ValueError("Requested JAR present before cold build")
+        artifact = spec.get("archive") or spec["jar"]
+        if (workspace / "bazel-bin" / artifact).exists():
+            raise ValueError("Requested output present before cold build")
         try:
             rows = profile(
                 folder, workspace, base, prefix, options, spec, f"{name} / {lane}", env
@@ -380,7 +378,12 @@ def trial(args, name, lane, index, *, installed=None):
                 expected = PROTO_LABELS if tuned and phase == "cold" else set()
                 if set(row["worker_runtime"]) != expected:
                     raise ValueError(f"{phase}: unexpected compiler protobuf consumers")
-            output = validate(workspace, spec, rows)
+            if compiled:
+                import native
+
+                output = native.verify(folder, workspace, spec, rows)
+            else:
+                output = validate(workspace, spec, rows)
             kotlin_routes = None
             if name == "dagger":
                 output["api"] = kotlin.api_digest(
