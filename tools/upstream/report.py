@@ -113,7 +113,9 @@ def render(data, previous=None):
         description += " Banda + Elide uses the tuned workers."
     jvm = any("archive" not in spec for spec in config["projects"].values())
     if jvm:
-        version += f" · JDK {config['jdk']} · rules_elide `{config['overlay']['rules_elide'][:12]}` · Elide {config['overlay']['elide']}"
+        version += f" · JDK {config['jdk']}"
+    if any("elide" in lanes for lanes in config["lanes"].values()):
+        version += f" · rules_elide `{config['overlay']['rules_elide'][:12]}` · Elide {config['overlay']['elide']}"
         description += " Routes show the requested target / all observed dispatches, including fallbacks."
     lines = [
         f"## Upstream builds on {host['platform']} · {host['cpu']}",
@@ -167,6 +169,8 @@ def render(data, previous=None):
                 "",
             ]
     errors = []
+    start = len(lines)
+    outcomes = {}
     for project, spec in config["projects"].items():
         lines += [
             f"### {project} · `{spec['target']}`",
@@ -217,6 +221,9 @@ def render(data, previous=None):
             ]
             for phase in PHASES:
                 result = summarize(pairs, phase)
+                outcomes.setdefault((title, phase), []).append(
+                    (result["speedup"] > 1, result["server_delta"] < 0)
+                )
                 trend = ""
                 if prior and (
                     lane != "elide" or route_label(prior) == route_label(pairs)
@@ -246,4 +253,23 @@ def render(data, previous=None):
             *(f"- {error}" for error in errors),
             "",
         ]
+    elif outcomes and not data.get("failures") and config["rounds"] > 1:
+        score = [
+            "### Targets ahead of the control",
+            "",
+            "Each count uses the paired median for one target and phase. Ties do not count. "
+            "Check the ranges below for variation between rounds.",
+            "",
+            "| Candidate | Phase | Faster | Lower server RSS | Both |",
+            "|---|---|---:|---:|---:|",
+        ]
+        for (title, phase), rows in outcomes.items():
+            count = len(rows)
+            faster = sum(time for time, _ in rows)
+            smaller = sum(rss for _, rss in rows)
+            both = sum(time and rss for time, rss in rows)
+            score.append(
+                f"| {title} | {phase} | {faster}/{count} | {smaller}/{count} | {both}/{count} |"
+            )
+        lines[start:start] = [*score, ""]
     return "\n".join(lines), errors

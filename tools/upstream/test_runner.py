@@ -199,6 +199,8 @@ class ReportTest(unittest.TestCase):
         self.assertIn("2.00×", summary)  # A ratio of medians would give 4x.
         self.assertIn("[0.50–5.00]", summary)
         self.assertIn("+0.0%", summary)
+        self.assertIn("| Banda | cold | 1/1 | 0/1 | 0/1 |", summary)
+        self.assertNotIn("rules_elide", summary)
         previous["config"]["host"]["cpu"] = "other"
         self.assertIn("Trend omitted", report.render(self.data, previous)[0])
 
@@ -212,8 +214,15 @@ class ReportTest(unittest.TestCase):
         summary, errors = report.render(self.data, self.data)
         self.assertFalse(errors)
         self.assertIn("30 → 20 | -10 |", summary)
+        self.assertIn("| Banda | hot | 1/1 | 1/1 | 1/1 |", summary)
         self.assertNotIn("99999", summary)
         self.assertNotIn("tree rss", summary.lower())
+
+    def test_no_counts_on_partial_runs(self):
+        self.data["trials"].pop()
+        summary, errors = report.render(self.data)
+        self.assertTrue(errors)
+        self.assertNotIn("Targets ahead", summary)
 
     def test_threshold_experiment_does_not_trend_against_defaults(self):
         prior = copy.deepcopy(self.data)
