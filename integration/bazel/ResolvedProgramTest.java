@@ -10,7 +10,7 @@ import net.starlark.java.syntax.ParserInput;
 import net.starlark.java.syntax.Program;
 import net.starlark.java.syntax.StarlarkFile;
 
-/** Compare the resolved evaluator with Bazel on one cached function and fresh caller frames. */
+/** Emit the same observations from two isolated JVMs, one per implementation. */
 public final class ResolvedProgramTest {
   private static final String SOURCE =
       """
@@ -27,9 +27,7 @@ public final class ResolvedProgramTest {
 
   private record Result(long steps, String value, String error) {}
 
-  private static Result run(StarlarkFunction fn, boolean workspace, long limit) throws Exception {
-    System.setProperty("trufflestar.workspace", Boolean.toString(workspace));
-    if (TruffleEvaluator.selected(fn) != workspace) throw new AssertionError("wrong evaluator");
+  private static Result run(StarlarkFunction fn, long limit) throws Exception {
     try (var mu = Mutability.create("caller")) {
       var thread = StarlarkThread.createTransient(mu, StarlarkSemantics.DEFAULT);
       thread.setMaxExecutionSteps(limit);
@@ -73,8 +71,7 @@ public final class ResolvedProgramTest {
 
   private record Trace(long steps, List<String> events, String error) {}
 
-  private static Trace evaluate(Program program, boolean workspace, long budget) throws Exception {
-    System.setProperty("trufflestar.workspace", Boolean.toString(workspace));
+  private static Trace evaluate(Program program, long budget) throws Exception {
     var events = new ArrayList<String>();
     Debug.setDebugger(
         new Debug.Debugger() {
@@ -113,16 +110,13 @@ public final class ResolvedProgramTest {
     var file = StarlarkFile.parse(ParserInput.fromString(source, "probe.bzl"), FileOptions.DEFAULT);
     if (!file.ok()) throw new AssertionError(file.errors());
     var program = Program.compileFile(file, environment());
-    var expected = evaluate(program, false, Long.MAX_VALUE);
+    var expected = evaluate(program, Long.MAX_VALUE);
     if (expectedFailure == null
         ? expected.error() != null
         : expected.error() == null || !expected.error().contains(expectedFailure))
-      throw new AssertionError("Invalid stock fixture: " + expected);
+      throw new AssertionError("Invalid fixture: " + expected);
     for (long budget = 1; budget <= expected.steps() + 1; budget++) {
-      var stock = evaluate(program, false, budget);
-      var actual = evaluate(program, true, budget);
-      if (!stock.equals(actual))
-        throw new AssertionError("limit " + budget + ": " + stock + " vs " + actual);
+      System.out.println("budget " + budget + " " + evaluate(program, budget));
     }
   }
 
@@ -203,10 +197,15 @@ public final class ResolvedProgramTest {
     compare("def f():\n    get = lambda: x\n    return get()\n    x = 1\nf()", "before assignment");
     compare("box.n += \"s\"", "unsupported binary operation");
     compare("x = []\nx[0] += 1", "out of range");
-    System.out.println("Resolved programs matched Bazel values, errors, hooks and step limits");
   }
 
   public static void main(String[] args) throws Exception {
+    boolean oracle = args[0].equals("stock");
+    // Neither process may see both engines. Check resources without loading either class.
+    if ((Starlark.class.getResource("Eval.class") != null) != oracle
+        || (Starlark.class.getResource("TruffleEvaluator.class") != null) == oracle) {
+      throw new AssertionError("Unexpected evaluator on " + args[0] + " classpath");
+    }
     var module = Module.withPredeclared(StarlarkSemantics.DEFAULT, Map.of());
     try (var mu = Mutability.create("definitions")) {
       Starlark.execFile(
@@ -216,16 +215,13 @@ public final class ResolvedProgramTest {
           StarlarkThread.createTransient(mu, StarlarkSemantics.DEFAULT));
     }
     var fn = (StarlarkFunction) module.getGlobal("probe");
-    Result expected = run(fn, false, Long.MAX_VALUE);
+    Result expected = run(fn, Long.MAX_VALUE);
     if (expected.error() != null) throw new AssertionError(expected);
     // Compare every cutoff, including inside a sequence and immediately after it.
     for (long limit = 1; limit <= expected.steps() + 1; limit++) {
-      Result stock = run(fn, false, limit);
-      Result actual = run(fn, true, limit);
-      if (!stock.equals(actual))
-        throw new AssertionError("limit " + limit + ": " + stock + " vs " + actual);
+      System.out.println("limit " + limit + " " + run(fn, limit));
     }
-    if (!expected.equals(run(fn, true, Long.MAX_VALUE)))
+    if (!expected.equals(run(fn, Long.MAX_VALUE)))
       throw new AssertionError("mutated data escaped its caller");
     programs();
   }

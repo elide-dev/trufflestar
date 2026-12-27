@@ -2,7 +2,7 @@
 
 This build produces one executable for the host. Bazel's C++ client extracts an ahead-of-time compiled Bazel server and the usual embedded tools. It starts the server once per output base and sends commands over Bazel's normal gRPC connection. The server enters `Bazel.main` and includes Shenandoah and the Graal compiler that Truffle uses to generate machine code at runtime. The package omits the server JAR and the embedded JDK. Individual build actions can still require Java or other toolchains.
 
-[Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs resolved Starlark with Bazel’s parser and binder. Preview 7 also selects programs without the usual filename extensions, including REPO.bazel and inline `cquery` formatters. Native Bazel selects this mode by default from `9.3.3-trufflestar.2` onward. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command for the built-in evaluator. Explicit package and extension selectors retain their narrower scope. [The release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
+[TruffleStar](../bazel/README.md#which-evaluator-runs) runs every resolved Starlark program with Bazel’s parser and binder. The builder removes the stock evaluator from the Native Image input and checks the release symbols before stripping. [Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel) predates that change. The [release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
 Banda normally runs as `bazel`. The Bazel 9.4.0 Preview 8 client reports `bazel 9.4.0-trufflestar.8` and supports [`bazel mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
 
@@ -70,7 +70,7 @@ Disk-cache hits keep Bazel’s per-reference timestamp checks. To try [reusing s
 
 ### Daemon memory
 
-Starting in Preview 8, the native workspace and `.bzl` evaluators wait for a first-tier compilation threshold of 5,000. Many macros run hundreds of times while Bazel loads a project, then Skyframe reuses their outputs. Delaying compilation limits temporary compiler allocations during that burst. Hot functions can still reach the optimizing tier. The [JIT check](../../tools/check-jit) requires Tier 2 machine code and verifies the result across both kinds of conditional.
+Starting in Preview 8, the native workspace evaluator waits for a first-tier compilation threshold of 5,000. Many macros run hundreds of times while Bazel loads a project, then Skyframe reuses their outputs. Delaying compilation limits temporary compiler allocations during that burst. Hot functions can still reach the optimizing tier. The [JIT check](../../tools/check-jit) requires Tier 2 machine code and verifies the result across both kinds of conditional.
 
 To try the same threshold on Preview 7, pass `--host_jvm_args=-Dpolyglot.engine.FirstTierCompilationThreshold=5000` before the command. Use `400` to compare with the earlier threshold. Keep startup options consistent across commands to reuse the same server. A specific package selected with `trufflestar.package` retains its own compilation policy.
 
@@ -261,7 +261,7 @@ tools/check-jit --native-bazel dist/bazel-native
 
 Look for `opt done`, `Statement.FileRoot`, `Tier 2`, a positive `CodeSize` and the BUILD source path. The [JIT test](../../tools/check-jit) loads a constant from a real `.bzl` module and computes the target name with a filtered comprehension of 10,000 items. It checks the result and rejects failed compilation, invalidation or deoptimization of this single-use program. The separate standalone CLI test heats a guest function with 10,000 calls.
 
-[NativeBazel](NativeBazel.java) enables synchronous compilation on the first invocation of an opted-in BUILD root. This makes the compiler observable even when Skyframe evaluates a file once. It can cost more than interpretation for small packages. Pass `--host_jvm_args=-Dpolyglot.engine.CompileImmediately=false` to use Truffle's usual thresholds. The [package selection and evaluation contract](../bazel/README.md) applies to both distributions. In exact-package mode Bazel evaluates loaded `.bzl` modules itself and owns analysis and execution. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` without a narrower selector for the built-in evaluator.
+[NativeBazel](NativeBazel.java) enables synchronous compilation on the first invocation of an opted-in BUILD root. This makes the compiler observable even when Skyframe evaluates a file once. It can cost more than interpretation for small packages. Pass `--host_jvm_args=-Dpolyglot.engine.CompileImmediately=false` to use Truffle's usual thresholds. The [package selection and evaluation contract](../bazel/README.md) applies to both distributions. In exact-package mode TruffleStar still runs loaded `.bzl` modules on Bazel’s resolved frames. Bazel owns analysis and action execution.
 
 ## Optimized build
 
@@ -342,7 +342,7 @@ The build checks the client, server and all six embedded ELF tools for a program
 
 ## Compare cold and warm builds
 
-For public comparisons, measure the distribution as installed. `--release` runs stock Bazel, Banda defaults and the same native binary with TruffleStar disabled. The untimed preflight checks the workspace evaluator trace and opt-out. Add `--baseline-native /path/to/previous` for an earlier distribution with its defaults. Choose a multiple of the number of configurations to balance the rotation.
+For public comparisons, measure the distribution as installed. `--release` runs stock Bazel, Banda defaults and the same native binary with Truffle guest compilation disabled. The untimed preflight checks the TruffleStar trace in both native configurations. Add `--baseline-native /path/to/previous` for an earlier distribution with its defaults. Choose a multiple of the number of configurations to balance the rotation.
 
 ```sh
 tools/bench-build --release --native dist/bazel-native-opt --runs 9 --require-metrics --retention --json dist/release.json
@@ -425,13 +425,13 @@ The project check compares `query --output=label_kind //...` byte for byte with 
 
 ## Current limits
 
-* Tested on Linux x86-64 and macOS arm64. Each daemon retains its own state until shutdown. Workspace mode is the native default. Explicit selectors can restrict it to one BUILD package or .bzl files.
+* Tested on Linux x86-64 and macOS arm64. Each daemon retains its own state until shutdown. Only the frontend for one BUILD file can be changed with a package selector.
 * [Startup compatibility](#sharing-startup-options-with-jvm-bazel) applies to server options. The batch client quotes application arguments after the `run` separator so the runtime cannot consume them as VM options. [The argument check](check-arguments) covers startup settings and compares batch and daemon output.
 * This is an experimental build. The agent trace covers a small set of commands. Other rules, plugins, repository fetches and remote services can require more metadata. Check the [language limits](../../README.md#limits) before opting a package in.
 
 ## Additional native checks
 
-* [Independent toolchains](toolchains/README.md) build and inspect Java, Rust, Go, Swift and Android artifacts in three evaluator modes.
+* [Independent toolchains](toolchains/README.md) build and inspect Java, Rust, Go, Swift and Android artifacts on stock Bazel and Banda.
 * [Host qualification](platforms/README.md) describes the arm64 build and the remaining Windows work.
 * [Loopback execution](remote/README.md) compares TLS, cache invalidation, execution, downloads and build events with stock Bazel.
 

@@ -30,13 +30,6 @@ final class TruffleEvaluator extends ResolvedProgram {
   private static final Object[] EMPTY = {};
   private static final Target[] NO_TARGETS = {};
 
-  static boolean selected(StarlarkFunction fn) {
-    // The resolver also produces programs for REPO.bazel, module includes, cquery
-    // formatters and synthetic inputs. Their frame contract is the same as a BUILD file's.
-    return Boolean.getBoolean("trufflestar.workspace")
-        || (Boolean.getBoolean("trufflestar.bzl") && fn.getLocation().file().endsWith(".bzl"));
-  }
-
   static Object execute(Frame fr, Resolver.Function fn) throws EvalException, InterruptedException {
     fr.thread.checkInterrupt();
     try {

@@ -18,7 +18,7 @@ Look for `TruffleStar evaluating` and then `TruffleStar constrained BUILD contex
 
 [NativeBazel](../native/NativeBazel.java) accepts `true` or `false` for `trufflestar.constrainPackage` and requires a nonblank package when enabled. The [package loader](package-loading.patch) compares the canonical package identifier exactly. Supply a package name without a target or wildcard. A miss leaves the constrained path unused. Omit `constrainPackage` for the usual exact-package engine.
 
-Use the package selector separately from [workspace and extension modes](README.md#workspace-and-extension-modes). Banda defaults to `trufflestar.workspace=true` when neither `trufflestar.package` nor `trufflestar.bzl` is set. Workspace mode and `trufflestar.bzl=true` run [resolved programs](TruffleEvaluator.java) on Bazel frames outside the Polyglot context. For Bazel's built-in evaluator, use `trufflestar.workspace=false` alone. The JVM overlay defaults to that evaluator.
+Only the selected BUILD enters the constrained context. Its loaded `.bzl` files, repository callbacks and all other resolved Starlark programs run on [TruffleStar nodes](TruffleEvaluator.java) using Bazel frames outside that context. The native and JVM integrations have the same scope. The [check](../native/check-sandbox) requires both the constrained BUILD marker and the resolved macro and rule traces.
 
 ## What the context controls
 

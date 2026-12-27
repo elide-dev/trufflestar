@@ -308,12 +308,7 @@ def exercise(binary, mode, base, fixture, work):
         f"--output_base={output}",
     ]
     if mode == "native":
-        startup.append("--host_jvm_args=-Dtrufflestar.workspace=false")
-    if mode == "workspace":
-        startup += [
-            "--host_jvm_args=-Dtrufflestar.workspace=true",
-            "--host_jvm_args=-Dtrufflestar.trace=true",
-        ]
+        startup.append("--host_jvm_args=-Dtrufflestar.trace=true")
 
     def run(phase, *args):
         try:
@@ -342,7 +337,7 @@ def exercise(binary, mode, base, fixture, work):
         sandbox = re.search(r"\b[1-9][0-9]* ([a-z-]*sandbox)\b", build.stderr)
         if sandbox is None:
             raise Failure("compiler action", "Bazel did not report a sandboxed action")
-        if mode == "workspace":
+        if mode == "native":
             log = output / "server/jvm.out"
             trace = analysis.stderr + build.stderr + graph.stderr
             if log.exists():
@@ -381,7 +376,6 @@ def check(native, stock, selection, base):
         for mode, binary in (
             ("stock", stock_bazel(work, native, executable=stock)),
             ("native", native),
-            ("workspace", native),
         ):
             try:
                 evidence = exercise(binary, mode, base, fixture, work)
@@ -395,7 +389,7 @@ def check(native, stock, selection, base):
             "Failed: " + "; ".join("/".join(row) for row in failures), file=sys.stderr
         )
         return 1
-    print(f"PASS: {len(selection)} toolchains in 3 modes", flush=True)
+    print(f"PASS: {len(selection)} toolchains on stock Bazel and Banda", flush=True)
     return 0
 
 

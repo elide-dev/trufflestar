@@ -8,8 +8,8 @@ import sys
 import tarfile
 
 from bench_host import digest
-from bench_project import FIXTURE, INTERP, REV, SHA
-from bench_sample import BUILTIN
+from bench_project import FIXTURE, REV, SHA
+from bench_sample import INTERP
 
 # "module-0|build-0|" followed by the 28 sorted paths in //:ci_sources.
 EXPECTED = "d229a613073c7d51777ffe4f6ec9e95fdd6ca0480de92390052d7f27ff605fc5"
@@ -180,7 +180,6 @@ def project_cases(args, work, startup):
                         "TruffleCEL / cold daemon / interpreter",
                         exercise("cold", INTERP),
                     ),
-                    ("TruffleCEL / cold daemon / built-in", exercise("cold", BUILTIN)),
                 ]
             for _, command in cases:
                 subprocess.run(command, cwd=workspace, check=True)

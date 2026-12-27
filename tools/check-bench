@@ -22,7 +22,7 @@ from bench_project import (
     replace_targets,
     summary,
 )
-from bench_sample import BUILTIN, VERSION
+from bench_sample import VERSION
 from codspeed.daemon_metrics import summarize as daemon_samples
 
 REPORT = runpy.run_path(str(Path(__file__).with_name("report-bench")))
@@ -200,7 +200,7 @@ class ReleaseChecks(unittest.TestCase):
             {
                 "Stock, daemon": [Path("/stock")],
                 "Banda, daemon": [Path("/banda")],
-                "Banda built-in, daemon": [Path("/banda"), runner["BUILTIN"]],
+                "Banda interpreter, daemon": [Path("/banda"), runner["INTERP"]],
                 "Baseline 1, daemon": [Path("/previous")],
             },
         )
@@ -285,11 +285,7 @@ class RetentionChecks(unittest.TestCase):
                 events.append("shutdown")
                 return mock.Mock(returncode=0)
             self.assertIn("--batch", command)
-            trace = (
-                ""
-                if BUILTIN in command
-                else "TruffleStar workspace /app/BUILD.bazel%<toplevel>"
-            )
+            trace = "TruffleStar workspace /app/BUILD.bazel%<toplevel>"
             return mock.Mock(returncode=0, stdout=cold + trace)
 
         def measure(command, *, output_base, **kwargs):

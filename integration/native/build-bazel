@@ -23,6 +23,7 @@ import windows
 from client_build import compile_client, musl_helpers
 from metadata import supplement
 from protobuf import generate_run_response_plan
+from server_jar import check_evaluator_symbols, check_resolved_programs, prepare_server
 from stock import stock_bazel
 from unix_jni import build_jni
 from unix_zstd import build_zstd
@@ -285,11 +286,10 @@ def check_profile_symbols(binary, name):
 def compile_server(
     work, fork, install, jdk, jars, config, flags, *, rpc_jars=(), bemo_root=None
 ):
-    server = install / "A-server.jar"
+    upstream = install / "A-server.jar"
     work.mkdir(exist_ok=True)
     static_musl = "--libc=musl" in flags
-    if rpc.classifier(static_musl):
-        server = rpc.without_netty(server, work)
+    server = prepare_server(upstream, work, replace_netty=bool(rpc.classifier(static_musl)))
     classes = work / "classes"
     classes.mkdir()
     classpath = os.pathsep.join(map(str, [classes, *rpc_jars, server, *jars]))
@@ -382,7 +382,6 @@ def compile_server(
     tests = work / "server-tests"
     checks = {
         "NettySettingsTest.java": "dev.trufflestar.bazel.NettySettingsTest",
-        "../bazel/ResolvedProgramTest.java": "net.starlark.java.eval.ResolvedProgramTest",
         "RunResponseCodecTest.java": "com.google.devtools.build.lib.server.RunResponseCodecTest",
         "DetailedExitCodeTest.java": "dev.trufflestar.bazel.DetailedExitCodeTest",
     }
@@ -415,16 +414,21 @@ def compile_server(
         "-d",
         tests,
         *port.java_sources(
-            work, fork, (HERE / source for source in checks), tests=True
+            work,
+            fork,
+            [BRIDGE / "ResolvedProgramTest.java", *(HERE / source for source in checks)],
+            tests=True,
         ),
     )
-    java = [jdk / ("bin/java" + EXE), "--sun-misc-unsafe-memory-access=allow", "-cp"]
+    java = [jdk / ("bin/java" + EXE), "--sun-misc-unsafe-memory-access=allow"]
+    check_resolved_programs(java, tests, upstream, classpath)
+    java.append("-cp")
     if TUNE_SKYFRAME_AND_CACHE:
         for source in (
             "disk_cache/DiskCacheTreeTest.java",
             "ActionCacheJournalTest.java",
         ):
-            run(*java, str(tests) + os.pathsep + str(server), checks[source], "stock")
+            run(*java, str(tests) + os.pathsep + str(upstream), checks[source], "stock")
     run(
         *java,
         str(tests) + os.pathsep + classpath,
@@ -1040,8 +1044,10 @@ def main():
         image = compile_server(
             work, *inputs, flags, rpc_jars=rpc_jars, bemo_root=args.bemo_source
         )
-        if args.profiling:
-            check_profile_symbols(image / "bazel-server", "TruffleEvaluator")
+        if args.profiling or args.release_files:
+            check_evaluator_symbols(
+                subprocess.check_output(["nm", "-P", image / "bazel-server"], text=True)
+            )
         if args.release_files:
             client, bundle = release_files.prepare(work, client, image, helpers)
         binary = work / ("bazel-native" + EXE)

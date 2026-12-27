@@ -1,6 +1,6 @@
 --- ResolvedProgramTest.java
 +++ ResolvedProgramTest.java
-@@ -35,7 +35,7 @@
+@@ -33,7 +33,7 @@
        thread.setMaxExecutionSteps(limit);
        try {
          Object value = Starlark.call(thread, fn, List.of(), Map.of());
@@ -9,7 +9,7 @@
        } catch (EvalException error) {
          return new Result(thread.getExecutedSteps(), null, error.getMessageWithStack());
        }
-@@ -86,7 +86,8 @@
+@@ -83,7 +83,8 @@
            @Override
            public void close() {}
          });
@@ -19,16 +19,27 @@
        var module = environment();
        var library = Module.create();
        library.setGlobal("answer", StarlarkInt.of(42));
-@@ -97,7 +98,7 @@
+@@ -94,7 +95,18 @@
          return name.equals("lib") ? library : null;
        });
        thread.setPostAssignHook(
 -          (name, at, value) -> events.add(name + "@" + at + "=" + Starlark.repr(value)));
-+          (name, at, value) -> events.add(name + "@" + at + "=" + Starlark.repr(value, thread.getSemantics())));
++          (name, at, value) -> {
++            // TypeConstructorValue.repr includes the constructor's JVM identity.
++            // Check the actual alias target across processes instead.
++            if (value instanceof TypeConstructorValue alias) {
++              if (!alias.createStarlarkType().equals(net.starlark.java.syntax.Types.INT)) {
++                throw new AssertionError("Number must resolve to int");
++              }
++              events.add(name + "@" + at + "=<Type int>");
++            } else {
++              events.add(name + "@" + at + "=" + Starlark.repr(value, thread.getSemantics()));
++            }
++          });
        try {
          Starlark.execFileProgram(program, module, thread);
          return new Trace(thread.getExecutedSteps(), events, null);
-@@ -112,7 +113,10 @@
+@@ -109,7 +121,10 @@
    private static void compare(String source, String expectedFailure) throws Exception {
      var file = StarlarkFile.parse(ParserInput.fromString(source, "probe.bzl"), FileOptions.DEFAULT);
      if (!file.ok()) throw new AssertionError(file.errors());
@@ -37,10 +48,10 @@
 +  }
 +
 +  private static void compare(Program program, String expectedFailure) throws Exception {
-     var expected = evaluate(program, false, Long.MAX_VALUE);
+     var expected = evaluate(program, Long.MAX_VALUE);
      if (expectedFailure == null
          ? expected.error() != null
-@@ -127,6 +131,28 @@
+@@ -121,6 +136,28 @@
    }
  
    private static void programs() throws Exception {

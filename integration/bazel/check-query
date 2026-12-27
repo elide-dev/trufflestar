@@ -12,6 +12,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
 
+from server_jar import check_resolved_programs, prepare_server
 from stock import stock_bazel
 from version import VERSION
 
@@ -56,7 +57,8 @@ def compile_overlay(base, bazel_source):
         check=True,
     )
     install = Path(output(bazel, "info", "install_base"))
-    server = install / "A-server.jar"
+    upstream = install / "A-server.jar"
+    server = prepare_server(upstream, base)
     binary = Path(output(bazel, "info", "--config=host", "bazel-bin")) / "trufflestar"
     java = Path(output(binary, "--print_javabin"))
     deploy = str(binary) + "_deploy.jar"
@@ -73,7 +75,6 @@ def compile_overlay(base, bazel_source):
             classes,
             HERE / "BazelBuildEvaluator.java",
             HERE / "TruffleEvaluator.java",
-            HERE / "ResolvedProgramTest.java",
             base / evaluator / "StarlarkFunction.java",
             base / lib / "packages/PackageFactory.java",
             base / lib / "skyframe/PackageFunction.java",
@@ -81,30 +82,34 @@ def compile_overlay(base, bazel_source):
         check=True,
     )
     classpath = f"{classes}:{server}:{deploy}"
+    tests = base / "tests"
     subprocess.run(
+        [
+            java.with_name("javac"),
+            "--release",
+            "21",
+            "-proc:none",
+            "-cp",
+            classpath,
+            "-d",
+            tests,
+            HERE / "ResolvedProgramTest.java",
+        ],
+        check=True,
+    )
+    check_resolved_programs(
         [
             java,
             "--enable-native-access=ALL-UNNAMED",
             "--sun-misc-unsafe-memory-access=allow",
-            "-cp",
-            classpath,
-            "net.starlark.java.eval.ResolvedProgramTest",
         ],
-        check=True,
-    )
-
-    # In workspace mode hide Bazel's interpreter entirely. An accidental call
-    # (including through a helper) will fail linkage instead of passing parity tests.
-    guard = base / "no-interpreter"
-    guard.mkdir()
-    stub = guard / "Eval.java"
-    stub.write_text("package net.starlark.java.eval; final class Eval {}\n")
-    subprocess.run(
-        [java.with_name("javac"), "--release", "21", "-d", guard, stub], check=True
+        tests,
+        upstream,
+        classpath,
     )
 
     # --server_javabase points at a disposable launcher. Use the same JDK, main
-    # class and module exports as A-server.jar, with only the patch ahead of it.
+    # class and module exports as A-server.jar, with only the filtered host on the classpath.
     jdk = base / "jdk"
     (jdk / "bin").mkdir(parents=True)
     original = install / "embedded_tools/jdk"
@@ -118,11 +123,9 @@ args = sys.argv[1:]
 java = {str(original / "bin/java")!r}
 if "-jar" in args:
     i = args.index("-jar")
-    if args[i + 1] != {str(server)!r}:
+    if args[i + 1] != {str(upstream)!r}:
         sys.exit("Unexpected Bazel server jar")
     classpath = {classpath!r}
-    if "-Dtrufflestar.workspace=true" in args:
-        classpath = {str(guard)!r} + os.pathsep + classpath
     args[i:i+2] = [
         "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
         "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
@@ -262,10 +265,10 @@ def check(base, options):
         ]
         if selected:
             if len(markers) != 1 or f"/{selected[2:]}/BUILD" not in markers[0]:
-                sys.exit(f"Expected TruffleStar on {selected} only, got {markers}")
+                sys.exit(f"Expected the PEG frontend on {selected} only, got {markers}")
             print(markers[0])
         elif markers:
-            sys.exit(f"Unexpected TruffleStar activation: {markers}")
+            sys.exit(f"Unexpected PEG frontend activation: {markers}")
         return result.stderr if expect_error else result.stdout
 
     expected = run(query)
@@ -295,11 +298,11 @@ def check(base, options):
                     )
                 )
             )
-        print("Baseline matches stock Bazel query output")
+        print("Resolved TruffleStar output matches stock Bazel")
     if options.shenandoah:
         print("Verified Bazel server is running with Shenandoah")
     if not expected.strip():
-        sys.exit("Baseline query produced no rules")
+        sys.exit("Resolved query produced no rules")
     for package in packages:
         actual = run(query, package)
         if actual != expected:
@@ -308,12 +311,12 @@ def check(base, options):
                     difflib.unified_diff(
                         expected.splitlines(True),
                         actual.splitlines(True),
-                        "Bazel",
-                        "TruffleStar",
+                        "TruffleStar (resolved)",
+                        "TruffleStar (PEG)",
                     )
                 )
             )
-        print(f"{package} matched Bazel query output")
+        print(f"{package} matched resolved query output")
         if options.build:
             run(["build", package + ":all"], package)
             if package == generated:
@@ -331,7 +334,7 @@ def check(base, options):
         )
         query = ["query", "//unsupported:all"]
         if run(query).strip() != "//unsupported:once":
-            sys.exit("Native evaluator did not register the test rule")
+            sys.exit("Resolved evaluator did not register the test rule")
         diagnostic = run(
             query, "//unsupported", expect_error="result exceeds size limit of 1048576"
         )

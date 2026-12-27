@@ -15,7 +15,7 @@ import tempfile
 import bench_project
 from bench_host import cpu_name, digest
 from bench_metrics import measure, server_log_timing
-from bench_sample import BUILTIN, ROOT, SELECT, VERSION, build_options, sample
+from bench_sample import INTERP, ROOT, SELECT, VERSION, build_options, sample
 from upstream.metrics import retention
 
 
@@ -65,7 +65,7 @@ def release_variants(binaries, baselines):
     variants = {
         "Stock, daemon": [binaries["stock"]],
         "Banda, daemon": [binaries["native"]],
-        "Banda built-in, daemon": [binaries["native"], BUILTIN],
+        "Banda interpreter, daemon": [binaries["native"], INTERP],
     }
     for index, path in enumerate(baselines, 1):
         binaries[f"baseline-{index}"] = path.resolve()
@@ -116,9 +116,9 @@ def benchmark(work, args):
             )
             variants[f"{label} TruffleStar JIT, daemon"] = [previous, SELECT]
         if not args.daemons:
-            variants["Native built-in, batch"] = [native, "--batch", BUILTIN]
+            variants["Native TruffleStar default, batch"] = [native, "--batch"]
             variants["Native TruffleStar JIT, batch"] = [native, "--batch", SELECT]
-        variants["Native built-in, daemon"] = [native, BUILTIN]
+        variants["Native TruffleStar default, daemon"] = [native]
         variants["Native TruffleStar interp., daemon"] = [
             native,
             SELECT,
@@ -191,7 +191,7 @@ def benchmark(work, args):
                 and line.endswith("/app/BUILD.bazel%<toplevel>")
                 for line in log.splitlines()
             )
-            if active != (BUILTIN not in startup):
+            if not active:
                 sys.exit(f"Unexpected workspace evaluator\n{log[-2000:]}")
         return metrics
 
@@ -203,7 +203,7 @@ def benchmark(work, args):
         if label == "stock":
             continue
         if args.release:
-            for mode, extra in (("default", []), ("builtin", [BUILTIN])):
+            for mode, extra in (("default", []), ("interp", [INTERP])):
                 build(
                     [
                         binary,
@@ -368,7 +368,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--diagnose",
         action="store_true",
-        help="trace warm RPCs or inspect both evaluators' heaps with --paired",
+        help="trace warm RPCs or inspect TruffleStar heaps with and without JIT with --paired",
     )
     parser.add_argument(
         "--held-out", type=Path, help="pinned TruffleCEL source archive"
@@ -376,7 +376,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--release",
         action="store_true",
-        help="compare stock, default Banda and Banda with workspace evaluation disabled",
+        help="compare stock Bazel, default Banda and Banda with the Truffle JIT disabled",
     )
     parser.add_argument(
         "--retention",

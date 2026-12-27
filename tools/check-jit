@@ -52,7 +52,6 @@ def total():
             "--batch",
             "--ignore_all_rc_files",
             f"--output_base={work}/output",
-            "--host_jvm_args=-Dtrufflestar.workspace=true",
             *(
                 ["--host_jvm_args=-Dpolyglot.engine.BackgroundCompilation=false"]
                 if args.native_bazel

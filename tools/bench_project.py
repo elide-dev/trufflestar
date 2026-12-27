@@ -13,20 +13,18 @@ import tarfile
 
 from bench_host import cpu_name, digest
 from bench_metrics import measure, resident_bytes, server_log_timings
-from bench_sample import BUILTIN, VERSION
+from bench_sample import INTERP, VERSION
 from upstream.metrics import GC_KEYS, IDLE_SECONDS, retention
 
 REV = "b2d861b04420fa6640a98fe9a3390358fb4d76a7"
 SHA = "1b2da24e53fe650b1138540a71b7c7a790e4051e9e02fdc1b45d7f49a73fbfa3"
 FIXTURE = Path(__file__).with_name("heldout")
-WORKSPACE = "--host_jvm_args=-Dtrufflestar.workspace=true"
 JIT = [
     "--host_jvm_args=-Dpolyglot.engine.AllowExperimentalOptions=true",
     "--host_jvm_args=-Dpolyglot.engine.CompileImmediately=true",
     "--host_jvm_args=-Dpolyglot.engine.BackgroundCompilation=false",
     "--host_jvm_args=-Dpolyglot.engine.CompileOnly=ts_probe.bzl",
 ]
-INTERP = "--host_jvm_args=-Dpolyglot.engine.Compilation=false"
 HEAP_KEYS = (
     "used-heap-size",
     "committed-heap-size",
@@ -77,7 +75,7 @@ def replace_targets(invoke, formatter, flags, verify=False):
         return
 
     # Prime cquery first. Report both heap sizes, including the replacement
-    # programs themselves, and run the same probe on the built-in evaluator.
+    # programs themselves, with and without guest compilation.
     def samples():
         # The first GC can race background cquery cleanup. Keep all readings.
         return [
@@ -143,9 +141,8 @@ def benchmark(work, args, stock_binary):
     variants = {
         "stock": [stock],
         "default": [native],
-        "builtin": [native, BUILTIN],
-        "interp": [native, WORKSPACE, INTERP],
-        "jit": [native, WORKSPACE, *JIT],
+        "interp": [native, INTERP],
+        "jit": [native, *JIT],
     }
     flags = [
         "build",
@@ -192,8 +189,8 @@ def benchmark(work, args, stock_binary):
         if args.diagnose:
             report["diagnostic"] = True
             report["heap"] = {}
-            variants["baseline_builtin"] = [previous, BUILTIN]
-            workspaces["baseline_builtin"] = workspaces["baseline"]
+            variants["baseline_interp"] = [previous, INTERP]
+            workspaces["baseline_interp"] = workspaces["baseline"]
 
     if args.trace_gc:
         report["trace_gc"] = True
@@ -226,7 +223,7 @@ def benchmark(work, args, stock_binary):
         out = work / mode
         trace = work / "jit.log"
         startup = [*variants[mode], "--ignore_all_rc_files", f"--output_base={out}"]
-        if preflight and mode in ("default", "baseline", "interp", "jit"):
+        if preflight and mode != "stock":
             startup += ["--host_jvm_args=-Dtrufflestar.trace=true"]
         if preflight and mode == "jit":
             startup += [
@@ -268,7 +265,7 @@ def benchmark(work, args, stock_binary):
             pid = int(pid_file.read_text())
 
             def check_trace(log, reload, emitted):
-                if mode in ("default", "baseline", "interp", "jit") and (
+                if mode != "stock" and (
                     ("/ts_probe.bzl%<toplevel>" in log) != reload
                     or ("/ts_probe.bzl%_emit" in log) != emitted
                 ):
@@ -341,7 +338,7 @@ def benchmark(work, args, stock_binary):
                 )
                 if int(pid_file.read_text()) != pid:
                     raise RuntimeError("Daemon restarted during heap diagnostics")
-            elif args.diagnose and mode in ("default", "baseline"):
+            elif args.diagnose and mode != "stock":
                 replace_targets(invoke, out / "replace.bzl", flags, verify=True)
         finally:
             invoke("shutdown")
@@ -368,7 +365,7 @@ def benchmark(work, args, stock_binary):
 
     groups = [("default", peer)] if args.paired else [(m,) for m in variants]
     if args.diagnose:
-        groups.append(("builtin", "baseline_builtin"))
+        groups.append(("interp", "baseline_interp"))
     # Always establish the reference with stock first, including when stock
     # is also the peer measured in the paired run.
     preflight_modes = ["stock"]

@@ -20,13 +20,8 @@ HERE = Path(__file__).resolve().parent
 def exercise(base, work, mode, binary):
     out = base / mode
     startup = [binary, "--ignore_all_rc_files", f"--output_base={out}"]
-    if mode == "disabled":
-        startup.append("--host_jvm_args=-Dtrufflestar.workspace=false")
-    if mode == "workspace":
-        startup += [
-            "--host_jvm_args=-Dtrufflestar.workspace=true",
-            "--host_jvm_args=-Dtrufflestar.trace=true",
-        ]
+    if mode == "native":
+        startup.append("--host_jvm_args=-Dtrufflestar.trace=true")
 
     diagnostics = []
 
@@ -111,7 +106,7 @@ def exercise(base, work, mode, binary):
         ).splitlines()
         if summary != expected:
             raise RuntimeError(f"binary and JSON disagree: {summary} vs {expected}")
-        if mode == "workspace" and "probe.bzl%_impl" not in (
+        if mode == "native" and "probe.bzl%_impl" not in (
             "".join(diagnostics) + (out / "server/jvm.out").read_text(errors="replace")
         ):
             raise RuntimeError("missing rule activation")
@@ -136,13 +131,12 @@ def check(binary, base):
 probe_test = rule(implementation=_impl, test=True)
 """)
     expected = exercise(base, work, "stock", stock_bazel(work, binary))
-    for mode in ("disabled", "workspace"):
-        actual = exercise(base, work, mode, binary)
-        for key in expected:
-            if actual[key] != expected[key]:
-                raise RuntimeError(
-                    f"{key} differs in {mode}: {str(actual[key])[:300]} vs {str(expected[key])[:300]}"
-                )
+    actual = exercise(base, work, "native", binary)
+    for key in expected:
+        if actual[key] != expected[key]:
+            raise RuntimeError(
+                f"{key} differs in Banda: {str(actual[key])[:300]} vs {str(expected[key])[:300]}"
+            )
     print("Matched query, cquery, aquery, mod graph, build, run and test")
 
 

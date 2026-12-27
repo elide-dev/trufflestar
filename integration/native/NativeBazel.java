@@ -46,12 +46,7 @@ public final class NativeBazel {
     if (System.getProperty("java.util.logging.config.file") != null) {
       LogManager.getLogManager().readConfiguration();
     }
-    // Preserve explicit package and .bzl selectors and the built-in evaluator opt-out.
-    // Set this at daemon startup so the JVM overlay keeps its original default.
     var options = System.getProperties();
-    if (!options.containsKey("trufflestar.package") && !options.containsKey("trufflestar.bzl")) {
-      options.putIfAbsent("trufflestar.workspace", "true");
-    }
     String constraint = options.getProperty("trufflestar.constrainPackage", "false");
     boolean constrained = Boolean.parseBoolean(constraint);
     if (!constrained && !constraint.equalsIgnoreCase("false")) {
@@ -60,8 +55,7 @@ public final class NativeBazel {
     if (constrained && options.getProperty("trufflestar.package", "").isBlank()) {
       throw new IllegalArgumentException("constrainPackage requires an exact trufflestar.package");
     }
-    if (!options.containsKey("trufflestar.package")
-        && (Boolean.getBoolean("trufflestar.workspace") || Boolean.getBoolean("trufflestar.bzl"))) {
+    if (!options.containsKey("trufflestar.package")) {
       // Loading a workspace calls many macros in a single burst. Let Skyframe
       // cache those results before spending compiler memory on repeated calls.
       options.putIfAbsent("polyglot.engine.FirstTierCompilationThreshold", "5000");

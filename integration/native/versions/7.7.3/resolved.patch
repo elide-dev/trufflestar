@@ -1,14 +1,15 @@
 --- a/src/main/java/net/starlark/java/eval/BUILD
 +++ b/src/main/java/net/starlark/java/eval/BUILD
-@@ -20,6 +20,7 @@
+@@ -19,7 +19,7 @@
+         "CpuProfiler.java",
          "Debug.java",
          "Dict.java",
-         "Eval.java",
+-        "Eval.java",
 +        "TruffleEvaluator.java",
          "EvalException.java",
          "EvalUtils.java",
          "FlagGuardedValue.java",
-@@ -60,6 +61,7 @@
+@@ -60,6 +60,7 @@
      ],
      visibility = ["//src/main/java/net/starlark/java:clients"],
      deps = [
@@ -18,14 +19,12 @@
          "//src/main/java/net/starlark/java/spelling",
 --- a/src/main/java/net/starlark/java/eval/StarlarkFunction.java
 +++ b/src/main/java/net/starlark/java/eval/StarlarkFunction.java
-@@ -176,7 +176,9 @@
+@@ -176,7 +176,7 @@
        fr.locals[index] = new Cell(fr.locals[index]);
      }
  
 -    return Eval.execFunctionBody(fr, rfn.getBody());
-+    return TruffleEvaluator.selected(this)
-+        ? TruffleEvaluator.execute(fr, rfn)
-+        : Eval.execFunctionBody(fr, rfn.getBody());
++    return TruffleEvaluator.execute(fr, rfn);
    }
  
    Cell getFreeVar(int index) {

@@ -62,6 +62,9 @@ class ProfilingTest(unittest.TestCase):
                     patch.dict(compile_server.__globals__, WINDOWS=False),
                     patch.object(platform, "system", return_value="test"),
                     patch.object(subprocess, "run") as run,
+                    patch.object(
+                        subprocess, "check_output", return_value="budget 1 identical\n"
+                    ),
                 ):
                     work = Path(tmp)
                     with ZipFile(work / "A-server.jar", "w") as jar:
@@ -69,6 +72,10 @@ class ProfilingTest(unittest.TestCase):
                     flags = BUILD["image_options"](g1=g1, profiling=True, **stage)
                     compile_server(work, work, work, work, [], work, flags)
                     args = list(map(str, run.call_args.args[0]))
+                    cp = args[args.index("-cp") + 1]
+                    self.assertIn(str(work / "server.jar"), cp)
+                    self.assertNotIn("A-server.jar", cp)
+                    self.assertNotIn("server-tests", cp)
                     self.assertEqual(
                         [flag for flag in args if flag.startswith("--gc=")],
                         ["--gc=G1" if g1 else "--gc=shenandoah"],

@@ -115,17 +115,15 @@ The C++ program is also a PGO training workload. On a local M5 Max, 30 edits to 
 
 Only the Bazel server contributes to RSS. Both servers receive the same collection request. The harness checks the GC count, waits 12 seconds and samples the same PID. [Run the upstream comparisons](tools/upstream) on ten targets across C, C++, Java and Kotlin.
 
-### Choose the Starlark evaluator
+### How Banda runs Starlark
 
-[Banda Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8) runs TruffleStar across the workspace by default. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
+**TruffleStar is the only Starlark evaluator in builds from this source tree.** The [native server and JVM overlay](integration/bazel#which-evaluator-runs) run BUILD files, extensions, repository rules, module files, analysis callbacks and `cquery` formatters on TruffleStar. Bazel supplies the parser, resolver, argument binder and host APIs. Skyframe owns caching and invalidation.
 
-| Startup property | Scope |
-| --- | --- |
-| `--host_jvm_args=-Dtrufflestar.workspace=true` | All resolved Starlark programs, including external repositories, REPO.bazel and cquery formatters |
-| `--host_jvm_args=-Dtrufflestar.bzl=true` | Loaded .bzl modules and their functions, including analysis and repository callbacks |
-| `--host_jvm_args=-Dtrufflestar.package=//examples/catalog` | One exact BUILD package using the GraalPython-derived parser |
+To see which functions run, put `--host_jvm_args=-Dtrufflestar.trace=true` before the command. A cache hit can skip evaluation. To compare against Bazel’s interpreter, run an upstream Bazel binary in a separate output base.
 
-The [workspace backend](integration/bazel/TruffleEvaluator.java) lowers Bazel's resolved syntax into Truffle nodes. Skyframe owns dependency discovery and invalidation. Bazel supplies function frames, primitive operations, builtins, module identity and freezing. The standalone interpreter and exact-package mode use the separate PEG frontend. Results for one frontend do not establish coverage of the other.
+The optional `--host_jvm_args=-Dtrufflestar.package=//examples/catalog` switches one BUILD file to TruffleStar’s standalone PEG frontend. Its loaded modules and all other packages continue through [TruffleStar’s resolved nodes](integration/bazel/TruffleEvaluator.java). The [constrained context](integration/bazel/sandbox.md) applies only to that BUILD file.
+
+[Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel#which-evaluator-runs) still includes an evaluator switch. Current builds ignore the old `trufflestar.workspace` and `trufflestar.bzl` properties.
 
 ### What ships in Banda
 
@@ -265,7 +263,7 @@ bazel test //:starlark_test \
 
 ## Limits
 
-[Which evaluator runs?](integration/bazel#which-evaluator-runs) Native Banda defaults to TruffleStar for resolved Starlark bodies. It selects the evaluator once per function. TruffleStar executes statements and expressions directly, including loads, nested definitions, closures, calls and assignments. Bazel supplies the parser, resolver, runtime values, argument binder, module loader and native rules. The [JVM workspace check](integration/bazel/check-workspace) hides Bazel’s interpreter during workspace execution to catch accidental calls into it.
+The [workspace check](integration/bazel/check-workspace) executes the same project on stock Bazel and TruffleStar. The build [removes Bazel’s evaluator classes](integration/native/server_jar.py) from the server JAR and compares results, errors and debugger events in separate JVMs. Release builds also inspect native symbols before stripping.
 
 The standalone CLI and **Debug Current File** use a separate parser and host. The [side-by-side checks](integration/bazel/check-features) require stock Bazel 9.4.0, native Banda and the standalone package host to agree on seven probes. These cover sets, printing, structs, depsets, lambdas, nested definitions and an annotated function with experimental type syntax enabled.
 

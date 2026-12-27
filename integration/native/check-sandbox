@@ -48,7 +48,7 @@ probe = rule(implementation = _copy, attrs = {
     def run(mode, command, *options):
         # The main repository's canonical package identifier is //selected.
         selector = (
-            ["--host_jvm_args=-Dtrufflestar.workspace=true"]
+            []
             if mode == "workspace"
             else [
                 "--host_jvm_args=-Dtrufflestar.package=//selected",
@@ -90,6 +90,8 @@ probe = rule(implementation = _copy, attrs = {
             selected != expected
             or constrained != expected
             or resolved != (mode == "workspace")
+            or "selected/probe.bzl%<toplevel>" not in trace
+            or (command == "build" and "selected/probe.bzl%_copy" not in trace)
         ):
             raise SystemExit(f"Unexpected evaluator trace for {mode}\n{trace}")
         return result

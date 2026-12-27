@@ -16,7 +16,7 @@ from json_cases import json_cases
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent))
-from bench_sample import BUILTIN, build_options, sample  # noqa: E402
+from bench_sample import INTERP, build_options, sample  # noqa: E402
 
 
 def filesystem(value):
@@ -131,7 +131,7 @@ def batch(args, work, startup):
     ]:
         if args.package and args.package != package:
             continue
-        modes = [("workspace", []), ("built-in", [BUILTIN])]
+        modes = [("workspace", []), ("interpreter", [INTERP])]
         decoding = package in ("json", "json_many")
         if decoding:
             modes = [
@@ -274,7 +274,7 @@ def main():
     parser.add_argument(
         "--cold",
         action="store_true",
-        help="compare fresh TruffleCEL daemons with default, interpreter and built-in evaluation",
+        help="compare fresh TruffleCEL daemons with and without guest compilation",
     )
     parser.add_argument(
         "--profile-server",

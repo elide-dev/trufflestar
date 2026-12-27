@@ -109,24 +109,6 @@ def dependencies(work, target, *, thinlto=False, external_native=False):
     return jars, flags
 
 
-def without_netty(server, work):
-    """Remove the old Netty classes, including its incompatible SVM substitutions."""
-    result = work / "server.jar"
-    with ZipFile(server) as src, ZipFile(result, "w") as dst:
-        for entry in src.infolist():
-            if not entry.filename.startswith(
-                (
-                    "io/netty/",
-                    "META-INF/native-image/io.netty/",
-                    "META-INF/maven/io.netty/",
-                    "META-INF/io.netty.versions.properties",
-                    "META-INF/native/libnetty_",
-                )
-            ):
-                dst.writestr(entry.filename, src.read(entry))
-    return result
-
-
 def notices(jars):
     parts = []
     for jar in jars:

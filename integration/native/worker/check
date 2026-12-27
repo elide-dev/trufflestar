@@ -24,7 +24,6 @@ def check(binary, base):
         binary,
         "--ignore_all_rc_files",
         f"--output_base={base}/out",
-        "--host_jvm_args=-Dtrufflestar.workspace=true",
     ]
     pid = None
     try:

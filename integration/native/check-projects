@@ -53,11 +53,9 @@ def execute(args, work, mode, command, *targets):
     if args.output_user_root:
         flags.append(f"--output_user_root={args.output_user_root.resolve()}")
     events = work.parent / f"{mode}.json"
-    if native:
-        flags.append("--host_jvm_args=-Dtrufflestar.workspace=true")
-        # A full function trace can add hundreds of MiB of progress events to BEP.
-        if command != "build":
-            flags.append("--host_jvm_args=-Dtrufflestar.trace=true")
+    # A full function trace can add hundreds of MiB of progress events to BEP.
+    if native and command != "build":
+        flags.append("--host_jvm_args=-Dtrufflestar.trace=true")
     flags += [command, "--lockfile_mode=off"]
     if command == "query":
         flags.append("--output=label_kind")

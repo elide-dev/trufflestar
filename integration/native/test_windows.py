@@ -117,6 +117,7 @@ class WindowsTest(unittest.TestCase):
         with (
             patch.object(platform, "system", return_value="Windows"),
             patch.object(subprocess, "run"),
+            patch.object(subprocess, "check_output", return_value="budget 1 identical\n"),
             patch.object(windows, "native_image") as image,
         ):
             BUILD["compile_server"](

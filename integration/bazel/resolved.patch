@@ -1,17 +1,15 @@
 --- a/src/main/java/net/starlark/java/eval/BUILD
 +++ b/src/main/java/net/starlark/java/eval/BUILD
-@@ -20,8 +20,9 @@
+@@ -20,7 +20,7 @@
          "CpuProfiler.java",
          "Debug.java",
          "Dict.java",
-         "Eval.java",
+-        "Eval.java",
 +        "TruffleEvaluator.java",
          "EvalException.java",
          "EvalUtils.java",
          "FlagGuardedValue.java",
-         "FormatParser.java",
-@@ -64,8 +65,9 @@
-         "TypeChecker.java",
+@@ -65,6 +65,7 @@
      ],
      visibility = ["//src/main/java/net/starlark/java:clients"],
      deps = [
@@ -19,17 +17,13 @@
          # Do not add Bazel or Google dependencies here!
          "//src/main/java/net/starlark/java/annot",
          "//src/main/java/net/starlark/java/spelling",
-         "//src/main/java/net/starlark/java/syntax",
 --- a/src/main/java/net/starlark/java/eval/StarlarkFunction.java
 +++ b/src/main/java/net/starlark/java/eval/StarlarkFunction.java
-@@ -576,6 +576,9 @@
+@@ -576,6 +576,6 @@
        Frame fr = thread.frame(0);
        fr.locals = locals;
 -      Object returnValue = Eval.execFunctionBody(fr, rfn.getBody());
-+      Object returnValue =
-+          TruffleEvaluator.selected(owner)
-+              ? TruffleEvaluator.execute(fr, rfn)
-+              : Eval.execFunctionBody(fr, rfn.getBody());
++      Object returnValue = TruffleEvaluator.execute(fr, rfn);
 -
 +
        // Return value dynamic type check, if enabled.

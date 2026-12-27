@@ -94,8 +94,8 @@ the executable directly from a fixed working directory.
   need network access. Measured queries use a strict lockfile and a blocking
   downloader policy. Disabling repository downloads alone still allowed
   module registry requests in the initial profile. The manifest,
-  loop and hot-function queries each compare workspace mode with Bazel's
-  built-in evaluator. The JSON pairs decode 2,000 dependency records with
+  loop and hot-function queries each compare TruffleStar with and without
+  guest compilation. The JSON pairs decode 2,000 dependency records with
   the default decoder and with `-Dtrufflestar.json=false`. Before sampling,
   the runner checks the native decoder trace in the default process and
   verifies its absence in the control. A binary without TruffleData JSON
@@ -138,7 +138,7 @@ tools/codspeed/banda --binary "$bin" --large-glob --filesystem 200 --filesystem 
 ```
 
 * `--filesystem` repeats each warm case for the given settings in one server. `default` leaves the command unchanged. A number, `auto` or `HOST_CPUS` sets `--experimental_fsvc_threads`. `watchfs` requests Bazel's watcher at the default worker count. On Linux, use [check-filesystem](../../integration/native/check-filesystem) with `--require-watcher` to confirm the watcher actually ran. On macOS the native 9.4.0 image always scans, even with `--watchfs`. Use `--require-scan` there.
-* `--cold` starts a foreground server, runs one build, validates the output and PID, and shuts it down in each sample. It compares the workspace evaluator, that evaluator with compilation disabled and Bazel's built-in evaluator. Each process starts with an empty in-memory graph. The installation, repository downloads and on-disk outputs are primed. Do not interpret these measurements as a clean build.
+* `--cold` starts a foreground server, runs one build, validates the output and PID, and shuts it down in each sample. It compares TruffleStar with and without guest compilation. Each process starts with an empty in-memory graph. The installation, repository downloads and on-disk outputs are primed. Do not interpret these measurements as a clean build.
 * `--large-glob` builds a sorted listing of 12,800 local sources across 128 directories, then measures unchanged builds in one server. The [fixture](large_glob.py) verifies every path before and after profiling. It then removes one file and checks that the next build sees the deletion.
 * `--disk-tree` primes [two isolated disk caches](disk_tree.py) on Unix. For each server it measures a 512-file tree with identical contents and a tree with distinct contents. One server explicitly enables timestamp reuse and the other disables it. Each sample removes one output, requests the same action and verifies a disk-cache hit, the restored file and the server PID. Preflight and teardown check the full contents. The timings include materialization and validation.
 

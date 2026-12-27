@@ -127,12 +127,7 @@ def run(root, binary, endpoint, case, key):
     invocation = str(uuid.uuid4())
     args = client(binary, output)
     if mode == "native":
-        args.extend(
-            [
-                "--host_jvm_args=-Dtrufflestar.workspace=true",
-                "--host_jvm_args=-Dtrufflestar.trace=true",
-            ]
-        )
+        args.append("--host_jvm_args=-Dtrufflestar.trace=true")
     args += [
         "build",
         "--lockfile_mode=off",

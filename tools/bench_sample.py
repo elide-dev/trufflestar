@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / ".bazelversion").read_text().strip()
-BUILTIN = "--host_jvm_args=-Dtrufflestar.workspace=false"
+INTERP = "--host_jvm_args=-Dpolyglot.engine.Compilation=false"
 SELECT = "--host_jvm_args=-Dtrufflestar.package=//app"
 
 

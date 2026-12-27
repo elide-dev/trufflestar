@@ -105,19 +105,16 @@ def exercise(base, workspace, registry, mode, launcher):
     output = base / ("output-" + mode)
     traces = []
     flags = [*launcher, "--ignore_all_rc_files", f"--output_base={output}"]
-    if mode == "disabled":
-        flags += [
-            "--host_jvm_args=-Dtrufflestar.workspace=false",
-            "--host_jvm_args=-Dtrufflestar.trace=true",
-        ]
-    elif mode == "workspace" and len(launcher) == 1:
-        # A native executable must select workspace evaluation without a selector.
+    if mode != "stock":
         flags.append("--host_jvm_args=-Dtrufflestar.trace=true")
-    elif mode in ("workspace", "bzl"):
+    if mode == "legacy":
+        # No combination of old selectors may restore the stock evaluator.
+        # An unmatched package must leave *all* resolved programs on TruffleStar.
         flags.extend(
             [
-                f"--host_jvm_args=-Dtrufflestar.{mode}=true",
-                "--host_jvm_args=-Dtrufflestar.trace=true",
+                "--host_jvm_args=-Dtrufflestar.workspace=false",
+                "--host_jvm_args=-Dtrufflestar.bzl=true",
+                "--host_jvm_args=-Dtrufflestar.package=//unused",
             ]
         )
 
@@ -157,7 +154,7 @@ def exercise(base, workspace, registry, mode, launcher):
         server_log = output / "server/jvm.out"
         if server_log.exists():
             initial_trace += "\n" + server_log.read_text(errors="replace")
-        if mode in ("workspace", "bzl"):
+        if mode != "stock":
             for path in ("shared", "left", "right", "defs"):
                 marker = f"/lib/{path}.bzl%<toplevel>"
                 if initial_trace.count(marker) != 1:
@@ -252,11 +249,9 @@ def exercise(base, workspace, registry, mode, launcher):
             "--starlark:expr%<toplevel>",
             "--starlark:expr%format",
         ):
-            if (marker in trace) != (mode == "workspace"):
+            if (marker in trace) != (mode != "stock"):
                 raise RuntimeError(f"{mode} unexpected activation for {marker}")
-        if mode == "disabled" and "shared.bzl%<toplevel>" in trace:
-            raise RuntimeError("TruffleStar opt-out ignored")
-        if mode in ("workspace", "bzl"):
+        if mode != "stock":
             for required in (
                 "shared.bzl%<toplevel>",
                 "defs.bzl%emit",
@@ -295,12 +290,7 @@ def compare_project(base, launcher, root, native, packages=None):
                 f"--output_base={temp}/out",
             ]
             if selected:
-                cmd.extend(
-                    [
-                        "--host_jvm_args=-Dtrufflestar.workspace=true",
-                        "--host_jvm_args=-Dtrufflestar.trace=true",
-                    ]
-                )
+                cmd.append("--host_jvm_args=-Dtrufflestar.trace=true")
             result = subprocess.run(
                 [
                     *cmd,
@@ -385,7 +375,7 @@ def main():
         else:
             launcher = [str(options.binary.resolve())]
         expected = exercise(base, workspace, registry, "stock", [stock])
-        for mode in ("disabled", "bzl", "workspace"):
+        for mode in ("default", "legacy"):
             actual = exercise(base, workspace, registry, mode, launcher)
             for name, value in expected.items():
                 if actual[name] != value:

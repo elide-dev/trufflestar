@@ -117,6 +117,9 @@ class StaticJniTest(unittest.TestCase):
                 patch.dict(compile_server.__globals__, WINDOWS=False),
                 patch.object(platform, "system", return_value="test"),
                 patch.object(subprocess, "run") as run,
+                patch.object(
+                    subprocess, "check_output", return_value="budget 1 identical\n"
+                ),
             ):
                 w = Path(tmp)
                 with ZipFile(w / "A-server.jar", "w") as jar:
