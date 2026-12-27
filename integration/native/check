@@ -2,6 +2,8 @@
 """Verify the self-extracting native client, server, collector and guest JIT."""
 
 import argparse
+import gzip
+import json
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +13,7 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
+import rpc
 from version import LABEL, VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,7 +85,7 @@ def verify_bes_tls(invoke):
     print("Verified a TLS ClientHello from the build event client", flush=True)
 
 
-def verify(binary, work, static_musl, *, g1=False):
+def verify(binary, work, static_musl, *, g1=False, static_jni=False):
     server = "bazel-server.exe" if WINDOWS else "bazel-server"
     with ZipFile(binary) as archive:
         names = archive.namelist()
@@ -105,6 +108,12 @@ def verify(binary, work, static_musl, *, g1=False):
             for name in names
         ):
             raise SystemExit("Unexpected JVM or Java bytecode in native distribution")
+        if static_jni or static_musl:
+            notices = archive.read("rpc-notices.txt")
+            if (
+                ROOT / "integration/native/zstd-jni.LICENSE"
+            ).read_bytes() not in notices:
+                raise SystemExit("Missing zstd-jni and Zstandard notices")
         if static_musl:
             verify_static(binary, archive, work)
     # Bazel's Linux repository contents cache must be outside the main repo.
@@ -149,13 +158,44 @@ def verify(binary, work, static_musl, *, g1=False):
     print(f"Verified {LABEL} with no embedded JVM", flush=True)
     (workspace / "BUILD.bazel").write_text('filegroup(name = "sample")\n')
     verify_bes_tls(invoke)
-    if static_musl:
-        # Exercise the actual JNI backend, including the compressed log writer.
+    if VERSION == "9.4.0" and rpc.classifier(static_musl):
+        for enabled in (False, True):
+            trace = work / f"trace-{enabled}.json.gz"
+            result = invoke(
+                "--host_jvm_args=-Dtrufflestar.rpc.trace=true",
+                f"--host_jvm_args=-Dtrufflestar.traceGzip={str(enabled).lower()}",
+                "build",
+                f"--profile={trace}",
+                "//:sample",
+            )
+            if ("Bemo compressed JSON profile" in result.stderr) != enabled:
+                raise SystemExit(
+                    "Unexpected trace compressor selection\n" + result.stderr
+                )
+            with gzip.open(trace, "rt", encoding="latin-1") as data:
+                if not json.load(data)["traceEvents"]:
+                    raise SystemExit("Empty compressed trace")
+        print("Verified JDK and Bemo compressed JSON profiles", flush=True)
+    if static_musl or static_jni:
+        # Make extraction impossible for both JNI loaders. StaticBazel also
+        # requires JNI availability so a pure Java fallback cannot mask failure.
+        blocked = work / "not-a-directory"
+        blocked.touch()
         log = work / "execution.zst"
-        invoke("build", f"--execution_log_compact_file={log}", "//:sample")
+        invoke(
+            f"--host_jvm_args=-Djava.io.tmpdir={blocked}",
+            f"--host_jvm_args=-DZstdTempFolder={blocked}",
+            "build",
+            f"--execution_log_compact_file={log}",
+            "//:sample",
+        )
         with log.open("rb") as stream:
             if stream.read(4) != b"\x28\xb5\x2f\xfd":
                 raise SystemExit("Expected a Zstandard execution log")
+        print(
+            "Verified a compressed execution log with JNI extraction blocked",
+            flush=True,
+        )
 
 
 def main():
@@ -169,11 +209,18 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--static-musl", action="store_true")
     mode.add_argument("--experimental-g1", action="store_true")
+    parser.add_argument("--static-jni", action="store_true")
     parser.add_argument("--bemo-preview", action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="ts-native-") as tmp:
-        verify(binary, Path(tmp), args.static_musl, g1=args.experimental_g1)
+        verify(
+            binary,
+            Path(tmp),
+            args.static_musl,
+            g1=args.experimental_g1,
+            static_jni=args.static_jni,
+        )
 
     def run(script, *options, **kwargs):
         subprocess.run([sys.executable, ROOT / script, *options], check=True, **kwargs)
@@ -190,6 +237,8 @@ def main():
         *(["--experimental-g1"] if args.experimental_g1 else []),
     )
     run("integration/native/check-project-options", binary)
+    if args.static_jni or args.static_musl:
+        run("integration/native/check-digests", binary)
     if not WINDOWS:
         run("integration/native/check-installation", binary)
         if VERSION == "9.4.0":

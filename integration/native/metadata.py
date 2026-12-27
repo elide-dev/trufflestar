@@ -34,7 +34,15 @@ def netty_initializers():
         }
 
 
-def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=False):
+def supplement(
+    server: Path,
+    output: Path,
+    jars=(),
+    *,
+    static_musl=False,
+    static_jni=False,
+    bemo=False,
+):
     # The agent only sees members accessed by the training commands. Include
     # the options, events and rule implementations for other packages too.
     metadata = json.loads(output.read_text())
@@ -143,6 +151,12 @@ def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=F
     for name, method, params in [
         ("java.util.concurrent.CountDownLatch", "countDown", []),
         ("java.util.function.IntConsumer", "accept", ["int"]),
+        # IOKit sleep/wake and SIGCONT/SIGTSTP arrive after startup, outside training.
+        (
+            "com.google.devtools.build.lib.platform.SystemSuspensionModule",
+            "suspendCallback",
+            ["int"],
+        ),
         # Darwin delivers pressure events asynchronously, often after training.
         (
             "com.google.devtools.build.lib.platform.SystemMemoryPressureMonitor",
@@ -183,20 +197,18 @@ def supplement(server: Path, output: Path, jars=(), *, static_musl=False, bemo=F
             "scripts/**",
         )
     )
+    # Exclude both the globs above and exact resources recorded by the training JVM.
+    excluded = ()
+    if static_jni or static_musl:
+        # The static entry point also disables Netty's optional shared transports.
+        excluded += ("main/native/", "META-INF/native/", "libzstd-jni.so")
     if static_musl:
-        # The tracing JVM runs on glibc. Its extracted libraries and Netty's
-        # native transports cannot be loaded into the static musl process.
+        # The tracing JVM runs on glibc. The musl daemon uses NIO instead.
+        excluded += ("macos/", "linux-x64/")
+    if excluded:
         metadata["resources"] = [
             entry
             for entry in metadata["resources"]
-            if not entry.get("glob", "").startswith(
-                (
-                    "main/native/",
-                    "META-INF/native/",
-                    "libzstd-jni.so",
-                    "macos/",
-                    "linux-x64/",
-                )
-            )
+            if not entry.get("glob", "").startswith(excluded)
         ]
     output.write_text(json.dumps(metadata))

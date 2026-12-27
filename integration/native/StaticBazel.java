@@ -4,19 +4,17 @@ import com.github.luben.zstd.util.Native;
 import com.google.devtools.build.lib.jni.JniLoader;
 import java.io.IOException;
 
-/** Entry point for the Linux image with statically linked JNI libraries. */
-public final class MuslBazel {
-  private MuslBazel() {}
+/** Entry point for images with built-in Unix and Zstandard JNI bindings. */
+public final class StaticBazel {
+  private StaticBazel() {}
 
   public static void main(String[] args) throws IOException {
-    // Netty's bundled shared objects require glibc. Use NIO.
+    // Keep Netty's optional shared transports out of this process.
     System.setProperty("io.netty.transport.noNative", "true");
     System.loadLibrary("zstd_jni");
+    // Prevent the upstream Java wrapper from unpacking a second copy.
     Native.assumeLoaded();
-    if (!JniLoader.isJniAvailable()) {
-      throw new IllegalStateException(
-          "Missing static Bazel JNI library", JniLoader.getJniLoadError());
-    }
+    JniLoader.forceLinking();
     NativeBazel.main(args);
   }
 }

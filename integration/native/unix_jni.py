@@ -1,6 +1,7 @@
 """Build Bazel's Unix JNI bindings for static linkage into Native Image."""
 
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 
@@ -32,8 +33,11 @@ def write_symbols(archive: Path, toolchain: Path) -> set[str]:
         ],
         text=True,
     )
+    # Mach-O adds an ABI underscore. SVM matches literal JNI names.
     symbols = {
-        line for line in output.splitlines() if line.startswith(("Java_", "JNI_On"))
+        name
+        for line in output.splitlines()
+        if (name := line.removeprefix("_")).startswith(("Java_", "JNI_On"))
     }
     if not symbols:
         raise SystemExit(f"No JNI entry points in {archive}")
@@ -41,21 +45,30 @@ def write_symbols(archive: Path, toolchain: Path) -> set[str]:
     return symbols
 
 
-def build_jni(work, fork, jdk, toolchain):
+def build_jni(work, fork, jdk, toolchain, *, musl=False):
     """Compile the upstream Unix bindings and all their native dependencies."""
+    mac = platform.system() == "Darwin"
+    # Keep ThinLTO inputs on the same compiler, CPU and SDK as the client.
+    compiler = "x86_64-linux-musl-gcc" if musl else "clang"
+    host = "darwin" if mac else "linux"
+    sdk = []
+    if mac:
+        path = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
+        sdk = ["-isysroot", path, "-mmacosx-version-min=11.0"]
     # Add a target in the temporary fork so we use the same private JNI,
     # BLAKE3 and C++ utility dependencies as Bazel's shared library.
     package = fork / "src/main/native"
     build = package / "BUILD"
-    extra = Path(__file__).with_name("musl-jni.BUILD").read_text()
+    extra = Path(__file__).with_name("unix-jni.BUILD").read_text()
     if extra not in build.read_text():
         with build.open("a") as output:
             output.write("\n" + extra)
+    base = work / ("jni-out" if musl else "client-out")
     subprocess.run(
         [
             "bazel",
             "--batch",
-            f"--output_base={work}/jni-out",
+            f"--output_base={base}",
             "build",
             "--jobs=3",
             "--repo_env=ANDROID_HOME=",
@@ -65,8 +78,8 @@ def build_jni(work, fork, jdk, toolchain):
             # read ThinLTO bitcode. Inspect with Elide's llvm-nm below.
             "--features=-symbol_check",
             # musl exposes the stat64 aliases used by unix_jni.h on request.
-            "--copt=-D_LARGEFILE64_SOURCE",
-            *_optimized_flags(toolchain, static_musl=True),
+            *(["--copt=-D_LARGEFILE64_SOURCE"] if musl else []),
+            *_optimized_flags(toolchain, static_musl=musl),
             "//src/main/native:unix_jni",
         ],
         check=True,
@@ -79,12 +92,13 @@ def build_jni(work, fork, jdk, toolchain):
     initializer = directory / "onload.o"
     subprocess.run(
         [
-            toolchain / "bin/x86_64-linux-musl-gcc",
+            toolchain / "bin" / compiler,
             "-flto=thin",
             "-O3",
-            *cpu.X86_C,
+            *cpu.targets()[1],
+            *sdk,
             f"-I{jdk}/include",
-            f"-I{jdk}/include/linux",
+            f"-I{jdk}/include/{host}",
             "-c",
             write_onload(directory, "unix_jni"),
             "-o",
@@ -103,7 +117,17 @@ def build_jni(work, fork, jdk, toolchain):
     ):
         if "Java_com_google_devtools_build_lib_" + entry not in symbols:
             raise SystemExit(f"Missing JNI entry point {entry} in {archive}")
+    if mac:
+        for name in (
+            "platform_SystemMemoryPressureMonitor_registerJNI",
+            "platform_SystemSuspensionModule_registerJNI",
+            "skyframe_MacOSXFsEventsDiffAwareness_create",
+        ):
+            if "Java_com_google_devtools_build_lib_" + name not in symbols:
+                raise SystemExit(f"Missing Darwin JNI entry point {name}")
+    frameworks = ["-Wl,-framework,CoreServices", "-Wl,-framework,IOKit"] if mac else []
     return [
         f"-H:CLibraryPath={directory}",
         "-H:JNILibraryLinkage=unix_jni:static",
+        *(f"-H:NativeLinkerOption={f}" for f in frameworks),
     ]

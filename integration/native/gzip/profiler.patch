@@ -1,0 +1,9 @@
+--- a/src/main/java/com/google/devtools/build/lib/profiler/Profiler.java
++++ b/src/main/java/com/google/devtools/build/lib/profiler/Profiler.java
+@@ -504,5 +504,5 @@
+             case JSON_TRACE_FILE_COMPRESSED_FORMAT ->
+                 new JsonTraceFileWriter(
+-                    new GZIPOutputStream(stream),
++                    TraceGzip.open(stream),
+                     execStartTimeNanos,
+                     profileStartEpochMillis,

@@ -107,6 +107,24 @@ def project(args, work, startup, profile):
     finally:
         shutdown(trace)
 
+    if args.bemo_gzip:
+        # An unsupported server can accept a property without using it.
+        probe = subprocess.run(
+            [
+                *startup,
+                "--batch",
+                "--host_jvm_args=-Dtrufflestar.rpc.trace=true",
+                *offline,
+                f"--profile={work / 'probe.json.gz'}",
+            ],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        if probe.returncode or "Bemo compressed JSON profile" not in probe.stderr:
+            sys.exit(f"Missing Bemo gzip in preflight\n{probe.stderr[-1200:]}")
+
     try:
         invoke(*offline)
         if digest(output) != EXPECTED:

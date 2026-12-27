@@ -246,6 +246,11 @@ def main():
         help="compare default, watchfs, auto, HOST_CPUS or a worker count in one warm daemon (repeatable)",
     )
     parser.add_argument(
+        "--bemo-gzip",
+        action="store_true",
+        help="opt into Bemo trace compression with --project on a supported Banda build",
+    )
+    parser.add_argument(
         "--daemon-metrics",
         type=Path,
         help="save local CodSpeed profiles and Darwin daemon counters in a new folder",
@@ -281,6 +286,8 @@ def main():
         help="after -- pass options to codspeed run",
     )
     args = parser.parse_args()
+    if args.bemo_gzip and not args.project:
+        parser.error("--bemo-gzip requires --project")
     if args.cold:
         if not args.project or args.profile_server:
             parser.error("--cold requires --project without --profile-server")
@@ -319,6 +326,8 @@ def main():
             "--ignore_all_rc_files",
             f"--output_base={work}/output",
         ]
+        if args.bemo_gzip:
+            startup.append("--host_jvm_args=-Dtrufflestar.traceGzip=true")
         if args.tlab_kib:
             startup.append(f"--host_jvm_args=-XX:TLABSize={args.tlab_kib * 1024}")
         if args.project:
