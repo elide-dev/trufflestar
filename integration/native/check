@@ -189,6 +189,7 @@ def main():
         binary,
         *(["--experimental-g1"] if args.experimental_g1 else []),
     )
+    run("integration/native/check-project-options", binary)
     if not WINDOWS:
         # These fixtures require an executable shell script and a POSIX sandbox.
         run("integration/native/check-arguments", binary)

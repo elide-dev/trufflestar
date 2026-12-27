@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Check PROJECT.scl option resolution offline with Banda or stock Bazel 9.4.0."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def check(binary, root):
+    workspace = root / "workspace"
+    package = workspace / "sample"
+    package.mkdir(parents=True)
+    (workspace / "MODULE.bazel").write_text('module(name = "project_options")\n')
+    (workspace / "BUILD.bazel").write_text('filegroup(name = "outside")\n')
+    # Replace the embedded module's registry dependencies with an empty module.
+    # The analysis-only targets need just a local platform and native rules.
+    tools = root / "tools"
+    tools.mkdir()
+    (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
+    policy = root / "offline"
+    policy.write_text("block *\n")
+    # No fallback in either select. Analysis must observe both effective flags.
+    (package / "BUILD.bazel").write_text(
+        """\
+platform(name = "platform")
+filegroup(name = "plain")
+config_setting(name = "on", values = {"stamp": "true"}, define_values = {"value": "on"})
+config_setting(name = "off", values = {"stamp": "false"}, define_values = {"value": "off"})
+filegroup(name = "enabled", srcs = select({":on": []}))
+filegroup(name = "disabled", srcs = select({":off": []}))
+"""
+    )
+    project = package / "PROJECT.scl"
+    project.write_text(
+        """\
+project = {
+    "enforcement_policy": "warn",
+    "configs": {
+        "positive": ["--stamp", "--define value=on"],
+        "negative": ["--nostamp", "--define=value=off"],
+        "invalid": ["--nodefine=value=off"],
+        "unsupported": ["--jobs=2"],
+    },
+    "default_config": "positive",
+}
+"""
+    )
+    startup = [
+        binary,
+        "--ignore_all_rc_files",
+        f"--output_user_root={root / 'root'}",
+        "--max_idle_secs=60",
+    ]
+
+    def run(*args, code=0, expected=""):
+        result = subprocess.run(
+            [*startup, *args],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        log = result.stderr + result.stdout
+        if result.returncode != code or expected not in log:
+            raise SystemExit(
+                f"{args}: expected exit {code} and {expected!r}, got {result.returncode}\n{log}"
+            )
+
+    build = [
+        "build",
+        "--nobuild",
+        "--jobs=2",
+        "--noshow_progress",
+        "--repository_disable_download",
+        f"--downloader_config={policy}",
+        f"--override_repository=bazel_tools={tools}",
+        "--incompatible_autoload_externally=",
+        "--host_platform=//sample:platform",
+        "--platforms=//sample:platform",
+        "--experimental_enable_scl_dialect",
+    ]
+    enforce = [*build, "--enforce_project_configs"]
+    try:
+        run(*build, "//:outside")
+        run(*enforce, "//sample:enabled", expected="[--stamp, --define=value=on]")
+        run(
+            *enforce,
+            "//sample:disabled",
+            "--scl_config=negative",
+            expected="[--nostamp, --define=value=off]",
+        )
+        # A non-boolean option has no negative spelling. A recognized option
+        # that doesn't affect outputs must produce a different diagnostic.
+        for config, error in (
+            ("invalid", "unrecognized option: --nodefine"),
+            ("unsupported", "don't support non-output affecting option: --jobs"),
+            ("missing", "--scl_config=missing is not a valid configuration"),
+        ):
+            run(
+                *enforce,
+                "//sample:plain",
+                f"--scl_config={config}",
+                code=2,
+                expected=error,
+            )
+        project.write_text(
+            'project = {"configs": {"one": []}, "default_config": "absent"}\n'
+        )
+        run(
+            *build,
+            "//sample:plain",
+            code=1,
+            expected="default_config must be a string matching a configs variable definition",
+        )
+        # Enforcement defaults to true in 9.4.0. Opting out on the same daemon
+        # must skip the malformed project when no config was requested.
+        run(*build, "--noenforce_project_configs", "//sample:plain")
+    finally:
+        run("shutdown")
+    print(
+        "PROJECT.scl applied both boolean spellings and rejected invalid options and configs"
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-options-") as tmp:
+        check(args.binary.resolve(strict=True), Path(tmp))

@@ -52,6 +52,7 @@ def extract(archive, fork, *, bemo=False):
         BRIDGE / "package-loading.patch",
         BRIDGE / "resolved.patch",
         HERE / "server.patch",
+        HERE / "project-options.patch",
         HERE / "client.patch",
         *([HERE / "bemo.patch"] if bemo else []),
     ):
@@ -236,6 +237,9 @@ def compile_server(
         generate_run_response_plan(work, jdk, classpath),
         HERE / "RunResponseCodec.java",
         lib / "server/GrpcServerImpl.java",
+        lib / "buildtool/BuildTool.java",
+        lib / "buildtool/AnalysisPhaseRunner.java",
+        fork / "src/main/java/com/google/devtools/common/options/OptionsParserImpl.java",
         *sources,
         BRIDGE / "BazelBuildEvaluator.java",
         BRIDGE / "TruffleEvaluator.java",
