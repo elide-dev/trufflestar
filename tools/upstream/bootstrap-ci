@@ -225,6 +225,8 @@ def main():
         "--cache",
         work / "archives",
     ]
+    if args.release:
+        command.extend(["--release-tag", args.release])
     if args.first_tier_threshold is not None:
         command.extend(
             [

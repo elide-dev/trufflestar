@@ -8,8 +8,12 @@ import subprocess
 from zipfile import ZipFile
 
 import port
+from release_matrix import download
+from version import verify_file
 
 HERE = Path(__file__).resolve().parent
+CENTRAL = "https://repo.maven.apache.org/maven2/"
+MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
 
 
 PLATFORMS = {
@@ -63,6 +67,22 @@ def _stage_native(jar, directory, target, thinlto):
     return path
 
 
+def pinned_jar(url, digest, jar):
+    """Use the same checksum for both Maven Central endpoints and local reuse."""
+    if jar.exists():
+        verify_file(jar, digest, jar.name)
+        return
+    # Shared build runners can hit Central's rate limit. Only fall back on
+    # transport errors. A checksum failure on either endpoint is final.
+    if url.startswith(CENTRAL):
+        try:
+            download(MIRROR + url.removeprefix(CENTRAL), digest, jar)
+            return
+        except subprocess.CalledProcessError:
+            pass
+    download(url, digest, jar)
+
+
 def dependencies(work, target, *, thinlto=False, external_native=False):
     jars = []
     flags = []
@@ -77,12 +97,7 @@ def dependencies(work, target, *, thinlto=False, external_native=False):
         archive = any(base.endswith("-" + name) for name in PLATFORMS.values())
         if archive and (external_native or not jar.stem.endswith(variant)):
             continue
-        if not jar.exists():
-            subprocess.run(
-                ["curl", "-fsSL", "--retry", "3", url, "-o", jar], check=True
-            )
-        if hashlib.sha256(jar.read_bytes()).hexdigest() != digest:
-            raise SystemExit(f"Checksum mismatch for {jar.name}")
+        pinned_jar(url, digest, jar)
         if archive:
             path = _stage_native(jar, directory, target, thinlto)
             flags = [f"-H:CLibraryPath={path}", f"--native-compiler-options=-I{path}"]

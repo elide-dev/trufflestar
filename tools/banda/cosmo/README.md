@@ -190,8 +190,8 @@ python3 tools/banda/cosmo/bench.py --tag "$tag" --rounds 6 \
 ```
 
 Set `upstream=true` in the workflow to profile all ten [project
-targets](../../upstream) on the Mac CI pool and the Linux AMD64 benchmark
-runner. Each CodSpeed time includes the selected launcher. The control
+targets](../../upstream) on the Linux AMD64 benchmark runner. Also set
+`macos=true` to opt into the shared Mac CI pool. Each CodSpeed time includes the selected launcher. The control
 is the host release executable. Both use the same compilers and must
 produce matching class or object bytes. An installed copy of the same
 digest is already covered by the native control.

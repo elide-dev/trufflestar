@@ -3,9 +3,10 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 from zipfile import ZipFile
 
 import rpc
@@ -87,8 +88,40 @@ class RpcDependenciesTest(unittest.TestCase):
 
     def test_reject_unapproved_jar(self):
         self.package("osx-aarch64", True, sha256="unapproved")
-        with self.assertRaisesRegex(SystemExit, "Checksum mismatch"):
+        with self.assertRaisesRegex(SystemExit, "SHA-256 mismatch"):
             rpc.dependencies(self.work, "osx-aarch64", thinlto=True)
+
+    def test_central_fallback_preserves_the_lock(self):
+        name = "io/netty/test.jar"
+        target = self.work / "test.jar"
+        failure = subprocess.CalledProcessError(22, "curl")
+        with patch.object(rpc, "download", side_effect=[failure, None]) as fetch:
+            rpc.pinned_jar(rpc.CENTRAL + name, "expected", target)
+        self.assertEqual(
+            fetch.call_args_list,
+            [
+                call(rpc.MIRROR + name, "expected", target),
+                call(rpc.CENTRAL + name, "expected", target),
+            ],
+        )
+        with patch.object(rpc, "download", side_effect=failure) as fetch:
+            with self.assertRaises(subprocess.CalledProcessError):
+                rpc.pinned_jar("https://maven.elide.dev/test.jar", "expected", target)
+        fetch.assert_called_once_with(
+            "https://maven.elide.dev/test.jar", "expected", target
+        )
+
+    def test_reject_corrupt_mirror_without_fallback_or_partial_file(self):
+        target = self.work / "test.jar"
+
+        def corrupt(command, check):
+            Path(command[command.index("-o") + 1]).write_bytes(b"bad")
+
+        with patch("subprocess.run", side_effect=corrupt) as fetch:
+            with self.assertRaisesRegex(SystemExit, "SHA-256 mismatch"):
+                rpc.pinned_jar(rpc.CENTRAL + "test.jar", "expected", target)
+        fetch.assert_called_once()
+        self.assertFalse(target.exists())
 
     def test_missing_variant_does_not_fall_back(self):
         entries = json.loads(self.lock.read_text())

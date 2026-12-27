@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,10 @@ def arguments():
     )
     for key in ("banda", "jdk", "output"):
         p.add_argument("--" + key, type=Path, required=True)
+    p.add_argument(
+        "--release-tag",
+        help="Expect the named pinned release instead of the current source label",
+    )
     p.add_argument("--suite", choices=("all", "jvm", "native"), default="all")
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--jobs", type=int, default=4)
@@ -73,6 +78,16 @@ def arguments():
         "--previous", type=Path, help="Earlier results.json for same-host trends"
     )
     args = p.parse_args()
+    args.label = LABEL
+    if args.release_tag is not None:
+        if (
+            not re.fullmatch(
+                "v" + re.escape(BOOTSTRAP) + r"-trufflestar\.[0-9]+", args.release_tag
+            )
+            or not (ROOT / "tools/banda/pins" / args.release_tag).is_file()
+        ):
+            p.error("expected a pinned release of the current Bazel version")
+        args.label = args.release_tag[1:]
     for key, value in vars(args).items():
         if isinstance(value, Path):
             setattr(args, key, value.resolve())
@@ -165,12 +180,12 @@ def metadata(args):
         bundle = verify(
             args.banda,
             args.compare_cosmo,
-            "v" + LABEL,
+            "v" + args.label,
             args.checksums,
             args.cosmo_sha256,
             host,
         )
-        if command("/bin/sh", args.compare_cosmo, "--version") != "bazel " + LABEL:
+        if command("/bin/sh", args.compare_cosmo, "--version") != "bazel " + args.label:
             raise SystemExit("Cosmo returned the wrong release label")
     release = dict(
         line.split("=", 1)
@@ -187,7 +202,7 @@ def metadata(args):
         "date": datetime.now(timezone.utc).date().isoformat(),
         "revision": command("git", "rev-parse", "HEAD"),
         "banda_source": command("git", "rev-parse", "HEAD:banda"),
-        "banda": identity(args.banda, LABEL),
+        "banda": identity(args.banda, args.label),
         "config": {
             "schema": 4,
             "rss_scope": "bazel-server",

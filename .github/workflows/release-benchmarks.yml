@@ -7,7 +7,7 @@ on:
         description: Run the released binaries on the selected native host
         type: choice
         options: [macos-arm64, linux-amd64, both]
-        default: macos-arm64
+        default: linux-amd64
       suite:
         description: Compare releases on fixtures, all upstream projects, Java and Kotlin, or C and C++.
         type: choice
@@ -16,7 +16,7 @@ on:
       first_tier:
         description: For upstream suites, test a Banda compilation threshold with stock compilers only
         type: choice
-        options: [default, "2000", "5000"]
+        options: [default, "400", "2000", "5000"]
         default: default
       tag:
         description: Published TruffleStar tag with a reviewed checksum pin on main

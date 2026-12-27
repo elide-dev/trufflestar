@@ -1,5 +1,16 @@
 # Release notes
 
+## Bazel 9.4.0 Preview 8
+
+[Install Banda](https://github.com/elide-dev/banda#install-preview-8) · [Native builds](integration/native) · [Run the benchmarks](tools/upstream)
+
+- **Less compiler work during workspace loading.** Banda now waits for a first-tier Truffle compilation threshold of 5,000 in workspace and `.bzl` mode. Skyframe often reuses the result before the macro runs again. To compare with Preview 7, set `--host_jvm_args=-Dpolyglot.engine.FirstTierCompilationThreshold=400` before the command.
+- **Better code for hot conditionals.** TruffleStar keeps the two branches of `if` statements and conditional expressions separate during compilation. The [JIT test](tools/check-jit) requires optimized machine code and checks the result.
+- Fixed a [shutdown race](integration/native/PidShutdownTest.java) between the Bazel PID watcher and cleanup hooks that could interrupt profile writes.
+- The [upstream benchmarks](tools/upstream#post-gc-rss-and-peak-rss) now cover C and C++ alongside Java and Kotlin. They report peak Bazel server RSS and settled RSS after a confirmed collection and 12 idle seconds for both stock and Banda.
+- Added opt-in [native qualification](integration/native/platforms#bazel-version-qualification) for Bazel 7.7.3, 8.9.0 and 10.0.0rc5. The four downloadable packages use Bazel 9.4.0.
+- The [VS Code extension](editors/vscode) remains at 0.1.0. It includes the language server and debugger and can register [Banda MCP](integration/native/mcp) for a trusted workspace.
+
 ## Bazel 9.4.0 Preview 7
 
 [Install Banda](https://github.com/elide-dev/banda#install-preview-7) · [Download the VS Code extension](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.7/trufflestar-0.1.0.vsix) · [Compare the release binaries](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.7/benchmarks/preview-7)

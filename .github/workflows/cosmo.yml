@@ -3,8 +3,12 @@ name: Compare Banda Preview 7 and Cosmo
 on:
   workflow_dispatch:
     inputs:
+      macos:
+        description: With upstream enabled, also measure on the shared Apple silicon pool
+        type: boolean
+        default: false
       upstream:
-        description: Also compare upstream projects on the dedicated benchmark hosts
+        description: Compare upstream projects on the Linux benchmark host
         type: boolean
         default: false
 
@@ -101,14 +105,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux-amd64
-            runner:
-              group: Components hardware benchmarks
-              labels: linux-amd64-hwbench
-          - platform: macos-arm64
-            runner: macos-arm64-cipool
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ inputs.macos && fromJSON('["linux-amd64","macos-arm64"]') || fromJSON('["linux-amd64"]') }}
+    runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-arm64-cipool' || fromJSON('{"group":"Components hardware benchmarks","labels":"linux-amd64-hwbench"}') }}
     concurrency: cosmo-upstream-${{ matrix.platform }}
     timeout-minutes: 240
     steps:

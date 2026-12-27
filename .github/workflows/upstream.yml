@@ -2,6 +2,10 @@ name: Upstream C, C++, Java and Kotlin builds
 
 on:
   workflow_call:
+    inputs:
+      macos:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,14 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux-amd64
-            runner:
-              group: Components hardware benchmarks
-              labels: linux-amd64-hwbench
-          - platform: macos-arm64
-            runner: macos-arm64-cipool
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ inputs.macos && fromJSON('["linux-amd64","macos-arm64"]') || fromJSON('["linux-amd64"]') }}
+    runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-arm64-cipool' || fromJSON('{"group":"Components hardware benchmarks","labels":"linux-amd64-hwbench"}') }}
     timeout-minutes: 240
     env:
       ARTIFACT: upstream-java-${{ matrix.platform }}

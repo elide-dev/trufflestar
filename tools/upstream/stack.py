@@ -162,7 +162,10 @@ def _workers(package: Path, key: str, kotlin: bool) -> tuple[str, str]:
         jar = f"protobuf-java-{version}.jar"
         source += f"""banda_file(
     name = "{name}",
-    urls = ["https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/{version}/{jar}"],
+    urls = [
+        "https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-java/{version}/{jar}",
+        "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/{version}/{jar}",
+    ],
     sha256 = "{checksum}",
     downloaded_file_path = "{jar}",
 )

@@ -81,7 +81,7 @@ class BemoSourceTest(unittest.TestCase):
 
     def test_require_netty_pin(self):
         (self.root / f"netty-codec-http2-{bemo_source.NETTY}-sources.jar").touch()
-        with self.assertRaisesRegex(SystemExit, "Checksum mismatch"):
+        with self.assertRaisesRegex(SystemExit, "SHA-256 mismatch"):
             bemo_source.frame_reader(self.root)
 
     def test_mimalloc_linkage(self):

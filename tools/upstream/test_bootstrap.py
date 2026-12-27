@@ -1,5 +1,7 @@
 """Exercise the release replay and macOS build paths without network access."""
 
+from contextlib import redirect_stderr
+from io import StringIO
 import os
 from pathlib import Path
 import runpy
@@ -55,6 +57,34 @@ class BootstrapTest(unittest.TestCase):
         self.assertTrue(
             (self.ci["jdk_home"](self.root, "macos-arm64") / "bin/java").is_file()
         )
+
+    def test_published_replay_uses_the_selected_release_label(self):
+        bench = Path(__file__).with_name("bench")
+        argv = [
+            str(bench),
+            "--jdk",
+            "jdk",
+            "--stock",
+            "stock",
+            "--banda",
+            "bazel",
+            "--output",
+            str(self.root / "trial"),
+            "--release-tag",
+        ]
+        with patch.object(sys, "path", list(sys.path)):
+            arguments = runpy.run_path(str(bench))["arguments"]
+        tag = "v9.4.0-trufflestar.7"
+        with patch.object(sys, "argv", [*argv, tag]):
+            self.assertEqual(arguments().label, tag[1:])
+        for invalid in ("../main", "v9.3.3-trufflestar.5", "v9.4.0-trufflestar.99999"):
+            with (
+                patch.object(sys, "argv", [*argv, invalid]),
+                redirect_stderr(StringIO()) as output,
+                self.assertRaises(SystemExit),
+            ):
+                arguments()
+            self.assertIn("expected a pinned release", output.getvalue())
 
     def test_cosmo_compares_every_project_with_its_native_payload(self):
         bench = Path(__file__).with_name("bench")

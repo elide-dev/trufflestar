@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       upstream:
-        description: Compare upstream C, C++, Java and Kotlin builds on Linux and macOS using a fresh default build
+        description: Compare upstream C, C++, Java and Kotlin builds on Linux using a fresh default build
+        type: boolean
+        default: false
+      macos:
+        description: With upstream enabled, also build and measure on the shared Apple silicon pool
         type: boolean
         default: false
       profile_banda:
@@ -41,6 +45,10 @@ on:
       - banda
       - integration/native/results/**
       - tools/banda/cosmo/results/**
+      - tools/banda/pins/**
+      - tools/banda/cosmo/prepare.py
+      - .github/workflows/cosmo.yml
+      - .github/workflows/release-benchmarks.yml
   schedule:
     - cron: "17 4 * * 1"
 
@@ -218,6 +226,8 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/upstream.yml
+    with:
+      macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos || false }}
 
   report:
     needs: measure

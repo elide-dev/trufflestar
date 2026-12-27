@@ -69,10 +69,7 @@ def frame_reader(work):
     name = f"netty-codec-http2-{NETTY}-sources.jar"
     url = f"https://repo.maven.apache.org/maven2/io/netty/netty-codec-http2/{NETTY}/{name}"
     jar = work / name
-    if not jar.exists():
-        subprocess.run(["curl", "-fsSL", "--retry", "3", url, "-o", jar], check=True)
-    if hashlib.sha256(jar.read_bytes()).hexdigest() != SOURCE_SHA256:
-        raise SystemExit(f"Checksum mismatch for {name}")
+    rpc.pinned_jar(url, SOURCE_SHA256, jar)
     with ZipFile(jar) as bundle:
         source = bundle.read(
             "io/netty/handler/codec/http2/DefaultHttp2FrameReader.java"

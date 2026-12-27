@@ -51,7 +51,7 @@ Use a [verified Preview 7 bundle](../banda/cosmo) and the native release for the
 work="$PWD/dist/cosmo-preview-7"
 native="$work/payloads/bazel-9.4.0-trufflestar-native-darwin-arm64"
 chmod +x "$native"
-tools/upstream/bench --banda "$native" --compare-cosmo "$work/banda.com" \
+tools/upstream/bench --release-tag v9.4.0-trufflestar.7 --banda "$native" --compare-cosmo "$work/banda.com" \
   --cosmo-sha256 "$(shasum -a 256 "$work/banda.com" | cut -d ' ' -f 1)" \
   --checksums "$work/SHA256SUMS" --jdk "$JAVA_HOME" \
   --rounds 3 --jobs 4 --output dist/cosmo-projects
@@ -117,16 +117,16 @@ gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f ho
 gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f host=linux-amd64 -f suite=fixtures
 ```
 
-Use `host=both` for both systems. The default tag is `v9.4.0-trufflestar.7`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
+Linux is the default. Use `host=macos-arm64` or `host=both` only when the shared Mac pool has capacity. To benchmark an older release locally, pass `--release-tag` with its full tag and select that executable with `--banda`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
 
 - **Upstream** profiles all default targets. Select `native` for C and C++ or `jvm` for Java and Kotlin. Download `published-<platform>` for `summary.md` and `results.json`. The revision in this report identifies the harness checkout. The `banda` object identifies the measured executable by version and SHA-256.
 - **Fixtures** compares with stock and Preview 6. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
 
-To test a later first Truffle compilation with the same released executable, select an upstream suite and set `first_tier` to `5000`. The equivalent local options are `--candidate banda --first-tier-threshold 5000`. The override applies only to Banda. Both sides use the same stock compilers. The JSON and Markdown identify the override, and trend comparisons require the same setting. Leave `first_tier` at `default` for release numbers.
+To test Preview 8’s compilation policy on Preview 7, select an upstream suite and set `first_tier` to `5000`. Set it to `400` for the reverse comparison. The equivalent local options are `--candidate banda --first-tier-threshold 5000`. The override applies only to Banda. Both sides use the same stock compilers. The JSON and Markdown identify the override, and trend comparisons require the same setting. Leave `first_tier` at `default` for release numbers.
 
 ## Continuous runs
 
-[Native Bazel benchmarks](../../.github/workflows/benchmarks.yml) calls the [upstream workflow](../../.github/workflows/upstream.yml) on qualifying main pushes, weekly on Monday at 04:17 UTC and by manual dispatch with `upstream` enabled on main. Linux AMD64 reuses the verified glibc release on dedicated hardware after the existing measurements finish. macOS ARM64 builds the same revision with EE, PGO and the optimized client. The [bootstrapper](bootstrap-ci) verifies tools and uses a temporary home directory.
+[Native Bazel benchmarks](../../.github/workflows/benchmarks.yml) calls the [upstream workflow](../../.github/workflows/upstream.yml) on qualifying main pushes, weekly on Monday at 04:17 UTC and by manual dispatch with `upstream` enabled on main. Linux AMD64 reuses the verified glibc release on dedicated hardware after the existing measurements finish. Pushes and scheduled jobs leave the shared Mac pool free. A manual run with both `upstream=true` and `macos=true` also builds the same revision on macOS ARM64 with EE, PGO and the optimized client. The [bootstrapper](bootstrap-ci) verifies tools and uses a temporary home directory.
 
 CI uses a fresh Elide extraction per trial. Each platform writes a GitHub step summary and retains only the summary and JSON artifact for 90 days. The comparison uses the last available successful main report on the same platform. Changes in host configuration, source pins, measurement code, compiler versions or job settings suppress trends. A changed router selection suppresses that candidate's trend. Keep the two platforms separate.
 
