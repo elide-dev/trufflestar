@@ -79,9 +79,10 @@ probe = rule(implementation = _emit, attrs = {
         if result.returncode:
             raise SystemExit(result.stderr + result.stdout)
 
-    def build(expected):
+    def build(expected, *extra):
         run(
             "build",
+            *extra,
             "--jobs=2",
             "--noshow_progress",
             "--disk_cache=",
@@ -125,8 +126,13 @@ probe = rule(implementation = _emit, attrs = {
                 if not os.path.samestat(os.fstat(fd), link.lstat()):
                     raise SystemExit(f"Unchanged build replaced {link}")
 
+        # A matching target under a differently cased name still needs repair.
+        (execroot / "directory").rename(execroot / "DIRECTORY")
         source.write_text("@value@ edited")
         build("edited")
+        names = {p.name for p in execroot.iterdir()}
+        if "directory" not in names or "DIRECTORY" in names:
+            raise SystemExit("Incorrect casing in the execution root")
 
         # "redirect/.." normalizes away lexically but points outside the workspace.
         # A normalized comparison would incorrectly accept this link to the sentinel.
@@ -158,6 +164,14 @@ probe = rule(implementation = _emit, attrs = {
                 raise SystemExit(f"Stale entry survived: {name}")
         if (execroot / "bazel-keep").read_text() != "reserved":
             raise SystemExit("Modified a reserved execroot entry")
+
+        sibling = "--experimental_sibling_repository_layout"
+        build("repaired", sibling)
+        stray = execroot.parent / "stale-repo"
+        stray.symlink_to(outside)
+        build("repaired", sibling)
+        if os.path.lexists(stray):
+            raise SystemExit("Stale sibling repository survived")
     finally:
         run("shutdown")
     suffix = " and reuse" if expect_reuse else ""
