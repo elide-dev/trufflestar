@@ -1,10 +1,15 @@
-import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
-const code = process.env.VSCODE_EXECUTABLE || (process.platform === "darwin"
-  ? "/Applications/Visual Studio Code.app/Contents/MacOS/Code" : "code");
+const [vsix, ...extra] = process.argv.slice(2);
+if (extra.length || (vsix && process.env.TRUFFLESTAR_TEST_EXTENSION)) {
+  throw Error("Specify a single VSIX or set TRUFFLESTAR_TEST_EXTENSION to a development directory");
+}
+const desktop = process.platform === "darwin"
+  ? "/Applications/Visual Studio Code.app/Contents/MacOS/Code" : "/usr/share/code/code";
+const code = process.env.VSCODE_EXECUTABLE || (existsSync(desktop) ? desktop : "code");
 const tmp = mkdtempSync(join(tmpdir(), "trufflestar host "));
 try {
   const folder = join(tmp, "workspace");
@@ -19,16 +24,45 @@ try {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.VSCODE_IPC_HOOK_CLI;
+  let extension = resolve(env.TRUFFLESTAR_TEST_EXTENSION || ".");
+  let tests = resolve("test/host.cjs");
+  const passed = join(tmp, "passed");
+  if (vsix) {
+    // Load the shipped files in an isolated development host. The editor
+    // can see neither an installed copy nor dependencies from node_modules.
+    const jar = env.JAVA_HOME ? join(env.JAVA_HOME, "bin", process.platform === "win32" ? "jar.exe" : "jar") : "jar";
+    execFileSync(jar, ["--extract", "--file", resolve(vsix), "extension/"], { cwd: tmp });
+    extension = join(tmp, "extension");
+    const suite = join(tmp, "suite.cjs");
+    writeFileSync(suite, `exports.run = async () => {
+  const fs = require("node:fs");
+  const ext = require("vscode").extensions.getExtension("elide.trufflestar");
+  if (!ext || fs.realpathSync(ext.extensionPath) !== fs.realpathSync(${JSON.stringify(extension)})) {
+    throw Error("The editor did not load the packaged TruffleStar extension");
+  }
+  await require(${JSON.stringify(tests)}).run();
+  fs.writeFileSync(${JSON.stringify(passed)}, "ok");
+};\n`);
+    tests = suite;
+  }
   const args = [
-    "--hidden-window", "--disable-workspace-trust", "--disable-telemetry", "--disable-updates",
+    "--hidden-window", "--disable-workspace-trust", "--disable-telemetry", "--disable-updates", "--disable-crash-reporter",
     "--disable-extensions", "--skip-welcome", "--skip-release-notes", "--skip-add-to-recently-opened",
     "--user-data-dir=" + join(tmp, "profile"), "--extensions-dir=" + join(tmp, "extensions"),
-    "--extensionDevelopmentPath=" + resolve(env.TRUFFLESTAR_TEST_EXTENSION || "."), "--extensionTestsPath=" + resolve("test/host.cjs")
+    "--extensionDevelopmentPath=" + extension, "--extensionTestsPath=" + tests
   ];
-  if (env.VSCODE_BAZEL_EXTENSION) args.push("--extensionDevelopmentPath=" + resolve(env.VSCODE_BAZEL_EXTENSION));
+  if (vsix && process.platform === "linux" && env.GITHUB_ACTIONS === "true") {
+    // The extracted Electron archive has no system-installed sandbox helper.
+    args.push("--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage");
+  }
+  if (env.VSCODE_BAZEL_EXTENSION) {
+    writeFileSync(join(folder, ".bazelrc"), "startup --max_idle_secs=5\n");
+    args.push("--extensionDevelopmentPath=" + resolve(env.VSCODE_BAZEL_EXTENSION));
+  }
   const status = spawnSync(code, [...args, folder], { env, stdio: "inherit", timeout: 90000 });
   if (status.error) throw status.error;
   if (status.status !== 0) throw Error("VS Code integration tests exited " + status.status);
+  if (vsix && !existsSync(passed)) throw Error("VS Code exited before the packaged host tests finished");
 } finally {
   rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 }

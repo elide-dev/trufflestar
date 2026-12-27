@@ -21,38 +21,60 @@ exports.run = async function () {
   const ext = vscode.extensions.getExtension("elide.trufflestar");
   assert.ok(ext);
   await ext.activate();
-  const hover = async () => {
-    const result = await vscode.commands.executeCommand("vscode.executeHoverProvider", helper, new vscode.Position(2, 29));
-    return result.some(h => h.contents.some(c => String(c.value ?? c).includes("files")));
+  const hover = async (line = 2, character = 29, text = "files") => {
+    const result = await vscode.commands.executeCommand("vscode.executeHoverProvider", helper, new vscode.Position(line, character));
+    return result.some(h => h.contents.some(c => String(c.value ?? c).includes(text)));
   };
   await until("hover", hover);
   const definitions = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", helper, new vscode.Position(2, 29));
   assert.ok(definitions.some(d => (d.range ?? d.targetSelectionRange).start.line === 1));
   const completions = await vscode.commands.executeCommand("vscode.executeCompletionItemProvider", helper, new vscode.Position(2, 30));
   assert.ok(completions.items.some(i => i.label === "local"));
-  await editor.edit(e => e.insert(new vscode.Position(3, 0), "broken = )\n"));
-  await until("syntax diagnostic", () => vscode.languages.getDiagnostics(helper).some(d => d.source === "trufflestar"));
-  assert.ok(await editor.edit(e => e.delete(new vscode.Range(3, 0, 4, 0))));
-  assert.ok(!doc.getText().includes("broken"));
-  await until("diagnostic recovery", () => !vscode.languages.getDiagnostics(helper).some(d => d.source === "trufflestar"));
+  const original = doc.getText();
+  const diagnostic = () => vscode.languages.getDiagnostics(helper).find(d => d.source === "trufflestar");
+  assert.ok(await editor.edit(e => e.insert(new vscode.Position(3, 0), "broken = )\n")));
+  await until("syntax diagnostic", () => diagnostic()?.range.start.line === 3);
+
+  // Disable while a diagnostic is visible. The new client must pick up the unsaved
+  // buffer, including edits made without any TruffleStar client attached.
+  const settings = vscode.workspace.getConfiguration("trufflestar");
+  const key = "languageServer.enabled";
+  const previous = settings.inspect(key).workspaceValue;
+  try {
+    await settings.update(key, false, vscode.ConfigurationTarget.Workspace);
+    await until("diagnostics cleared on disable", () => !diagnostic());
+    assert.ok(await editor.edit(e => e.insert(new vscode.Position(3, 0), 'fresh = "reopened"\nagain = fresh\n')));
+  } finally {
+    await settings.update(key, previous, vscode.ConfigurationTarget.Workspace);
+  }
+  await until("diagnostic on edited line after re-enable", () => diagnostic()?.range.start.line === 5);
+  assert.ok(await editor.edit(e => e.delete(new vscode.Range(5, 0, 6, 0))));
+  await until("diagnostic recovery", () => !diagnostic());
+  await until("hover on new binding", () => hover(4, 10, "reopened"));
+  assert.ok(await editor.edit(e => e.delete(new vscode.Range(3, 0, 5, 0))));
+  assert.equal(doc.getText(), original);
   await vscode.commands.executeCommand("trufflestar.restart");
   await until("hover after restart", hover);
-  console.log("Verified editor hover, definitions, completion, diagnostics and restart");
+  console.log("Verified hover, definitions, completion, diagnostics, disable, re-enable and restart");
   const stops = [];
-  const exits = [];
+  const exits = new Map();
   const tracker = vscode.debug.registerDebugAdapterTrackerFactory("trufflestar", {
     createDebugAdapterTracker(session) {
       return { onDidSendMessage(message) {
-        if (message.event === "exited") exits.push(message.body.exitCode);
+        if (message.event === "exited") exits.set(session.id, message.body.exitCode);
         if (message.event === "stopped") stops.push({ session, body: message.body });
-        if (message.event === "output" && message.body.category === "stderr") console.error(message.body.output);
+        if (message.event === "output" && message.body.category === "stderr") console.error(message.body.output.slice(0, 500));
       }};
     }
   });
   const point = new vscode.SourceBreakpoint(new vscode.Location(helper, new vscode.Position(1, 4)));
   vscode.debug.addBreakpoints([point]);
-  let ended;
-  const listener = vscode.debug.onDidTerminateDebugSession(session => { ended = session.id; });
+  const ended = new Set();
+  const listener = vscode.debug.onDidTerminateDebugSession(session => ended.add(session.id));
+  const expectExit = async (session, code) => {
+    await until(session.name + " termination", () => ended.has(session.id));
+    assert.equal(exits.get(session.id), code, session.name + " exit code");
+  };
   try {
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(build));
     assert.equal(await vscode.commands.executeCommand("trufflestar.debug"), true);
@@ -69,9 +91,23 @@ exports.run = async function () {
     await session.customRequest("next", thread);
     assert.equal((await until("step over", () => stops.shift())).body.reason, "step");
     await session.customRequest("continue", thread);
-    await until("debugger exit", () => ended === session.id);
-    assert.deepEqual(exits, [0]);
+    await expectExit(session, 0);
     console.log("Verified loaded .bzl breakpoint, frames, locals, stepping and exit");
+
+    const cancel = vscode.Uri.joinPath(folder.uri, "cancel.star");
+    await vscode.workspace.fs.writeFile(cancel, Buffer.from('fail("must not execute")\n'));
+    try {
+      assert.equal(await vscode.debug.startDebugging(folder, {
+        type: "trufflestar", request: "launch", name: "Cancel", program: cancel.fsPath, stopOnEntry: true
+      }), true);
+      const entry = await until("stop on entry", () => stops.shift());
+      assert.equal(entry.body.reason, "entry");
+      const stack = await entry.session.customRequest("stackTrace", { threadId: entry.body.threadId });
+      assert.equal(stack.stackFrames[0].source.name, "cancel.star");
+      assert.equal(stack.stackFrames[0].line, 1);
+      await vscode.debug.stopDebugging(entry.session);
+      await expectExit(entry.session, 130);
+    } finally { await vscode.workspace.fs.delete(cancel); }
 
     // Exercise the example from the README with workspace-relative loads and glob().
     const macro = vscode.Uri.joinPath(folder.uri, "examples", "macros", "catalog.bzl");
@@ -88,13 +124,16 @@ exports.run = async function () {
       const second = await until("catalog macro breakpoint", () => stops.shift());
       assert.equal(second.body.reason, "breakpoint");
       await second.session.customRequest("continue", { threadId: second.body.threadId });
-      await until("catalog exit", () => ended === second.session.id);
-      assert.deepEqual(exits, [0, 0]);
-      console.log("Verified the catalog example");
+      await expectExit(second.session, 0);
+      assert.equal(exits.size, 3);
+      console.log("Verified entry, cancellation and a clean catalog launch");
     } finally { vscode.debug.removeBreakpoints([macroPoint]); }
   } finally {
     vscode.debug.removeBreakpoints([point]);
+    const session = vscode.debug.activeDebugSession;
+    if (session?.type === "trufflestar") await vscode.debug.stopDebugging(session);
     listener.dispose();
     tracker.dispose();
   }
+  await require("./host-ui.cjs").run(vscode, folder, until);
 };
