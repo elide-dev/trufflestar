@@ -1,0 +1,31 @@
+--- a/src/main/java/net/starlark/java/eval/BUILD
++++ b/src/main/java/net/starlark/java/eval/BUILD
+@@ -25,6 +25,7 @@
+         "Dict.java",
+         "EllipsisValue.java",
+         "Eval.java",
++        "TruffleEvaluator.java",
+         "EvalException.java",
+         "EvalUtils.java",
+         "FlagGuardedValue.java",
+@@ -70,6 +71,7 @@
+     ],
+     visibility = ["//src/main/java/net/starlark/java:clients"],
+     deps = [
++        "@trufflestar//:resolved_runtime",
+         # Do not add Bazel or Google dependencies here!
+         "//src/main/java/net/starlark/java/annot",
+         "//src/main/java/net/starlark/java/spelling",
+--- a/src/main/java/net/starlark/java/eval/StarlarkFunction.java
++++ b/src/main/java/net/starlark/java/eval/StarlarkFunction.java
+@@ -625,7 +625,9 @@
+ 
+       Frame fr = thread.frame(0);
+       fr.locals = locals;
+-      return Eval.execFunctionBody(fr, rfn.getBody());
++      return TruffleEvaluator.selected(owner)
++          ? TruffleEvaluator.execute(fr, rfn)
++          : Eval.execFunctionBody(fr, rfn.getBody());
+     }
+   }
+ 

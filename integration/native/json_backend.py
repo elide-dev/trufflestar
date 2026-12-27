@@ -7,6 +7,7 @@ import platform
 import subprocess
 
 import elide_llvm
+import port
 
 HERE = Path(__file__).resolve().parent
 LOCK = json.loads((HERE / "json/lock.json").read_text())
@@ -21,7 +22,7 @@ PLATFORMS = {
 
 
 def classifier(musl):
-    if musl:
+    if musl or not port.OPTIONS.get("json", True):
         return None
     return PLATFORMS.get((platform.system(), platform.machine().lower()))
 
@@ -138,7 +139,7 @@ def sources(work, fork, *, strict=False):
             "-o",
             patched,
             source,
-            HERE / "json/starlark.patch",
+            port.patch_file(HERE / "json/starlark.patch"),
         ],
         check=True,
     )

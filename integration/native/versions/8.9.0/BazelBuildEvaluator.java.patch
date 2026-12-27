@@ -1,0 +1,18 @@
+--- BazelBuildEvaluator.java
++++ BazelBuildEvaluator.java
+@@ -292,12 +292,13 @@
+   @Override
+   public Object range(StarlarkEngine.Range r) throws HostException, InterruptedException {
+     try {
+-      return Starlark.positionalOnlyCall(
++      return Starlark.fastcall(
+           thread,
+           (StarlarkCallable) Starlark.UNIVERSE.get("range"),
+           new Object[] {
+             StarlarkInt.of(r.start()), StarlarkInt.of(r.stop()), StarlarkInt.of(r.step())
+-          });
++          },
++          new Object[0]);
+     } catch (EvalException ex) {
+       throw new HostException(ex.getMessage(), ex);
+     }

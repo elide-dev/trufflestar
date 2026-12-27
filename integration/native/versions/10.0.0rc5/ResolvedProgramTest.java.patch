@@ -1,0 +1,54 @@
+--- ResolvedProgramTest.java
++++ ResolvedProgramTest.java
+@@ -35,7 +35,7 @@
+       thread.setMaxExecutionSteps(limit);
+       try {
+         Object value = Starlark.call(thread, fn, List.of(), Map.of());
+-        return new Result(thread.getExecutedSteps(), Starlark.repr(value), null);
++        return new Result(thread.getExecutedSteps(), Starlark.repr(value, thread.getSemantics()), null);
+       } catch (EvalException error) {
+         return new Result(thread.getExecutedSteps(), null, error.getMessageWithStack());
+       }
+@@ -97,7 +97,7 @@
+         return name.equals("lib") ? library : null;
+       });
+       thread.setPostAssignHook(
+-          (name, at, value) -> events.add(name + "@" + at + "=" + Starlark.repr(value)));
++          (name, at, value) -> events.add(name + "@" + at + "=" + Starlark.repr(value, thread.getSemantics())));
+       try {
+         Starlark.execFileProgram(program, module, thread);
+         return new Trace(thread.getExecutedSteps(), events, null);
+@@ -112,7 +112,10 @@
+   private static void compare(String source, String expectedFailure) throws Exception {
+     var file = StarlarkFile.parse(ParserInput.fromString(source, "probe.bzl"), FileOptions.DEFAULT);
+     if (!file.ok()) throw new AssertionError(file.errors());
+-    var program = Program.compileFile(file, environment());
++    compare(Program.compileFile(file, environment()), expectedFailure);
++  }
++
++  private static void compare(Program program, String expectedFailure) throws Exception {
+     var expected = evaluate(program, false, Long.MAX_VALUE);
+     if (expectedFailure == null
+         ? expected.error() != null
+@@ -127,6 +130,21 @@
+   }
+ 
+   private static void programs() throws Exception {
++    compare("value = (..., repr(...), type(...))", null);
++    var typed =
++        StarlarkFile.parse(
++            ParserInput.fromString(
++                """
++                type Number = int
++                def identity(x: Number = 3) -> Number:
++                    return x
++                result: Number = identity()
++                alias = Number
++                """,
++                "types.bzl"),
++            FileOptions.builder().allowTypeSyntax(true).resolveTypeSyntax(true).build());
++    var module = environment();
++    compare(Starlark.withTypeInfo(Program.compileFile(typed, module), module, false, null), null);
+     compare(
+         """
+         def outer(a):

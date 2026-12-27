@@ -13,6 +13,7 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
+import port
 import rpc
 from version import LABEL, VERSION
 
@@ -242,7 +243,8 @@ def main():
         binary,
         *(["--experimental-g1"] if args.experimental_g1 else []),
     )
-    run("integration/native/check-project-options", binary)
+    if "project-options.patch" not in port.OPTIONS.get("skip", ()):
+        run("integration/native/check-project-options", binary)
     if VERSION == "9.4.0":
         run("integration/native/check-mcp", binary)
         if not WINDOWS:
@@ -257,7 +259,12 @@ def main():
                 binary,
                 *(["--require-scan"] if sys.platform == "darwin" else []),
             )
-        run("integration/native/check-symlinks", "--expect-reuse", binary)
+        reuse = "symlinks.patch" not in port.OPTIONS.get("skip", ())
+        run(
+            "integration/native/check-symlinks",
+            *(["--expect-reuse"] if reuse else []),
+            binary,
+        )
         # These fixtures require an executable shell script and a POSIX sandbox.
         run("integration/native/check-arguments", binary)
         run("integration/native/worker/check", binary)

@@ -1,0 +1,393 @@
+--- a/src/main/cpp/blaze.cc
++++ b/src/main/cpp/blaze.cc
+@@ -292,41 +292,14 @@
+   return result;
+ }
+ 
+-// Returns the JVM command argument array.
+-static vector<string> GetServerExeArgs(const blaze_util::Path &jvm_path,
+-                                       const string &server_jar_path,
++static vector<string> GetServerExeArgs(const blaze_util::Path &server_exe,
+                                        const vector<string> &archive_contents,
+                                        const string &install_md5,
+-                                       const WorkspaceLayout &workspace_layout,
+                                        const string &workspace,
+                                        const StartupOptions &startup_options) {
+-  vector<string> result;
+-
+-  // e.g. A Blaze server process running in ~/src/build_root (where there's a
+-  // ~/src/build_root/WORKSPACE file) will appear in ps(1) as "blaze(src)".
+-  result.push_back(startup_options.GetLowercaseProductName() + "(" +
+-                   workspace_layout.GetPrettyWorkspaceName(workspace) + ")");
+-  startup_options.AddJVMArgumentPrefix(jvm_path.GetParent().GetParent(),
+-                                       &result);
+-
+-  // com.google.devtools.build.lib.unsafe.StringUnsafe uses reflection to access
+-  // private fields in java.lang.String. The Bazel server requires Java 11, so
+-  // this option is known to be supported.
+-  result.push_back("--add-opens=java.base/java.lang=ALL-UNNAMED");
+-
+-  result.push_back("-Xverify:none");
+-
+-  vector<string> user_options = startup_options.host_jvm_args;
+-
+-  // Add JVM arguments particular to building blaze64 and particular JVM
+-  // versions.
+-  string error;
+-  blaze_exit_code::ExitCode jvm_args_exit_code =
+-      startup_options.AddJVMArguments(startup_options.GetServerJavabase(),
+-                                      &result, user_options, &error);
+-  if (jvm_args_exit_code != blaze_exit_code::SUCCESS) {
+-    BAZEL_DIE(jvm_args_exit_code) << error;
+-  }
++  vector<string> result{server_exe.AsCommandLineArgument()};
++  startup_options.AddJVMLoggingArguments(&result);
++  result.push_back("-Djava.lang.Thread.allowVirtualThreads=true");
+ 
+   // We put all directories on java.library.path that contain .so/.dll files.
+   set<string> java_library_paths;
+@@ -360,25 +333,11 @@
+   result.push_back("-Duser.language=");
+   result.push_back("-Duser.variant=");
+ 
+-  if (startup_options.host_jvm_debug) {
+-    BAZEL_LOG(USER)
+-        << "Running host JVM under debugger (listening on TCP port 5005).";
+-    // Start JVM so that it listens for a connection from a
+-    // JDWP-compliant debugger:
+-    result.push_back("-Xdebug");
+-    result.push_back("-Xrunjdwp:transport=dt_socket,server=y,address=5005");
+-  }
+-  result.insert(result.end(), user_options.begin(), user_options.end());
+-
+-  startup_options.AddJVMArgumentSuffix(real_install_dir, server_jar_path,
+-                                       &result);
+-
+-  // JVM arguments are complete. Now pass in Blaze startup options.
+-  // Note that we always use the --flag=ARG form (instead of the --flag ARG one)
+-  // so that BlazeRuntime#splitStartupOptions has an easy job.
+-
+-  // TODO(b/152047869): Test that whatever the list constructed after this line
+-  // is actually a list of parseable startup options.
++  for (const auto &arg : startup_options.host_jvm_args) {
++    result.push_back(arg);
++  }
++
++  // Native Image consumes the VM options before calling Bazel's main.
+   if (!startup_options.batch) {
+     result.push_back("--max_idle_secs=" +
+                      blaze_util::ToString(startup_options.max_idle_secs));
+@@ -410,9 +369,6 @@
+                    startup_options.output_base.AsCommandLineArgument());
+   result.push_back("--workspace_directory=" +
+                    blaze_util::ConvertPath(workspace));
+-  if (startup_options.autodetect_server_javabase) {
+-    result.push_back("--default_system_javabase=" + GetSystemJavabase());
+-  }
+ 
+   if (!startup_options.server_jvm_out.IsEmpty()) {
+     result.push_back("--server_jvm_out=" +
+@@ -478,24 +434,14 @@
+     result.push_back("--client_debug=false");
+   }
+ 
+-  // These flags are passed to the java process only for Blaze reporting
+-  // purposes; the real interpretation of the jvm flags occurs when we set up
+-  // the java command line.
++  // Preserve the explicitly selected JDK for server reporting.
+   if (!startup_options.GetExplicitServerJavabase().IsEmpty()) {
+     result.push_back(
+         "--server_javabase=" +
+         startup_options.GetExplicitServerJavabase().AsCommandLineArgument());
+   }
+-  if (startup_options.host_jvm_debug) {
+-    result.push_back("--host_jvm_debug");
+-  }
+-  if (!startup_options.host_jvm_profile.empty()) {
+-    result.push_back("--host_jvm_profile=" + startup_options.host_jvm_profile);
+-  }
+-  if (!startup_options.host_jvm_args.empty()) {
+-    for (const auto &arg : startup_options.host_jvm_args) {
+-      result.push_back("--host_jvm_args=" + arg);
+-    }
++  for (const auto &arg : startup_options.host_jvm_args) {
++    result.push_back("--host_jvm_args=" + arg);
+   }
+ 
+   // Pass in invocation policy as a startup argument for batch mode only.
+@@ -669,8 +615,21 @@
+                    &jvm_args_vector);
+   }
+ 
+-  jvm_args_vector.insert(jvm_args_vector.end(), command_arguments.begin(),
+-                         command_arguments.end());
++  // Protect run's entire argument tail, including empty strings, repeated
++  // separators, and literal copies of the prefix. Daemon requests use gRPC.
++  bool application_args = false;
++  for (const auto &arg : command_arguments) {
++    if (application_args) {
++      jvm_args_vector.push_back("--trufflestar-arg=" + arg);
++      continue;
++    }
++    if (IsNativeImageOption(arg)) {
++      BAZEL_DIE(blaze_exit_code::BAD_ARGV)
++          << "Cannot pass Native Image VM options as command arguments";
++    }
++    jvm_args_vector.push_back(arg);
++    application_args = command == "run" && arg == "--";
++  }
+ 
+   GoToWorkspace(workspace_layout, workspace);
+ 
+@@ -1402,33 +1361,14 @@
+ 
+   EnsureCorrectRunningVersion(startup_options, logging_info, blaze_server);
+ 
+-  const blaze_util::Path jvm_path = startup_options.GetJvm();
+-  const string server_jar_path = GetServerJarPath(archive_contents);
+-
+   const blaze_util::Path server_exe =
+-      startup_options.GetExe(jvm_path, server_jar_path);
+-
+-  vector<string> server_exe_args =
+-      GetServerExeArgs(jvm_path, server_jar_path, archive_contents, install_md5,
+-                       workspace_layout, workspace, startup_options);
+-#if defined(__OpenBSD__)
+-  // When spawning the server's JVM process, we normally set argv[0] to
+-  // "bazel(workspace)". On OpenBSD, doing so causes the JVM process to fail
+-  // during startup; ld.so fails to find a shared library that exists in
+-  // /usr/local/jdk-1.8.0/jre/lib/amd64. Setting LD_LIBRARY_PATH does not help,
+-  // but setting argv[0] to the JVM binary's path
+-  // (/usr/local/jdk-1.8.0/bin/java) allows the JVM process to run. The JVM
+-  // process apparently tries to compute a path to where the shared libraries
+-  // should be, via a relative path from the JVM executable's path -- but
+-  // OpenBSD does not provide a way for a process to determine a path to its
+-  // own executable, and so the JVM falls back to searching the PATH for
+-  // argv[0], which of course fails when argv[0] looks like "bazel(workspace)".
+-  //
+-  // TODO(aldersondrive): This hack is unnecessary on FreeBSD, but the relevant
+-  // OpenJDK code doesn't seem to include anything FreeBSD-specific.
+-  // Investigate why and possibly remove this.
+-  server_exe_args[0] = server_exe.AsNativePath();
++#if defined(_WIN32)
++      blaze_util::Path(startup_options.install_base).GetRelative("bazel-server.exe");
++#else
++      blaze_util::Path(startup_options.install_base).GetRelative("bazel-server");
+ #endif
++  const vector<string> server_exe_args = GetServerExeArgs(
++      server_exe, archive_contents, install_md5, workspace, startup_options);
+ 
+   if (KillRunningServerIfDifferentStartupOptions(
+           startup_options, server_exe_args, logging_info, blaze_server) &&
+--- a/src/main/cpp/startup_options.h
++++ b/src/main/cpp/startup_options.h
+@@ -32,6 +32,8 @@
+ namespace blaze {
+ 
+ class WorkspaceLayout;
++
++bool IsNativeImageOption(const std::string &arg);
+ 
+ // A startup flag tagged with its origin, either an rc file or the empty
+ // string for the ones specified in the command line.
+@@ -92,11 +94,8 @@
+   virtual void AddJVMArgumentPrefix(const blaze_util::Path &javabase,
+                                     std::vector<std::string> *result) const;
+ 
+-  // Adds JVM suffix flags. These will be added after all other JVM flags, and
+-  // just before the Blaze server startup flags.
+-  virtual void AddJVMArgumentSuffix(const blaze_util::Path &real_install_dir,
+-                                    const std::string &jar_path,
+-                                    std::vector<std::string> *result) const;
++  // Logging properties are shared by the JVM and Native Image.
++  virtual void AddJVMLoggingArguments(std::vector<std::string> *result) const;
+ 
+   // Adds JVM tuning flags for Blaze.
+   //
+@@ -311,12 +310,6 @@
+   // the embedded JDK.
+   virtual blaze_util::Path GetSystemJavabase() const;
+ 
+-  // Adds JVM logging-related flags for Bazel.
+-  //
+-  // This is called by StartupOptions::AddJVMArguments and is a separate method
+-  // so that subclasses of StartupOptions can override it.
+-  virtual void AddJVMLoggingArguments(std::vector<std::string> *result) const;
+-
+   // Adds JVM memory tuning flags for Bazel.
+   //
+   // This is called by StartupOptions::AddJVMArguments and is a separate method
+@@ -350,6 +343,10 @@
+                                 const std::string &new_name);
+ 
+  private:
++  bool experimental_strict_native_bazel = false;
++  std::string extra_classpath;
++  std::vector<RcStartupFlag> unsupported_jvm_args_;
++
+   // Prevent copying and moving the object to avoid invalidating pointers to
+   // members (in all_nullary_startup_flags_ for example).
+   StartupOptions() = delete;
+--- a/src/main/cpp/startup_options.cc
++++ b/src/main/cpp/startup_options.cc
+@@ -35,6 +35,31 @@
+ 
+ using std::string;
+ using std::vector;
++
++// Native Image consumes these options anywhere in argv, even after "run --".
++bool IsNativeImageOption(const string &arg) {
++  for (const char *prefix : {"-D", "-Xms", "-Xmx", "-Xmn", "-Xss", "-XX:"}) {
++    if (blaze_util::starts_with(arg, prefix)) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// Only intercept known HotSpot settings. Other -XX options (including
++// -XX:+PrintGC and -XX:ActiveProcessorCount) belong to the image runtime.
++static bool IsHotSpotOption(const string &arg) {
++  if (blaze_util::starts_with(arg, "-XX:G1PeriodicGCInterval=")) return true;
++  if (!blaze_util::starts_with(arg, "-XX:+") &&
++      !blaze_util::starts_with(arg, "-XX:-")) {
++    return false;
++  }
++  const string name = arg.substr(5);
++  return name == "UseG1GC" || name == "UseParallelGC" ||
++         name == "UseSerialGC" || name == "UseShenandoahGC" ||
++         name == "UseZGC" || name == "UseCompactObjectHeaders" ||
++         name == "UseStringDeduplication" || name == "UnlockExperimentalVMOptions";
++}
+ 
+ void StartupOptions::RegisterNullaryStartupFlag(const std::string &flag_name,
+                                                 bool *flag_value) {
+@@ -141,6 +166,8 @@
+   RegisterNullaryStartupFlag("fatal_event_bus_exceptions",
+                              &fatal_event_bus_exceptions);
+   RegisterNullaryStartupFlag("host_jvm_debug", &host_jvm_debug);
++  RegisterNullaryStartupFlag("experimental_strict_native_bazel",
++                             &experimental_strict_native_bazel);
+   RegisterNullaryStartupFlag("autodetect_server_javabase",
+                              &autodetect_server_javabase);
+   RegisterNullaryStartupFlag("idle_server_tasks", &idle_server_tasks);
+@@ -160,6 +187,7 @@
+   RegisterUnaryStartupFlag("server_javabase");
+   RegisterUnaryStartupFlag("host_jvm_args");
+   RegisterUnaryStartupFlag("host_jvm_profile");
++  RegisterUnaryStartupFlag("extra_classpath");
+   RegisterUnaryStartupFlag("invocation_policy");
+   RegisterUnaryStartupFlag("io_nice_level");
+   RegisterUnaryStartupFlag("install_base");
+@@ -294,8 +322,17 @@
+     option_sources["server_javabase"] = rcfile;
+   } else if ((value = GetUnaryOption(arg, next_arg, "--host_jvm_args")) !=
+              nullptr) {
+-    host_jvm_args.push_back(value);
++    const string vm_arg(value);
++    if (!IsNativeImageOption(vm_arg) || IsHotSpotOption(vm_arg)) {
++      unsupported_jvm_args_.emplace_back(rcfile, vm_arg);
++    } else {
++      host_jvm_args.push_back(vm_arg);
++    }
+     option_sources["host_jvm_args"] = rcfile;  // NB: This is incorrect
++  } else if ((value = GetUnaryOption(arg, next_arg, "--extra_classpath")) !=
++             nullptr) {
++    extra_classpath = value;
++    option_sources["extra_classpath"] = rcfile;
+   } else if ((value = GetUnaryOption(arg, next_arg, "--io_nice_level")) !=
+              nullptr) {
+     if (!blaze_util::safe_strto32(value, &io_nice_level) ||
+@@ -442,6 +479,43 @@
+       return process_arg_exit_code;
+     }
+   }
++
++  // Apply the final strictness setting after rc files and command-line overrides.
++  string issues;
++  auto add_issue = [&issues](const string &source, const string &message) {
++    if (!issues.empty()) issues += "\n";
++    if (!source.empty()) issues += source + ": ";
++    issues += message;
++  };
++  for (const auto &arg : unsupported_jvm_args_) {
++    const string kind = IsHotSpotOption(arg.value) ? "HotSpot" : "JVM";
++    add_issue(arg.source, "Ignoring unsupported " + kind +
++                              " option --host_jvm_args=" + arg.value);
++  }
++  if (host_jvm_debug) {
++    add_issue(option_sources.at("host_jvm_debug"), "Ignoring --host_jvm_debug");
++  }
++  if (!host_jvm_profile.empty()) {
++    add_issue(option_sources.at("host_jvm_profile"), "Ignoring --host_jvm_profile");
++  }
++  if (!extra_classpath.empty()) {
++    add_issue(option_sources.at("extra_classpath"), "Ignoring --extra_classpath");
++  }
++  if (!GetExplicitServerJavabase().IsEmpty()) {
++    add_issue(option_sources.at("server_javabase"),
++              "--server_javabase is recorded for future JVM class loading. "
++              "The native server does not use this JDK yet.");
++  }
++  if (!issues.empty()) {
++    issues += "\nMove JVM-only startup options to .bazelrc.jvm and load it "
++              "only with non-native Bazel (bazel --bazelrc=.bazelrc.jvm "
++              "build //...).";
++    if (experimental_strict_native_bazel) {
++      *error = "Native Bazel (--experimental_strict_native_bazel): " + issues;
++      return blaze_exit_code::BAD_ARGV;
++    }
++    BAZEL_LOG(WARNING) << "Native Bazel: " << issues;
++  }
+   return blaze_exit_code::SUCCESS;
+ }
+ 
+@@ -578,13 +652,6 @@
+ void StartupOptions::AddJVMArgumentPrefix(const blaze_util::Path &javabase,
+                                           std::vector<string> *result) const {}
+ 
+-void StartupOptions::AddJVMArgumentSuffix(
+-    const blaze_util::Path &real_install_dir, const string &jar_path,
+-    std::vector<string> *result) const {
+-  result->push_back("-jar");
+-  result->push_back(real_install_dir.GetRelative(jar_path).AsJvmArgument());
+-}
+-
+ blaze_exit_code::ExitCode StartupOptions::AddJVMArguments(
+     const blaze_util::Path &server_javabase, std::vector<string> *result,
+     const vector<string> &user_options, string *error) const {
+--- a/src/main/cpp/blaze_util_linux.cc
++++ b/src/main/cpp/blaze_util_linux.cc
+@@ -16,6 +16,7 @@
+ #include <limits.h>
+ #include <linux/magic.h>
+ #include <pwd.h>
++#include <sched.h>
+ #include <signal.h>
+ #include <spawn.h>
+ #include <stdio.h>
+--- a/src/main/cpp/blaze_util_darwin.cc
++++ b/src/main/cpp/blaze_util_darwin.cc
+@@ -19,6 +19,7 @@
+ #include <signal.h>
+ #include <spawn.h>
+ #include <stdlib.h>
++#include <sys/mount.h>
+ #include <sys/resource.h>
+ #include <sys/socket.h>
+ #include <sys/sysctl.h>
+@@ -101,6 +102,14 @@
+ }
+ 
+ void WarnFilesystemType(const blaze_util::Path &output_base) {
++  // CFURL loads preferences and contacts system services on every invocation.
++  // Skip that work only when Darwin identifies a local mount. Leave remote
++  // volumes and lookup failures to the original warning and error handling.
++  struct statfs volume;
++  if (statfs(output_base.AsNativePath().c_str(), &volume) == 0 &&
++      (volume.f_flags & MNT_LOCAL) != 0) {
++    return;
++  }
+   // Check to see if we are on a non-local drive.
+   CFScopedReleaser<CFURLRef> cf_url(CFURLCreateFromFileSystemRepresentation(
+       kCFAllocatorDefault,

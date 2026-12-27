@@ -1,0 +1,139 @@
+--- TruffleEvaluator.java
++++ TruffleEvaluator.java
+@@ -153,7 +153,7 @@
+     switch (slot.getScope()) {
+       case LOCAL -> fr.locals[index] = value;
+       case CELL -> ((StarlarkFunction.Cell) fr.locals[index]).x = value;
+-      case GLOBAL -> writeGlobal(fr, index, value);
++      case GLOBAL -> writeGlobal(fr, slot, value);
+       default -> throw new IllegalStateException("Invalid assignment to " + slot);
+     }
+   }
+@@ -161,8 +161,23 @@
+   // Bazel validates module indices against a HashMap, which Native Image excludes
+   // from guest compilation. Local slots and captured cells remain directly accessible.
+   @TruffleBoundary
+-  private static void writeGlobal(Frame fr, int index, Object value) {
+-    owner(fr).setGlobal(index, value);
++  private static void writeGlobal(Frame fr, Resolver.Binding slot, Object value) {
++    var fn = owner(fr);
++    fn.setGlobal(slot.getIndex(), value);
++    var table = fn.getTypeTable();
++    if (table != null && table.toplevelUsesTypeSyntax()) {
++      fn.setGlobalDeclaredType(slot.getIndex(), table.getGlobalDeclaredType(slot));
++    }
++  }
++
++  @TruffleBoundary
++  private static void defineType(Frame fr, TypeAliasStatement alias) {
++    var table = owner(fr).getTypeTable();
++    if (table != null) {
++      Identifier name = alias.getIdentifier();
++      var type = java.util.Objects.requireNonNull(table.getTypeConstructor(name.getBinding()));
++      bind(fr, name, TypeConstructorValue.of(type));
++    }
+   }
+ 
+   @TruffleBoundary
+@@ -204,7 +219,6 @@
+   // The binder expects a suffix of positional and keyword-only parameters with required holes.
+   private static final class Closure extends Node {
+     private final Resolver.Function function;
+-    private final int first;
+     @Children private final Expr[] defaults;
+ 
+     Closure(Resolver.Function function) {
+@@ -214,7 +228,6 @@
+           parameters.size() - (function.hasVarargs() ? 1 : 0) - (function.hasKwargs() ? 1 : 0);
+       int start = 0;
+       while (start < end && parameters.get(start).getDefaultValue() == null) start++;
+-      first = start;
+       defaults = new Expr[end - start];
+       for (int i = start; i < end; i++) {
+         defaults[i - start] = Expr.optional(parameters.get(i).getDefaultValue());
+@@ -223,26 +236,9 @@
+ 
+     @TruffleBoundary
+     StarlarkFunction create(Frame fr) throws EvalException, InterruptedException {
+-      var type = function.getFunctionType();
+-      boolean check =
+-          type != null
+-              && fr.thread
+-                  .getSemantics()
+-                  .getBool(StarlarkSemantics.EXPERIMENTAL_STARLARK_TYPE_CHECKING);
+       Object[] args = defaults.length == 0 ? EMPTY : new Object[defaults.length];
+       for (int i = 0; i < args.length; i++) {
+         args[i] = defaults[i] == null ? StarlarkFunction.MANDATORY : defaults[i].run(fr);
+-        if (check) {
+-          var expected = type.getParameterTypeByPos(first + i);
+-          if (!TypeChecker.isValueSubtypeOf(args[i], expected)) {
+-            throw Starlark.errorf(
+-                "%s(): parameter '%s' has default value of type '%s', declares '%s'",
+-                function.getName(),
+-                function.getParameterNames().get(first + i),
+-                TypeChecker.type(args[i]),
+-                expected);
+-          }
+-        }
+       }
+ 
+       // Capture cells themselves so that later writes are visible across nested closures.
+@@ -258,10 +254,9 @@
+               default -> throw new IllegalStateException("Invalid capture of " + slot);
+             };
+       }
+-      return new StarlarkFunction(
++      return StarlarkFunction.of(
+           function,
+-          outer.getModule(),
+-          outer.globalIndex,
++          outer,
+           Tuple.wrap(args),
+           Tuple.wrap(cells),
+           fr.thread.getNextIdentityToken());
+@@ -561,9 +556,10 @@
+         load(fr, load);
+       } else if (statement instanceof ExpressionStatement) {
+         value.run(fr);
+-      } else if (statement.kind() != Statement.Kind.TYPE_ALIAS
+-          && statement.kind() != Statement.Kind.VAR) {
+-        throw new IllegalStateException("Unrecognized statement " + statement.kind());
++      } else if (statement instanceof TypeAliasStatement alias) {
++        defineType(fr, alias);
++      } else if (!(statement instanceof VarStatement)) {
++        throw new IllegalStateException("Unrecognized statement " + statement.getClass());
+       }
+       return TokenKind.PASS;
+     }
+@@ -733,6 +729,7 @@
+     private static Object literalValue(Expression syntax) {
+       if (syntax instanceof Identifier id && id.getBinding().getScope() == Resolver.Scope.UNIVERSAL)
+         return Starlark.UNIVERSE.get(id.getName());
++      if (syntax instanceof Ellipsis) return Starlark.ELLIPSIS;
+       if (syntax instanceof StringLiteral string) return string.getValue();
+       if (syntax instanceof FloatLiteral number) return StarlarkFloat.of(number.getValue());
+       if (syntax instanceof IntLiteral number) {
+@@ -1026,7 +1023,7 @@
+             result.putEntry(key, val);
+             if (result.size() == i / 2)
+               throw Starlark.errorf(
+-                  "dictionary expression has duplicate key: %s", Starlark.repr(key));
++                  "dictionary expression has duplicate key: %s", Starlark.repr(key, fr.thread.getSemantics()));
+           } catch (EvalException e) {
+             fr.setErrorLocation(dict.getEntries().get(i / 2).getColonLocation());
+             throw e;
+@@ -1034,12 +1031,12 @@
+         }
+         return result;
+       }
+-      if (syntax.kind() == Expression.Kind.ISINSTANCE) {
++      if (syntax instanceof IsInstanceExpression) {
+         fr.setErrorLocation(syntax.getStartLocation());
+         throw new EvalException("isinstance() is not yet supported");
+       }
+       if (inputs.length == 0)
+-        throw new IllegalStateException("Unexpected expression " + syntax.kind());
++        throw new IllegalStateException("Unexpected expression " + syntax.getClass());
+       Object left = inputs[0].run(fr);
+       if (syntax instanceof DotExpression dot) {
+         try {

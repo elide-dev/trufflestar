@@ -4,11 +4,12 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 from zipfile import is_zipfile, ZipFile
 
-from version import LABEL
+from version import LABEL, VERSION
 
 
 def check(binary, root):
@@ -36,6 +37,9 @@ def check(binary, root):
     marker = install / "install_base_key"
 
     def launch(*, repair=None):
+        # Earlier launchers diagnose corrupt installs and require a clean
+        # install directory. Test the failure before restoring the fixture.
+        reject = bool(repair) and VERSION.startswith(("7.", "8."))
         result = subprocess.run(
             [
                 client,
@@ -48,8 +52,19 @@ def check(binary, root):
             cwd=root,
             capture_output=True,
             text=True,
-            check=True,
+            check=not reject,
         )
+        if reject:
+            if (
+                result.returncode != 36
+                or repair not in result.stderr
+                or "installed" in result.stdout
+                or not install.exists()
+            ):
+                raise AssertionError(result)
+            shutil.rmtree(install)
+            launch()
+            return
         if result.stdout.strip() != "installed" or marker.read_text() != key:
             raise AssertionError(result)
         if repair:

@@ -1,0 +1,20 @@
+--- BazelBuildEvaluator.java
++++ BazelBuildEvaluator.java
+@@ -256,7 +256,7 @@
+ 
+     @Override
+     public String render(boolean repr) {
+-      return repr ? Starlark.repr(value) : Starlark.str(value, thread.getSemantics());
++      return repr ? Starlark.repr(value, thread.getSemantics()) : Starlark.str(value, thread.getSemantics());
+     }
+ 
+     @Override
+@@ -397,7 +397,7 @@
+         && Starlark.type(value).equals("range")) {
+       // RangeList is package-private in Bazel 9.4.0. Its repr preserves the exact stop
+       // even for empty and non-divisible ranges. Iteration loses that information.
+-      String repr = Starlark.repr(value);
++      String repr = Starlark.repr(value, thread.getSemantics());
+       String[] parts = repr.substring("range(".length(), repr.length() - 1).split(", ");
+       return new StarlarkEngine.Range(
+           Integer.parseInt(parts[0]),

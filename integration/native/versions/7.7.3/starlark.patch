@@ -1,0 +1,34 @@
+--- Json.java
++++ Json.java
+@@ -257,4 +257,18 @@
++    // Common keys and paths can be copied in one append. Keep the original
++    // code point walk for escaping and unpaired surrogate replacement.
++    private static boolean plain(String value) {
++      for (int i = 0; i < value.length(); i++) {
++        char c = value.charAt(i);
++        if (c < 0x20 || c == '"' || c == '\\' || Character.isSurrogate(c)) return false;
++      }
++      return true;
++    }
++
+     private void appendQuoted(String s) {
++      if (plain(s)) {
++        out.append('"').append(s).append('"');
++        return;
++      }
+       // We use String's code point iterator so that we can map
+       // unpaired surrogates to U+FFFD in the output.
+       // TODO(adonovan): if we ever get an isPrintable(codepoint)
+@@ -382,6 +396,12 @@
+     // decode is the entry point into the decoder.
+     private Object decode() throws EvalException {
+       try {
++        Object result =
++            net.starlark.java.eval.JsonBackend.decode(
++                s, mu, dev.elide.truffledata.json.JsonSvm::decode);
++        if (result != null) {
++          return result;
++        }
+         Object x = parse();
+         if (skipSpace()) {
+           throw Starlark.errorf("unexpected character %s after value", quoteChar(s.charAt(i)));

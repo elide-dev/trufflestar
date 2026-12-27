@@ -1,0 +1,65 @@
+--- a/src/main/java/net/starlark/java/eval/StarlarkThread.java
++++ b/src/main/java/net/starlark/java/eval/StarlarkThread.java
+@@ -81,6 +81,15 @@
+     return steps;
+   }
+ 
++  // The BUILD adapter shares this thread's step budget with calls into Starlark.
++  public void incrementExecutedSteps(long delta) {
++    steps += delta;
++  }
++
++  public long getMaxExecutionSteps() {
++    return stepLimit;
++  }
++
+   /**
+    * Sets the maximum number of Starlark computation steps that may be executed by this thread (see
+    * {@link #getExecutedSteps}). When the step counter reaches or exceeds this value, execution
+--- a/src/main/native/unix_jni.cc
++++ b/src/main/native/unix_jni.cc
+@@ -53,6 +53,12 @@
+ #endif
+ 
+ namespace blaze_jni {
++
++// Bazel 8 predates JniLoader.forceLinking. As in Bazel 9, this static JNI
++// reference keeps the Unix archive linked into the native server.
++extern "C" JNIEXPORT void JNICALL
++Java_com_google_devtools_build_lib_jni_JniLoader_00024ForceLinkingHelper_link(
++    JNIEnv *, jclass) {}
+ 
+ struct DIROrError {
+   DIR *dir;
+--- a/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
++++ b/src/main/java/com/google/devtools/build/lib/runtime/BlazeRuntime.java
+@@ -856,8 +856,10 @@
+    */
+   @SuppressWarnings("SystemExitOutsideMain")
+   public static void main(Iterable<Class<? extends BlazeModule>> moduleClasses, String[] args) {
+-    // Transform args into Bazel's internal string representation.
+-    args = Arrays.stream(args).map(StringEncoding::platformToInternal).toArray(String[]::new);
++    // Native Image has already decoded the raw POSIX bytes with Latin-1.
++    if (!java.nio.charset.Charset.defaultCharset().equals(ISO_8859_1)) {
++      args = Arrays.stream(args).map(StringEncoding::platformToInternal).toArray(String[]::new);
++    }
+     setupUncaughtHandlerAtStartup(args);
+     List<BlazeModule> modules = createModules(moduleClasses);
+     // blaze.cc will put --batch first if the user set it.
+--- a/src/main/java/com/google/devtools/build/lib/starlarkdebug/server/StarlarkDebugServer.java
++++ b/src/main/java/com/google/devtools/build/lib/starlarkdebug/server/StarlarkDebugServer.java
+@@ -22,4 +22,5 @@
+ import com.google.devtools.build.lib.starlarkdebugging.StarlarkDebuggingProtos;
+ import java.io.IOException;
++import java.net.InetAddress;
+ import java.net.ServerSocket;
+ import java.util.List;
+@@ -43,5 +44,7 @@
+       EventHandler eventHandler, int port, boolean verboseLogging, DebugCallback callback)
+       throws IOException {
+-    ServerSocket serverSocket = new ServerSocket(port, /* backlog */ 1);
++    // The Starlark protocol permits expression evaluation without authentication.
++    ServerSocket serverSocket =
++        new ServerSocket(port, /* backlog */ 1, InetAddress.getByName("127.0.0.1"));
+     return createAndWaitForConnection(eventHandler, serverSocket, verboseLogging, callback);
+   }

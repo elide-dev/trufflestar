@@ -1,0 +1,11 @@
+--- RunResponseCodec.java
++++ RunResponseCodec.java
+@@ -22,7 +22,7 @@
+   private static final Marshaller<RunResponse> PROTO =
+       CommandServerGrpc.getRunMethod().getResponseMarshaller();
+ 
+-  static ServerServiceDefinition bind(GrpcServerImpl server) {
++  static ServerServiceDefinition bind(GrpcCommandServerImpl server) {
+     var service = server.bindService();
+     if (!Boolean.parseBoolean(System.getProperty("trufflestar.truffledata", "true"))) {
+       return service;

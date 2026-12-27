@@ -7,6 +7,8 @@ import platform
 import subprocess
 from zipfile import ZipFile
 
+import port
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -23,7 +25,7 @@ TRIPLES = {
 
 
 def classifier(musl):
-    if musl:
+    if musl or not port.OPTIONS.get("bemo", True):
         return None
     return PLATFORMS.get((platform.system(), platform.machine().lower()))
 

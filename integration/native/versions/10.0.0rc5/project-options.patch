@@ -1,0 +1,111 @@
+--- a/src/main/java/com/google/devtools/build/lib/buildtool/BuildTool.java
++++ b/src/main/java/com/google/devtools/build/lib/buildtool/BuildTool.java
+@@ -301,23 +301,12 @@
+                   request.shouldRunTests(),
+                   validator);
+ 
+-      ImmutableSet<OptionDefinition> optionDefinitions =
+-          optionsParser.getOptionsSortedByCategory().values().stream()
+-              .flatMap(Collection::stream)
+-              .collect(toImmutableSet());
+-      ImmutableSet.Builder<String> allOptionNames = ImmutableSet.builder();
+-      for (OptionDefinition optionDefinition : optionDefinitions) {
+-        allOptionNames.add(optionDefinition.getOptionName());
+-        // --no[flag_name] is a valid flag only if [flag_name] is a boolean flag.
+-        if (optionDefinition.usesBooleanValueSyntax()) {
+-          allOptionNames.add("no" + optionDefinition.getOptionName());
+-        }
+-      }
++      checkNotNull(optionsParser);
+       ProjectEvaluationResult projectEvaluationResult =
+           evaluateProjectFile(
+               request,
+               buildOptions,
+-              allOptionNames.build(),
++              () -> projectOptionNames(optionsParser),
+               request.getUserOptions(),
+               targetPatternsForProjectResolution,
+               env);
+@@ -518,6 +507,22 @@
+       // Already handled by env.getReporter()).
+     }
+     return originalOptions;
++  }
++
++  private static ImmutableSet<String> projectOptionNames(OptionsParser optionsParser) {
++    ImmutableSet<OptionDefinition> optionDefinitions =
++        optionsParser.getOptionsSortedByCategory().values().stream()
++            .flatMap(Collection::stream)
++            .collect(toImmutableSet());
++    ImmutableSet.Builder<String> allOptionNames = ImmutableSet.builder();
++    for (OptionDefinition optionDefinition : optionDefinitions) {
++      allOptionNames.add(optionDefinition.getOptionName());
++      // --no[flag_name] is a valid flag only if [flag_name] is a boolean flag.
++      if (optionDefinition.usesBooleanValueSyntax()) {
++        allOptionNames.add("no" + optionDefinition.getOptionName());
++      }
++    }
++    return allOptionNames.build();
+   }
+ 
+   private static TargetPatternPhaseValue evaluateTargetPatterns(
+--- a/src/main/java/com/google/devtools/build/lib/buildtool/AnalysisPhaseRunner.java
++++ b/src/main/java/com/google/devtools/build/lib/buildtool/AnalysisPhaseRunner.java
+@@ -88,6 +88,7 @@
+ import java.util.Objects;
+ import java.util.Optional;
+ import java.util.concurrent.TimeUnit;
++import java.util.function.Supplier;
+ import java.util.stream.Stream;
+ 
+ /** Performs target pattern eval, configuration creation, loading and analysis. */
+@@ -216,6 +217,19 @@
+       TargetPatternPhaseValue targetPatternPhaseValue,
+       CommandEnvironment env)
+       throws LoadingFailedException, InvalidConfigurationException {
++    return evaluateProjectFile(
++        request, buildOptions, () -> allOptionNames, userOptions, targetPatternPhaseValue, env);
++  }
++
++  // Only applying an SCL config needs the sorted option catalog. Keep it local to this request.
++  static ProjectEvaluationResult evaluateProjectFile(
++      BuildRequest request,
++      BuildOptions buildOptions,
++      Supplier<ImmutableSet<String>> allOptionNames,
++      ImmutableMap<String, String> userOptions,
++      TargetPatternPhaseValue targetPatternPhaseValue,
++      CommandEnvironment env)
++      throws LoadingFailedException, InvalidConfigurationException {
+     EnumSet<FeaturesUsingProjectFile> featureFlags = EnumSet.noneOf(FeaturesUsingProjectFile.class);
+     ProjectEvaluationResult.Builder resultBuilder =
+         ProjectEvaluationResult.builder()
+@@ -309,7 +323,7 @@
+               buildOptions,
+               activeProjects,
+               buildOptions.get(CoreOptions.class).getSclConfig(),
+-              allOptionNames,
++              allOptionNames.get(),
+               userOptions,
+               env.getConfigFlagDefinitions(),
+               request.getBuildOptions().getEnforceProjectConfigs(),
+--- a/src/main/java/com/google/devtools/common/options/OptionsParserImpl.java
++++ b/src/main/java/com/google/devtools/common/options/OptionsParserImpl.java
+@@ -576,8 +576,16 @@
+     // Go through the final values and make sure they are valid values for their option. Unlike any
+     // checks that happened above, this also checks that flags that were not set have a valid
+     // default value. getValue() will throw if the value is invalid.
+-    for (OptionValueDescription valueDescription : asListOfEffectiveOptions()) {
+-      valueDescription.getValue();
++    // Preserve the traversal and validation order of asListOfEffectiveOptions() without building
++    // its list or allocating a DefaultOptionValueDescription for each omitted flag.
++    for (Map.Entry<String, OptionDefinition> entry : optionsData.getAllOptionDefinitions()) {
++      OptionDefinition definition = entry.getValue();
++      OptionValueDescription value = optionValues.get(definition);
++      if (value == null) {
++        definition.getDefaultValue(conversionContext);
++      } else {
++        value.getValue();
++      }
+     }
+ 
+     return new OptionsParserImplResult(

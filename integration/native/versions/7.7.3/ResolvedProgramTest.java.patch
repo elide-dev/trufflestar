@@ -1,0 +1,52 @@
+--- ResolvedProgramTest.java
++++ ResolvedProgramTest.java
+@@ -31,7 +31,7 @@
+     System.setProperty("trufflestar.workspace", Boolean.toString(workspace));
+     if (TruffleEvaluator.selected(fn) != workspace) throw new AssertionError("wrong evaluator");
+     try (var mu = Mutability.create("caller")) {
+-      var thread = StarlarkThread.createTransient(mu, StarlarkSemantics.DEFAULT);
++      var thread = new StarlarkThread(mu, StarlarkSemantics.DEFAULT);
+       thread.setMaxExecutionSteps(limit);
+       try {
+         Object value = Starlark.call(thread, fn, List.of(), Map.of());
+@@ -90,14 +90,14 @@
+       var module = environment();
+       var library = Module.create();
+       library.setGlobal("answer", StarlarkInt.of(42));
+-      var thread = StarlarkThread.createTransient(mu, StarlarkSemantics.DEFAULT);
++      var thread = new StarlarkThread(mu, StarlarkSemantics.DEFAULT);
+       thread.setMaxExecutionSteps(budget);
+       thread.setLoader(name -> {
+         events.add("load " + name);
+         return name.equals("lib") ? library : null;
+       });
+       thread.setPostAssignHook(
+-          (name, at, value) -> events.add(name + "@" + at + "=" + Starlark.repr(value)));
++          (name, value) -> events.add(name + "=" + Starlark.repr(value)));
+       try {
+         Starlark.execFileProgram(program, module, thread);
+         return new Trace(thread.getExecutedSteps(), events, null);
+@@ -158,12 +158,9 @@
+             a[1], (b, c) = (4, (5, 6))
+             box.n = b
+             record(5, box).n += record(6, c)
+-            s = set([2, 3])
++            s = {2: 3}
+             alias = s
+-            s |= set([4])
+-            s &= set([3, 4])
+-            s ^= set([5])
+-            s -= set([4])
++            s |= {4: 5}
+             for i, j in [(0, 1), (1, 2), (2, 3)]:
+                 if not i:
+                     continue
+@@ -198,7 +195,7 @@
+           ParserInput.fromString(SOURCE, "literals.bzl"),
+           FileOptions.DEFAULT,
+           module,
+-          StarlarkThread.createTransient(mu, StarlarkSemantics.DEFAULT));
++          new StarlarkThread(mu, StarlarkSemantics.DEFAULT));
+     }
+     var fn = (StarlarkFunction) module.getGlobal("probe");
+     Result expected = run(fn, false, Long.MAX_VALUE);

@@ -1,0 +1,108 @@
+--- JsonBackend.java
++++ JsonBackend.java
+@@ -2,7 +2,6 @@
+ 
+ import static java.nio.charset.StandardCharsets.UTF_8;
+ 
+-import com.google.devtools.build.lib.unsafe.StringUnsafe;
+ import dev.elide.truffledata.json.JsonLimits;
+ import dev.elide.truffledata.json.JsonMessage;
+ import dev.elide.truffledata.tape.TapeSink;
+@@ -22,25 +21,14 @@
+ 
+   /** Java null requests Bazel's original decoder. JSON null is Starlark.NONE. */
+   public static Object decode(
+-      String input, Mutability mu, boolean byteStrings, Function<byte[], JsonMessage> parse) {
++      String input, Mutability mu, Function<byte[], JsonMessage> parse) {
+     if (!ENABLED || input.length() > JsonLimits.DEFAULT.maxInputBytes() || mu.isFrozen()) {
+       return null;
+     }
+-    byte[] utf8;
+-    if (byteStrings || StringUnsafe.isAscii(input)) {
+-      // The native parser copies the input. Bazel already stores its raw bytes in a String.
+-      if (StringUnsafe.getCoder(input) != StringUnsafe.LATIN1) {
+-        return null;
+-      }
+-      utf8 = StringUnsafe.getInternalStringBytes(input);
+-    } else {
+-      // getBytes silently replaces unpaired surrogates, which Bazel keeps in literal text.
+-      if (StringUnsafe.getCoder(input) != StringUnsafe.LATIN1
+-          && !UTF_8.newEncoder().canEncode(input)) {
+-        return null;
+-      }
+-      utf8 = input.getBytes(UTF_8);
+-    }
++    // Bazel 7 JSON always operates on Java characters. Its decoder preserves
++    // unpaired surrogates that UTF-8 encoding would silently replace.
++    if (!UTF_8.newEncoder().canEncode(input)) return null;
++    byte[] utf8 = input.getBytes(UTF_8);
+ 
+     JsonMessage message;
+     try {
+@@ -50,7 +38,7 @@
+       return null;
+     }
+     try (message) {
+-      var sink = new JsonBackend(mu, byteStrings);
++      var sink = new JsonBackend(mu);
+       message.export(sink);
+       if (sink.needsSpelling) {
+         return null;
+@@ -63,14 +51,12 @@
+   }
+ 
+   private final Mutability mu;
+-  private final boolean byteStrings;
+   private Object result;
+   private boolean needsSpelling;
+   private Frame current;
+ 
+-  private JsonBackend(Mutability mu, boolean byteStrings) {
++  private JsonBackend(Mutability mu) {
+     this.mu = mu;
+-    this.byteStrings = byteStrings;
+   }
+ 
+   // Records in an array often have the same keys in order. Cache a bounded
+@@ -137,19 +123,11 @@
+     }
+   }
+ 
+-  private String text(TapeText text) {
+-    if (!byteStrings || text.isAscii()) return text.toJavaString();
+-    // The cursor expires after the event. Transfer one fresh copy to Bazel's byte string.
+-    byte[] bytes = new byte[text.utf8Length()];
+-    text.copyUtf8(bytes, 0);
+-    return StringUnsafe.newInstance(bytes, StringUnsafe.LATIN1);
+-  }
+-
+   @Override
+   public void key(TapeText text) {
+     int slot = current.index++;
+     if (current.parent == null || slot >= 16 || text.utf8Length() > 128) {
+-      current.key = text(text);
++      current.key = text.toJavaString();
+       return;
+     }
+     if (current.keys == null) current.keys = new Key[16];
+@@ -157,10 +135,7 @@
+     if (cached == null || !text.utf8Equals(cached.bytes())) {
+       byte[] bytes = new byte[text.utf8Length()];
+       text.copyUtf8(bytes, 0);
+-      String value =
+-          byteStrings
+-              ? StringUnsafe.newInstance(bytes, StringUnsafe.LATIN1)
+-              : new String(bytes, UTF_8);
++      String value = new String(bytes, UTF_8);
+       current.keys[slot] = cached = new Key(bytes, value);
+     }
+     current.key = cached.value();
+@@ -168,7 +143,7 @@
+ 
+   @Override
+   public void stringValue(TapeText text) {
+-    add(text(text));
++    add(text.toJavaString());
+   }
+ 
+   @Override

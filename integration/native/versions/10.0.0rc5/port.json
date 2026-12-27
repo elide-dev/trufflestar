@@ -1,0 +1,4 @@
+{
+  "omit": ["GrpcServerImpl.java", "HostJvmStartupOptions.java", "JavaHomeInfoItem.java"],
+  "extra": ["com/google/devtools/build/lib/server/GrpcCommandServerImpl.java"]
+}

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 
 import cpu
+import port
 from client_build import _optimized_flags
 
 
@@ -59,7 +60,7 @@ def build_jni(work, fork, jdk, toolchain, *, musl=False, bazel="bazel"):
     # BLAKE3 and C++ utility dependencies as Bazel's shared library.
     package = fork / "src/main/native"
     build = package / "BUILD"
-    extra = Path(__file__).with_name("unix-jni.BUILD").read_text()
+    extra = port.patch_file(Path(__file__).with_name("unix-jni.BUILD")).read_text()
     if extra not in build.read_text():
         with build.open("a") as output:
             output.write("\n" + extra)

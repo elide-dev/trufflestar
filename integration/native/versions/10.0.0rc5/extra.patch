@@ -1,0 +1,38 @@
+--- a/src/main/java/com/google/devtools/build/lib/bazel/repository/decompressor/CompressedTarFunction.java
++++ b/src/main/java/com/google/devtools/build/lib/bazel/repository/decompressor/CompressedTarFunction.java
+@@ -250,7 +250,10 @@
+     // Native Image needs a stable name to register this charset ahead of time. The marker is
+     // random so it cannot occur in archive entry names by chance.
+     private static final String NAME = "X-BAZEL-MARKED-ISO-8859-1";
+-    private static final String MARKER = UUID.randomUUID().toString();
++    // Generate the per-process marker at runtime, outside the image heap.
++    private static final class Marker {
++      static final String VALUE = UUID.randomUUID().toString();
++    }
+ 
+     private MarkedIso88591Charset() {
+       super(NAME, new String[0]);
+@@ -259,8 +262,8 @@
+     public static Optional<String> getRawBytesStringIfMarked(String s) {
+       // Check for the marker in all positions as TarArchiveInputStream manipulates the raw name in
+       // certain cases (for example, appending a '/' to directory names).
+-      if (s.contains(MARKER)) {
+-        return Optional.of(s.replace(MARKER, ""));
++      if (s.contains(Marker.VALUE)) {
++        return Optional.of(s.replace(Marker.VALUE, ""));
+       }
+       return Optional.empty();
+     }
+@@ -284,10 +287,10 @@
+         protected CoderResult implFlush(CharBuffer out) {
+           // Append the marker to the end of the buffer to indicate that it was decoded with this
+           // charset.
+-          if (out.remaining() < MARKER.length()) {
++          if (out.remaining() < Marker.VALUE.length()) {
+             return CoderResult.OVERFLOW;
+           }
+-          out.put(MARKER);
++          out.put(Marker.VALUE);
+           return CoderResult.UNDERFLOW;
+         }
+       };

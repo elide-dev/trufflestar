@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import cpu
+from version import VERSION
 
 # Package names differ from the source targets for Bazel's embedded tools.
 _MUSL_HELPERS = {
@@ -73,9 +74,13 @@ def _llvm_flags(toolchain, mac, arm, static_musl=False):
         # host plugin. Prefer rules_cc's CC-configured compiler for this host.
         cpu = "darwin_arm64" if arm else "darwin_x86_64"
         sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
+        repo = (
+            "bazel_tools~cc_configure_extension~local_config_cc_toolchains"
+            if VERSION == "7.7.3"
+            else "rules_cc++cc_configure_extension+local_config_cc_toolchains"
+        )
         flags += [
-            "--extra_toolchains=@@rules_cc++cc_configure_extension+local_config_cc_toolchains"
-            f"//:cc-toolchain-{cpu}",
+            f"--extra_toolchains=@@{repo}//:cc-toolchain-{cpu}",
             f"--repo_env=LIBTOOL={tool('llvm-libtool-darwin')}",
             "--macos_minimum_os=11.0",
             "--host_macos_minimum_os=11.0",
@@ -90,6 +95,12 @@ def _llvm_flags(toolchain, mac, arm, static_musl=False):
             f"--repo_env=BAZEL_COPTS=-isysroot{sdk}",
             f"--repo_env=BAZEL_LINKOPTS=-isysroot{sdk}",
         ]
+        if VERSION in ("7.7.3", "8.9.0"):
+            # Older toolchain configurations lose BAZEL_COPTS in some compile actions.
+            flags.extend(
+                f"--{kind}=-isysroot{sdk}"
+                for kind in ("copt", "host_copt", "linkopt", "host_linkopt")
+            )
     return flags
 
 

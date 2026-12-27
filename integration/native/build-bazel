@@ -16,6 +16,7 @@ import bemo_source
 import cpu
 import elide_llvm
 import json_backend
+import port
 import release_files
 import rpc
 import windows
@@ -61,38 +62,44 @@ def run(*cmd, cwd=ROOT):
 def extract(archive, fork, *, bemo=False, strict=False):
     fork.mkdir()
     run("tar", "-xzf", archive, "--strip-components=1", "-C", fork)
-    for patch in (
-        BRIDGE / "package-loading.patch",
-        BRIDGE / "resolved.patch",
-        HERE / "server.patch",
-        *([HERE / "debug-loopback.patch"] if VERSION == "9.4.0" else []),
-        *([HERE / "posix-argv.patch"] if VERSION == "9.4.0" and not WINDOWS else []),
-        HERE / "project-options.patch",
-        *(
-            [HERE / "darwin-scan.patch"]
-            if TUNE_SKYFRAME_AND_CACHE and not WINDOWS
-            else []
-        ),
-        *(
-            [
-                HERE / "filesystem.patch",
-                HERE / "disk-cache.patch",
-                HERE / "action_cache.patch",
-                HERE / "symlink_threads.patch",
-            ]
-            if TUNE_SKYFRAME_AND_CACHE
-            else []
-        ),
-        *([] if WINDOWS else [HERE / "symlinks.patch"]),
-        HERE / "client.patch",
-        *([HERE / "launcher.patch"] if VERSION == "9.4.0" else []),
-        *(
-            [HERE / "mcp/client.patch", HERE / "tern/client.patch"]
-            if VERSION == "9.4.0"
-            else []
-        ),
-        *([HERE / "bemo.patch"] if bemo else []),
-        *([HERE / "gzip/profiler.patch"] if bemo and VERSION == "9.4.0" else []),
+    for patch in port.patches(
+        (
+            BRIDGE / "package-loading.patch",
+            BRIDGE / "resolved.patch",
+            HERE / "server.patch",
+            *([HERE / "debug-loopback.patch"] if VERSION == "9.4.0" else []),
+            *(
+                [HERE / "posix-argv.patch"]
+                if VERSION == "9.4.0" and not WINDOWS
+                else []
+            ),
+            HERE / "project-options.patch",
+            *(
+                [HERE / "darwin-scan.patch"]
+                if TUNE_SKYFRAME_AND_CACHE and not WINDOWS
+                else []
+            ),
+            *(
+                [
+                    HERE / "filesystem.patch",
+                    HERE / "disk-cache.patch",
+                    HERE / "action_cache.patch",
+                    HERE / "symlink_threads.patch",
+                ]
+                if TUNE_SKYFRAME_AND_CACHE
+                else []
+            ),
+            *([] if WINDOWS else [HERE / "symlinks.patch"]),
+            HERE / "client.patch",
+            *([HERE / "launcher.patch"] if VERSION == "9.4.0" else []),
+            *(
+                [HERE / "mcp/client.patch", HERE / "tern/client.patch"]
+                if VERSION == "9.4.0"
+                else []
+            ),
+            *([HERE / "bemo.patch"] if bemo else []),
+            *([HERE / "gzip/profiler.patch"] if bemo and VERSION == "9.4.0" else []),
+        )
     ):
         if WINDOWS:
             # The source archive uses LF even in a checkout with autocrlf.
@@ -287,6 +294,11 @@ def compile_server(
     classes.mkdir()
     classpath = os.pathsep.join(map(str, [classes, *rpc_jars, server, *jars]))
     lib = fork / JAVA
+    repository = lib / "bazel/repository"
+    # Bazel 9 moved the decompressor out of the repository package.
+    tar_source = repository / "decompressor/CompressedTarFunction.java"
+    if not tar_source.is_file():
+        tar_source = repository / "CompressedTarFunction.java"
     static_jni = "-H:JNILibraryLinkage=unix_jni:static" in flags
     if static_jni != ("-H:JNILibraryLinkage=zstd_jni:static" in flags):
         raise SystemExit("Static JNI requires both Bazel and zstd-jni archives")
@@ -335,24 +347,31 @@ def compile_server(
         compile_cp,
         "-d",
         classes,
-        HERE / "NativeBazel.java",
-        HERE / "Target_com_google_devtools_build_lib_util_DetailedExitCode.java",
-        generate_run_response_plan(work, jdk, classpath),
-        HERE / "RunResponseCodec.java",
-        lib / "server/GrpcServerImpl.java",
-        lib / "buildtool/BuildTool.java",
-        lib / "buildtool/AnalysisPhaseRunner.java",
-        fork
-        / "src/main/java/com/google/devtools/common/options/OptionsParserImpl.java",
-        *sources,
-        BRIDGE / "BazelBuildEvaluator.java",
-        BRIDGE / "TruffleEvaluator.java",
-        fork / "src/main/java/net/starlark/java/eval/StarlarkFunction.java",
-        lib / "packages/PackageFactory.java",
-        lib / "skyframe/PackageFunction.java",
-        lib / "runtime/HostJvmStartupOptions.java",
-        lib / "runtime/commands/info/JavaHomeInfoItem.java",
-        lib / "bazel/repository/decompressor/CompressedTarFunction.java",
+        *port.java_sources(
+            work,
+            fork,
+            [
+                HERE / "NativeBazel.java",
+                HERE
+                / "Target_com_google_devtools_build_lib_util_DetailedExitCode.java",
+                generate_run_response_plan(work, jdk, classpath),
+                HERE / "RunResponseCodec.java",
+                lib / "server/GrpcServerImpl.java",
+                lib / "buildtool/BuildTool.java",
+                lib / "buildtool/AnalysisPhaseRunner.java",
+                fork
+                / "src/main/java/com/google/devtools/common/options/OptionsParserImpl.java",
+                *sources,
+                BRIDGE / "BazelBuildEvaluator.java",
+                BRIDGE / "TruffleEvaluator.java",
+                fork / "src/main/java/net/starlark/java/eval/StarlarkFunction.java",
+                lib / "packages/PackageFactory.java",
+                lib / "skyframe/PackageFunction.java",
+                lib / "runtime/HostJvmStartupOptions.java",
+                lib / "runtime/commands/info/JavaHomeInfoItem.java",
+                tar_source,
+            ],
+        ),
     )
     if bemo_root:
         bemo_source.check_frame_reader(jdk, work, rpc_jars)
@@ -387,7 +406,9 @@ def compile_server(
         classpath,
         "-d",
         tests,
-        *(HERE / source for source in checks),
+        *port.java_sources(
+            work, fork, (HERE / source for source in checks), tests=True
+        ),
     )
     java = [jdk / ("bin/java" + EXE), "--sun-misc-unsafe-memory-access=allow", "-cp"]
     if TUNE_SKYFRAME_AND_CACHE:
@@ -418,7 +439,10 @@ def compile_server(
     if bemo_root:
         notices += b"\nMicrosoft mimalloc\n" + (HERE / "mimalloc.LICENSE").read_bytes()
     (image / "rpc-notices.txt").write_bytes(notices)
-    charset = "com.google.devtools.build.lib.bazel.repository.decompressor.CompressedTarFunction$MarkedIso88591Charset"
+    charset = ".".join(
+        tar_source.relative_to(fork / "src/main/java").with_suffix("").parts
+    )
+    charset += "$MarkedIso88591Charset"
     args = [
         "--color=never",
         "--parallelism=4" if WINDOWS else "--parallelism=9",
@@ -881,7 +905,7 @@ def main():
         rpc_flags.extend(json_flags)
         static_jni = args.static_musl or (
             toolchain is not None
-            and VERSION == "9.4.0"
+            and port.OPTIONS.get("jni", VERSION == "9.4.0")
             and sys.platform in ("darwin", "linux")
         )
         install, jdk, jars = dependencies(work, ee=ee, bazel=bazel)

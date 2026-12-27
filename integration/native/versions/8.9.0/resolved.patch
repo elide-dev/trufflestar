@@ -1,0 +1,13 @@
+--- a/src/main/java/net/starlark/java/eval/StarlarkFunction.java
++++ b/src/main/java/net/starlark/java/eval/StarlarkFunction.java
+@@ -205,7 +205,9 @@
+       fr.locals[index] = new Cell(fr.locals[index]);
+     }
+ 
+-    return Eval.execFunctionBody(fr, rfn.getBody());
++    return TruffleEvaluator.selected(this)
++        ? TruffleEvaluator.execute(fr, rfn)
++        : Eval.execFunctionBody(fr, rfn.getBody());
+   }
+ 
+   Cell getFreeVar(int index) {

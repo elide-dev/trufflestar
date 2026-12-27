@@ -1,0 +1,20 @@
+--- a/src/main/java/com/google/devtools/build/lib/server/GrpcCommandServerImpl.java
++++ b/src/main/java/com/google/devtools/build/lib/server/GrpcCommandServerImpl.java
+@@ -186,7 +186,7 @@
+       try {
+         server =
+             NettyServerBuilder.forAddress(address)
+-                .addService(this)
++                .addService(RunResponseCodec.bind(this))
+                 .directExecutor()
+                 .build()
+                 .start();
+@@ -217,7 +217,7 @@
+       address = new InetSocketAddress("127.0.0.1", port);
+       try {
+         return NettyServerBuilder.forAddress(address)
+-            .addService(this)
++            .addService(RunResponseCodec.bind(this))
+             .directExecutor()
+             .build()
+             .start();

@@ -1,0 +1,141 @@
+--- a/src/main/java/com/google/devtools/build/lib/packages/BUILD
++++ b/src/main/java/com/google/devtools/build/lib/packages/BUILD
+@@ -104,6 +104,7 @@
+         "//src/main/java/com/google/devtools/build/lib/vfs:pathfragment",
+         "//src/main/java/com/google/devtools/build/skyframe:skyframe-objects",
+         "//src/main/java/com/google/devtools/common/options",
++        "//src/main/java/dev/trufflestar/bazel:build_evaluator",
+         "//src/main/java/net/starlark/java/annot",
+         "//src/main/java/net/starlark/java/eval",
+         "//src/main/java/net/starlark/java/spelling",
+--- a/src/main/java/com/google/devtools/build/lib/packages/PackageFactory.java
++++ b/src/main/java/com/google/devtools/build/lib/packages/PackageFactory.java
+@@ -48,6 +48,7 @@
+ import com.google.devtools.build.lib.vfs.RootedPath;
+ import com.google.devtools.build.lib.vfs.SyscallCache;
+ import com.google.errorprone.annotations.CanIgnoreReturnValue;
++import dev.trufflestar.bazel.BazelBuildEvaluator;
+ import java.util.Collection;
+ import java.util.Map;
+ import java.util.Optional;
+@@ -400,6 +401,24 @@
+       Globber globber,
+       RepositoryMapping mainRepositoryMapping)
+       throws InterruptedException {
++    executeBuildFile(
++        pkgBuilder, buildFileProgram, globs, globsWithDirs, subpackages, predeclared,
++        loadedModules, starlarkSemantics, globber, mainRepositoryMapping, null);
++  }
++
++  public void executeBuildFile(
++      Package.Builder pkgBuilder,
++      Program buildFileProgram,
++      ImmutableList<String> globs,
++      ImmutableList<String> globsWithDirs,
++      ImmutableList<String> subpackages,
++      ImmutableMap<String, Object> predeclared,
++      ImmutableMap<String, Module> loadedModules,
++      StarlarkSemantics starlarkSemantics,
++      Globber globber,
++      RepositoryMapping mainRepositoryMapping,
++      @Nullable String truffleSource)
++      throws InterruptedException {
+     // Prefetch glob patterns asynchronously.
+     if (maxDirectoriesToEagerlyVisitInGlobbing == -2) {
+       try {
+@@ -428,7 +447,8 @@
+           loadedModules,
+           starlarkSemantics,
+           globber,
+-          mainRepositoryMapping);
++          mainRepositoryMapping,
++          truffleSource);
+     } catch (InterruptedException e) {
+       globber.onInterrupt();
+       throw e;
+@@ -447,7 +467,8 @@
+       ImmutableMap<String, Module> loadedModules,
+       StarlarkSemantics semantics,
+       Globber globber,
+-      RepositoryMapping mainRepositoryMapping)
++      RepositoryMapping mainRepositoryMapping,
++      @Nullable String truffleSource)
+       throws InterruptedException {
+     pkgBuilder.setLoads(loadedModules.values());
+ 
+@@ -479,7 +500,14 @@
+       thread.setThreadLocal(RuleDefinitionEnvironment.class, ruleClassProvider);
+ 
+       try {
+-        Starlark.execFileProgram(buildFileProgram, module, thread);
++        if (truffleSource == null) {
++          Starlark.execFileProgram(buildFileProgram, module, thread);
++        } else {
++          pkgContext.eventHandler.handle(
++              Event.info("TruffleStar evaluating " + buildFileProgram.getFilename()));
++          BazelBuildEvaluator.execute(
++              buildFileProgram.getFilename(), truffleSource, module, thread, loadedModules);
++        }
+       } catch (EvalException ex) {
+         pkgContext.eventHandler.handle(
+             Package.error(null, ex.getMessageWithStack(), Code.STARLARK_EVAL_ERROR));
+--- a/src/main/java/com/google/devtools/build/lib/skyframe/PackageFunction.java
++++ b/src/main/java/com/google/devtools/build/lib/skyframe/PackageFunction.java
+@@ -83,6 +83,7 @@
+ import com.google.devtools.build.skyframe.SkyframeLookupResult;
+ import com.google.errorprone.annotations.CanIgnoreReturnValue;
+ import java.io.IOException;
++import java.nio.charset.StandardCharsets;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.HashSet;
+@@ -141,6 +142,7 @@
+     // Either errors is null, or all the other fields are.
+     @Nullable private final ImmutableList<SyntaxError> errors;
+     @Nullable private final Program prog;
++    @Nullable private final String truffleSource;
+     @Nullable private final ImmutableList<String> globs;
+     @Nullable private final ImmutableList<String> globsWithDirs;
+     @Nullable private final ImmutableList<String> subpackages;
+@@ -158,7 +160,9 @@
+         ImmutableList<String> globsWithDirs,
+         ImmutableList<String> subpackages,
+         ImmutableMap<Location, String> generatorMap,
+-        ImmutableMap<String, Object> predeclared) {
++        ImmutableMap<String, Object> predeclared,
++        @Nullable String truffleSource) {
++      this.truffleSource = truffleSource;
+       this.errors = null;
+       this.prog = prog;
+       this.globs = globs;
+@@ -170,6 +174,7 @@
+ 
+     // failure
+     CompiledBuildFile(List<SyntaxError> errors) {
++      this.truffleSource = null;
+       this.errors = ImmutableList.copyOf(errors);
+       this.prog = null;
+       this.globs = null;
+@@ -1455,7 +1460,8 @@
+             loadedModules,
+             starlarkBuiltinsValue.starlarkSemantics,
+             globber,
+-            mainRepositoryMapping);
++            mainRepositoryMapping,
++            compiled.truffleSource);
+ 
+         globDepKeys = globber.getGlobDepsRequested();
+ 
+@@ -1611,7 +1617,11 @@
+         ImmutableList.copyOf(globsWithDirs),
+         ImmutableList.copyOf(subpackages),
+         ImmutableMap.copyOf(generatorMap),
+-        ImmutableMap.copyOf(predeclared));
++        ImmutableMap.copyOf(predeclared),
++        // Preserve the bytes exactly as ParserInput.fromLatin1 does.
++        packageId.getCanonicalForm().equals(System.getProperty("trufflestar.package"))
++            ? new String(buildFileBytes, StandardCharsets.ISO_8859_1)
++            : null);
+   }
+ 
+   private static class InternalInconsistentFilesystemException extends Exception {

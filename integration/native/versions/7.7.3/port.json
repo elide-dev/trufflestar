@@ -1,0 +1,16 @@
+{
+  "skip": [
+    "project-options.patch",
+    "symlinks.patch"
+  ],
+  "omit": [
+    "BuildTool.java",
+    "AnalysisPhaseRunner.java",
+    "OptionsParserImpl.java",
+    "SymlinkForest.java",
+    "JavaHomeInfoItem.java"
+  ],
+  "extra": [
+    "net/starlark/java/eval/StarlarkThread.java"
+  ]
+}

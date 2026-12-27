@@ -1,0 +1,14 @@
+{
+  "skip": ["project-options.patch", "symlinks.patch"],
+  "omit": [
+    "BuildTool.java",
+    "AnalysisPhaseRunner.java",
+    "OptionsParserImpl.java",
+    "SymlinkForest.java"
+  ],
+  "extra": [
+    "net/starlark/java/eval/StarlarkThread.java",
+    "com/google/devtools/build/lib/runtime/BlazeRuntime.java",
+    "com/google/devtools/build/lib/starlarkdebug/server/StarlarkDebugServer.java"
+  ]
+}

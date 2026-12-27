@@ -1,0 +1,243 @@
+--- TruffleEvaluator.java
++++ TruffleEvaluator.java
+@@ -14,7 +14,6 @@
+ import java.math.BigInteger;
+ import java.util.List;
+ import java.util.Map;
+-import java.util.Set;
+ import net.starlark.java.eval.StarlarkThread.Frame;
+ import net.starlark.java.spelling.SpellChecker;
+ import net.starlark.java.syntax.*;
+@@ -204,7 +203,6 @@
+   // The binder expects a suffix of positional and keyword-only parameters with required holes.
+   private static final class Closure extends Node {
+     private final Resolver.Function function;
+-    private final int first;
+     @Children private final Expr[] defaults;
+ 
+     Closure(Resolver.Function function) {
+@@ -214,7 +212,6 @@
+           parameters.size() - (function.hasVarargs() ? 1 : 0) - (function.hasKwargs() ? 1 : 0);
+       int start = 0;
+       while (start < end && parameters.get(start).getDefaultValue() == null) start++;
+-      first = start;
+       defaults = new Expr[end - start];
+       for (int i = start; i < end; i++) {
+         defaults[i - start] = Expr.optional(parameters.get(i).getDefaultValue());
+@@ -223,26 +220,9 @@
+ 
+     @TruffleBoundary
+     StarlarkFunction create(Frame fr) throws EvalException, InterruptedException {
+-      var type = function.getFunctionType();
+-      boolean check =
+-          type != null
+-              && fr.thread
+-                  .getSemantics()
+-                  .getBool(StarlarkSemantics.EXPERIMENTAL_STARLARK_TYPE_CHECKING);
+       Object[] args = defaults.length == 0 ? EMPTY : new Object[defaults.length];
+       for (int i = 0; i < args.length; i++) {
+         args[i] = defaults[i] == null ? StarlarkFunction.MANDATORY : defaults[i].run(fr);
+-        if (check) {
+-          var expected = type.getParameterTypeByPos(first + i);
+-          if (!TypeChecker.isValueSubtypeOf(args[i], expected)) {
+-            throw Starlark.errorf(
+-                "%s(): parameter '%s' has default value of type '%s', declares '%s'",
+-                function.getName(),
+-                function.getParameterNames().get(first + i),
+-                TypeChecker.type(args[i]),
+-                expected);
+-          }
+-        }
+       }
+ 
+       // Capture cells themselves so that later writes are visible across nested closures.
+@@ -263,8 +243,7 @@
+           outer.getModule(),
+           outer.globalIndex,
+           Tuple.wrap(args),
+-          Tuple.wrap(cells),
+-          fr.thread.getNextIdentityToken());
++          Tuple.wrap(cells));
+     }
+   }
+ 
+@@ -384,18 +363,6 @@
+       ((Dict<Object, Object>) dict).putEntries((Map<Object, Object>) entries);
+       return dict;
+     }
+-    if (left instanceof StarlarkSet<?> set && right instanceof Set<?> other) {
+-      switch (op) {
+-        case PIPE -> set.update(Tuple.of(other));
+-        case AMPERSAND -> set.intersectionUpdate(Tuple.of(other));
+-        case CARET -> set.symmetricDifferenceUpdate(other);
+-        case MINUS -> set.differenceUpdate(Tuple.of(other));
+-        default -> {
+-          return EvalUtils.binaryOp(op, left, right, fr.thread);
+-        }
+-      }
+-      return set;
+-    }
+     return EvalUtils.binaryOp(op, left, right, fr.thread);
+   }
+ 
+@@ -412,9 +379,7 @@
+     @TruffleBoundary
+     private static void export(Frame fr, Statement statement)
+         throws EvalException, InterruptedException {
+-      if (statement instanceof DefStatement def) {
+-        publish(fr, def.getIdentifier());
+-      } else if (statement instanceof AssignmentStatement assignment) {
++      if (statement instanceof AssignmentStatement assignment) {
+         for (var id : Identifier.boundIdentifiers(assignment.getLHS())) publish(fr, id);
+       }
+     }
+@@ -422,11 +387,7 @@
+     private static void publish(Frame fr, Identifier id)
+         throws EvalException, InterruptedException {
+       Object value = owner(fr).getGlobal(id.getBinding().getIndex());
+-      if (value instanceof StarlarkFunction function) {
+-        function.export(fr.thread, id.getName());
+-      } else {
+-        fr.thread.postAssignHook.assign(id.getName(), id.getStartLocation(), value);
+-      }
++      fr.thread.postAssignHook.assign(id.getName(), value);
+     }
+ 
+     @ExplodeLoop
+@@ -561,8 +522,7 @@
+         load(fr, load);
+       } else if (statement instanceof ExpressionStatement) {
+         value.run(fr);
+-      } else if (statement.kind() != Statement.Kind.TYPE_ALIAS
+-          && statement.kind() != Statement.Kind.VAR) {
++      } else {
+         throw new IllegalStateException("Unrecognized statement " + statement.kind());
+       }
+       return TokenKind.PASS;
+@@ -681,7 +641,6 @@
+       if (syntax instanceof DotExpression dot) return new Expr[] {new Expr(dot.getObject())};
+       if (syntax instanceof IndexExpression index)
+         return new Expr[] {new Expr(index.getObject()), new Expr(index.getKey())};
+-      if (syntax instanceof CastExpression cast) return new Expr[] {new Expr(cast.getValue())};
+       if (syntax instanceof SliceExpression slice)
+         return new Expr[] {
+           new Expr(slice.getObject()),
+@@ -873,59 +832,60 @@
+       return EvalUtils.binaryOp(op, left, right, thread);
+     }
+ 
+-    // Evaluate arguments exactly once, from left to right. The host binder can report an
+-    // error while receiving an argument, before later argument expressions have run.
++    // Bazel 7 binds both arrays after all arguments have been evaluated.
++    // Its resolver permits a single *args and **kwargs at the end of the call.
+     @TruffleBoundary
+     private Object invoke(Frame fr, CallExpression call, Object fn)
+         throws EvalException, InterruptedException {
+-      var callable = Starlark.getStarlarkCallable(fr.thread, fn);
+       var location = call.getLparenLocation();
+       var arguments = call.getArguments();
+-      Object[] positional = null;
+-      StarlarkCallable.ArgumentProcessor processor = null;
+-      if (call.getNumPositionalArguments() == arguments.size()) {
+-        positional = arguments.isEmpty() ? EMPTY : new Object[arguments.size()];
+-        for (int i = 0; i < positional.length; i++) positional[i] = inputs[i + 1].run(fr);
+-      } else {
+-        processor = Starlark.requestArgumentProcessor(fr.thread, callable);
+-        fr.setLocation(location);
+-        for (int i = 0; i < arguments.size(); i++) {
+-          Argument arg = arguments.get(i);
+-          Object value = inputs[i + 1].run(fr);
+-          if (arg instanceof Argument.Positional) {
+-            processor.addPositionalArg(value);
+-          } else if (arg instanceof Argument.Keyword) {
+-            processor.addNamedArg(arg.getName(), value);
+-          } else if (arg instanceof Argument.Star) {
+-            if (!(value instanceof StarlarkIterable<?> iterable)) {
++      int end = arguments.size();
++      if (end > 0 && arguments.get(end - 1) instanceof Argument.StarStar) end--;
++      if (end > 0 && arguments.get(end - 1) instanceof Argument.Star) end--;
++      int count = call.getNumPositionalArguments();
++      Object[] positional = count == 0 ? EMPTY : new Object[count];
++      Object[] named = count == end ? EMPTY : new Object[2 * (end - count)];
++      for (int i = 0; i < count; i++) positional[i] = inputs[i + 1].run(fr);
++      for (int i = count; i < end; i++) {
++        named[2 * (i - count)] = arguments.get(i).getName();
++        named[2 * (i - count) + 1] = inputs[i + 1].run(fr);
++      }
++      for (int i = end; i < arguments.size(); i++) {
++        var arg = arguments.get(i);
++        Object value = inputs[i + 1].run(fr);
++        if (arg instanceof Argument.Star) {
++          if (!(value instanceof StarlarkIterable<?> iterable)) {
++            fr.setErrorLocation(arg.getStartLocation());
++            throw Starlark.errorf(
++                "argument after * must be an iterable, not %s", Starlark.type(value));
++          }
++          var expanded = new java.util.ArrayList<Object>();
++          java.util.Collections.addAll(expanded, positional);
++          for (Object item : iterable) expanded.add(item);
++          positional = expanded.toArray();
++        } else {
++          if (!(value instanceof Map<?, ?> entries)) {
++            fr.setErrorLocation(arg.getStartLocation());
++            throw Starlark.errorf(
++                "argument after ** must be a dict, not %s", Starlark.type(value));
++          }
++          int j = named.length;
++          named = java.util.Arrays.copyOf(named, j + 2 * entries.size());
++          for (var entry : entries.entrySet()) {
++            if (!(entry.getKey() instanceof String name)) {
+               fr.setErrorLocation(arg.getStartLocation());
+               throw Starlark.errorf(
+-                  "argument after * must be an iterable, not %s", Starlark.type(value));
++                  "keywords must be strings, not %s", Starlark.type(entry.getKey()));
+             }
+-            for (Object item : iterable) processor.addPositionalArg(item);
+-          } else {
+-            if (!(value instanceof Map<?, ?> entries)) {
+-              fr.setErrorLocation(arg.getStartLocation());
+-              throw Starlark.errorf(
+-                  "argument after ** must be a dict, not %s", Starlark.type(value));
+-            }
+-            for (var entry : entries.entrySet()) {
+-              if (!(entry.getKey() instanceof String name)) {
+-                fr.setErrorLocation(arg.getStartLocation());
+-                throw Starlark.errorf(
+-                    "keywords must be strings, not %s", Starlark.type(entry.getKey()));
+-              }
+-              processor.addNamedArg(name, entry.getValue());
+-            }
++            named[j++] = name;
++            named[j++] = entry.getValue();
+           }
+         }
+       }
+       // Nested calls can change the caller's location during argument evaluation.
+       fr.setLocation(location);
+       try {
+-        return processor == null
+-            ? Starlark.positionalOnlyCall(fr.thread, callable, positional)
+-            : Starlark.callViaArgumentProcessor(fr.thread, callable, processor);
++        return Starlark.fastcall(fr.thread, fn, positional, named);
+       } catch (EvalException e) {
+         fr.setErrorLocation(location);
+         throw e;
+@@ -961,7 +921,6 @@
+           }
+         }
+       }
+-      if (syntax instanceof CastExpression) return inputs[0].run(fr);
+       if (syntax instanceof IndexExpression index)
+         return index(fr, index, inputs[0].run(fr), inputs[1].run(fr));
+       if (local >= 0 && syntax instanceof Comprehension comp) return listComprehension(fr, comp);
+@@ -1034,10 +993,6 @@
+         }
+         return result;
+       }
+-      if (syntax.kind() == Expression.Kind.ISINSTANCE) {
+-        fr.setErrorLocation(syntax.getStartLocation());
+-        throw new EvalException("isinstance() is not yet supported");
+-      }
+       if (inputs.length == 0)
+         throw new IllegalStateException("Unexpected expression " + syntax.kind());
+       Object left = inputs[0].run(fr);
