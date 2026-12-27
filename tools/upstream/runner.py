@@ -296,12 +296,22 @@ def profile(folder, workspace, base, prefix, options, spec, label, env):
     samples = metrics.observe(pidfile, run)
     if not (output / "samply-profile.json.gz").stat().st_size:
         raise ValueError("Empty CodSpeed profile")
-    rows = metrics.summarize(
-        output, samples, int(pidfile.read_text()), [b["name"] for b in benchmarks]
-    )
+    pid = int(pidfile.read_text())
+    rows = metrics.summarize(output, samples, pid, [b["name"] for b in benchmarks])
+
+    def info(*keys):
+        return subprocess.check_output(
+            [*prefix, "info", *keys],
+            cwd=workspace,
+            env=env,
+            text=True,
+            timeout=120,
+        )
+
+    retention = metrics.retention(pidfile, pid, info)
     for phase, row in rows.items():
         row.update(events(folder / f"{phase}.bep", spec.get("archive") or spec["jar"]))
-    return rows
+    return rows, retention
 
 
 def trial(args, name, lane, index, *, installed=None):
@@ -379,7 +389,7 @@ def trial(args, name, lane, index, *, installed=None):
         if (workspace / "bazel-bin" / artifact).exists():
             raise ValueError("Requested output present before cold build")
         try:
-            rows = profile(
+            rows, retention = profile(
                 folder, workspace, base, prefix, options, spec, f"{name} / {lane}", env
             )
             for phase, row in rows.items():
@@ -404,6 +414,7 @@ def trial(args, name, lane, index, *, installed=None):
                 lane=lane,
                 round=index,
                 phases=rows,
+                retention=retention,
                 output=output,
                 routes=routes,
                 target_routes=target_routes,

@@ -5,11 +5,65 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import metrics
+
+
+class RetentionTest(unittest.TestCase):
+    def setUp(self):
+        self.pidfile = Mock()
+        self.pidfile.read_text.return_value = "42\n"
+        self.info = Mock(
+            return_value=(
+                "server_pid: 42\nused-heap-size: 89MB\ncommitted-heap-size: 100MB\n"
+                "gc-count: 3\nused-heap-size-after-gc: 20MB\ngc-count: 7\n"
+                "committed-heap-size: 35MB\n"
+            )
+        )
+        self.sleep = self.enterContext(patch("metrics.time.sleep"))
+        self.rss = self.enterContext(
+            patch("metrics.resident_bytes", side_effect=[300, 320, 200])
+        )
+
+    def test_single_request_and_delayed_release(self):
+        result = metrics.retention(self.pidfile, 42, self.info)
+        self.info.assert_called_once_with(*metrics.GC_KEYS)
+        self.sleep.assert_called_once_with(12)
+        self.assertEqual(result["rss_before_gc"], 300)
+        self.assertEqual(result["rss_after_gc"], 320)
+        self.assertEqual(result["rss_after_idle"], 200)
+        self.assertEqual(result["gc_count_before"], 3)
+        self.assertEqual(result["gc_count_after"], 7)
+        self.assertEqual(result["used_heap_after_gc"], "20MB")
+        self.assertEqual(result["committed_heap_after_gc"], "35MB")
+
+    def test_reject_unconfirmed_collection(self):
+        self.info.return_value = self.info.return_value.replace(
+            "gc-count: 7", "gc-count: 3"
+        )
+        with self.assertRaisesRegex(ValueError, "did not advance"):
+            metrics.retention(self.pidfile, 42, self.info)
+        self.sleep.assert_not_called()
+
+    def test_reject_changed_order(self):
+        self.info.return_value = self.info.return_value.replace(
+            "gc-count: 3", "gc-time: 30ms"
+        )
+        with self.assertRaisesRegex(ValueError, "ordered"):
+            metrics.retention(self.pidfile, 42, self.info)
+
+    def test_reject_restarted_server(self):
+        self.pidfile.read_text.side_effect = ["42", "42", "43"]
+        with self.assertRaisesRegex(ValueError, "server changed"):
+            metrics.retention(self.pidfile, 42, self.info)
+
+    def test_reject_missing_rss(self):
+        self.rss.side_effect = [300, None]
+        with self.assertRaisesRegex(ValueError, "Missing daemon RSS"):
+            metrics.retention(self.pidfile, 42, self.info)
 
 
 class MetricsTest(unittest.TestCase):

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "integration/native
 
 from bench_host import cpu_name, digest
 import kotlin
+import metrics
 import release_matrix
 import report
 import runner
@@ -188,8 +189,12 @@ def metadata(args):
         "banda_source": command("git", "rev-parse", "HEAD:banda"),
         "banda": identity(args.banda, LABEL),
         "config": {
-            "schema": 3,
+            "schema": 4,
             "rss_scope": "bazel-server",
+            "retention": {
+                "info_keys": list(metrics.GC_KEYS),
+                "idle_seconds": metrics.IDLE_SECONDS,
+            },
             "banda_first_tier_threshold": args.first_tier_threshold,
             "control": args.lanes[0],
             "cosmo_sha256": bundle,

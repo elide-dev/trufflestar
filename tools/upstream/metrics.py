@@ -8,6 +8,64 @@ import time
 from bench_metrics import resident_bytes
 
 PHASES = ("cold", "warm", "hot")
+IDLE_SECONDS = 12
+GC_KEYS = (
+    "server_pid",
+    "used-heap-size",
+    "committed-heap-size",
+    "gc-count",
+    "used-heap-size-after-gc",
+    "gc-count",
+    "committed-heap-size",
+)
+
+
+def retention(pidfile, pid, info):
+    """Request GC after all timed builds and observe one daemon without polling Bazel."""
+
+    def snapshot():
+        if pid <= 0 or int(pidfile.read_text()) != pid:
+            raise ValueError("Bazel server changed during retention measurement")
+        rss = resident_bytes(pid)
+        if not rss or rss < 0:
+            raise ValueError("Missing daemon RSS during retention measurement")
+        return rss
+
+    before = snapshot()
+    start = time.monotonic_ns()
+    # Bazel evaluates the requested info items in order, including duplicates.
+    # Bracket System.gc() inside a single request so idle tasks cannot intervene.
+    output = info(*GC_KEYS)
+    finished = time.monotonic_ns()
+    immediate = snapshot()
+    values = []
+    for expected, line in zip(GC_KEYS, output.splitlines(), strict=True):
+        key, _, value = line.partition(": ")
+        if key != expected or not value:
+            raise ValueError(f"Expected ordered Bazel info item {expected}")
+        values.append(value)
+    server, used, committed, first, retained, last, final = values
+    if int(server) != pid:
+        raise ValueError("GC request reached a different Bazel server")
+    if not 0 <= int(first) < int(last):
+        raise ValueError("Bazel GC count did not advance around the GC request")
+
+    # Uncommitting heap pages may lag the request. Leave normal idle tasks on.
+    time.sleep(IDLE_SECONDS)
+    idle = snapshot()
+    return dict(
+        rss_before_gc=before,
+        rss_after_gc=immediate,
+        rss_after_idle=idle,
+        idle_ns=time.monotonic_ns() - finished,
+        info_elapsed_ns=finished - start,
+        gc_count_before=int(first),
+        gc_count_after=int(last),
+        used_heap_before_gc=used,
+        used_heap_after_gc=retained,
+        committed_heap_before_gc=committed,
+        committed_heap_after_gc=final,
+    )
 
 
 def sample(pid):
