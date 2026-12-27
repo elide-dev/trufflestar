@@ -2,7 +2,9 @@
 
 [**Quick start**](#quick-start) · [VS Code and LSP](#use-trufflestar-in-an-editor) · [Banda](#try-it-inside-bazel) · [Benchmarks](#compare-builds) · [MCP](#connect-an-mcp-client) · [Embedding](#embed-the-engine) · [Language support](#limits)
 
-**Run Starlark on GraalVM’s Truffle framework.** Step through a macro in VS Code, embed the evaluator in Java or use it across an entire Bazel workspace with [Banda](https://github.com/elide-dev/banda). TruffleStar is experimental. See [language support and limits](#limits) and the [Preview 7 release notes](CHANGELOG.md).
+**TruffleStar is an open-source Starlark runtime for GraalVM Truffle.** Step through a macro in VS Code, embed the evaluator in Java or run it across a Bazel workspace with [Banda](https://github.com/elide-dev/banda).
+
+[Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) · [Contribute](CONTRIBUTING.md) · [Preview 7 release notes](CHANGELOG.md) · [Experimental features and limits](#limits)
 
 ## Quick start
 
@@ -35,7 +37,7 @@ Download [TruffleStar 0.1.0 for VS Code](https://github.com/elide-dev/trufflesta
 
 ![VS Code paused inside doc_group with three input paths, two filtered documents and the BUILD caller in the stack](editors/vscode/media/debug-macro.png)
 
-Use **TruffleStar: Check Workspace** to verify Java, Banda and the Bazel version pin. Follow `load()` aliases, complete target labels and run individual tests from the Testing view. Build diagnostics appear in Problems when a private build event stream is available.
+Use **TruffleStar: Check Workspace** to verify Java, Banda and the Bazel version pin. Follow `load()` aliases, complete target labels and run individual tests from the Testing view. The extension uses a dedicated Bazel event stream to show build diagnostics in Problems when available.
 
 ### Use the language server directly
 
