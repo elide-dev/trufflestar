@@ -95,14 +95,14 @@ With Node.js 22+ and the [Bazel plugin](integration/native/tern#set-up-once) ins
 
 ### Compare builds
 
-On one [TruffleCEL rule](https://github.com/elide-dev/banda/tree/888b753ac7e22cc9a6e4702fecfdb8dc3e835767/benchmarks/preview-7/ci), Banda Preview 7 cut median time after a BUILD edit from **65.76 ms to 22.01 ms** on an Apple M4 Max and **47.73 ms to 11.19 ms** on Linux x86-64. Each configuration used a warmed daemon for 30 cycles. This fixture was held out of profile-guided training.
+On one [TruffleCEL rule](https://github.com/elide-dev/banda/tree/38889a863fdedd493832ce0d40a59bf9afa0b1ab/benchmarks/preview-7/ci), Banda Preview 7 cut median time after a BUILD edit from **65.76 ms to 22.01 ms** on an Apple M4 Max and **47.73 ms to 11.19 ms** on Linux x86-64. Each configuration used a warmed daemon for 30 cycles. This fixture was held out of profile-guided training.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/888b753ac7e22cc9a6e4702fecfdb8dc3e835767/benchmarks/preview-7/edits-dark.svg">
-  <img src="https://raw.githubusercontent.com/elide-dev/banda/888b753ac7e22cc9a6e4702fecfdb8dc3e835767/benchmarks/preview-7/edits-light.svg" width="100%" alt="Banda vs stock Bazel 9.4.0 on TruffleCEL. BUILD and module edits ran about three times as fast on Apple silicon and over four times as fast on Linux. Median peak server RSS fell 48% on macOS and 16% on Linux.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/38889a863fdedd493832ce0d40a59bf9afa0b1ab/benchmarks/preview-7/edits-dark.svg">
+  <img src="https://raw.githubusercontent.com/elide-dev/banda/38889a863fdedd493832ce0d40a59bf9afa0b1ab/benchmarks/preview-7/edits-light.svg" width="100%" alt="Banda vs stock Bazel 9.4.0 on TruffleCEL. BUILD and module edits ran about three times as fast on Apple silicon and over four times as fast on Linux. Median peak server RSS fell 48% on macOS and 16% on Linux.">
 </picture>
 
-On [six Java and Kotlin targets](https://github.com/elide-dev/banda#java-and-kotlin-projects), unchanged builds were **2.03–2.67× as fast on macOS** and **2.19–5.29× on Linux** by median paired speedup. Source edits saw smaller gains. Peak server and worker memory on unchanged builds ranged from 5% lower to 20% higher on the Mac and rose 41–69% on Linux. The [upstream suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler.
+On [six Java and Kotlin targets](https://github.com/elide-dev/banda#java-and-kotlin-projects), unchanged builds were **2.03–2.67× as fast on macOS** and **2.19–5.29× on Linux** by median paired speedup. Source edits saw smaller gains. On unchanged builds, Bazel server RSS ranged from 3% lower to 26% higher on the Mac and rose 97–126% on Linux. RSS excludes clients, compiler workers and build actions. The [upstream suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler.
 
 [Run the published binaries](.github/workflows/release-benchmarks.yml) · [C++ startup and RSS](https://github.com/elide-dev/banda#starting-a-server-and-building-twice) · [Memory experiments](integration/native/results/memory) · [Worker settings](integration/native/results/upstream/workers.md) · [Standalone profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar)
 
