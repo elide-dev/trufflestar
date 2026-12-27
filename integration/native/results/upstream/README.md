@@ -2,7 +2,9 @@
 
 ## Current source build
 
-The [December 27 M5 Max run](candidate-m5.md) covers ten targets in Java, Kotlin, C and C++. Across three rounds the candidate was faster and used less Bazel server memory at the median in all 30 comparisons. Individual results varied. The [raw samples](candidate-m5.json) include 85 of 90 pairs with both improvements. See the [Mac and Linux CI results](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci) for the published Preview 7 binaries.
+On December 27, the M5 Max source candidate used **183.9 MiB of post-GC RSS** versus 472.7 MiB for Bazel 9.4.0 across target medians. [The second run](post-gc-m5.md) added a verified collection after the last timed build. Peak RSS was 502.6 versus 749.3 MiB. The candidate was faster in 29 of 30 comparisons and used less memory on every target. The [raw samples](post-gc-m5.json) include the two GC counters, RSS before the request, immediately on return and 12 seconds later.
+
+The [first run](candidate-m5.md) used the same ten Java, Kotlin, C and C++ targets and binaries. All 30 time and phase peak RSS medians favored Banda. In the [raw observations](candidate-m5.json), Banda won both measures in 85 of 90 pairs. See the [Mac and Linux CI results](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci) for the published Preview 7 binaries.
 
 ## Profiling the Bazel client and server
 
