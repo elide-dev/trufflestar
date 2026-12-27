@@ -3,12 +3,12 @@ package dev.trufflestar;
 import com.oracle.graal.python.pegparser.sst.CmpOpTy;
 import com.oracle.graal.python.pegparser.sst.OperatorTy;
 import com.oracle.graal.python.pegparser.sst.UnaryOpTy;
+import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.MaterializedFrame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
-import com.oracle.truffle.api.nodes.IndirectCallNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.SourceSection;
 import java.util.ArrayList;
@@ -317,15 +317,20 @@ abstract class Expression extends Node {
 
   static final class Call extends Expression {
     @Child private Expression callee;
-    @Child private IndirectCallNode invoke = IndirectCallNode.create();
+    @Child private FunctionCallNode invoke = FunctionCallNodeGen.create();
     @Children private final Expression[] values;
-    private final List<String> names;
+
+    @CompilationFinal(dimensions = 1)
+    private final String[] names;
+
+    private final boolean positionalOnly;
 
     Call(SourceSection source, Expression callee, Expression[] values, List<String> names) {
       super(source);
       this.callee = callee;
       this.values = values;
-      this.names = List.copyOf(names);
+      this.names = names.toArray(String[]::new);
+      this.positionalOnly = names.stream().allMatch(String::isEmpty);
     }
 
     @TruffleBoundary
@@ -369,9 +374,17 @@ abstract class Expression extends Node {
     @ExplodeLoop
     Object execute(VirtualFrame frame) {
       var fn = callee.execute(frame);
+      if (positionalOnly
+          && fn instanceof Statement.Function function
+          && function.signature().acceptsExactPositional(values.length)) {
+        // All parameters are supplied in slot order. Evaluate before entering the callee.
+        Object[] slots = new Object[values.length];
+        for (int i = 0; i < values.length; i++) slots[i] = values[i].execute(frame);
+        return callFunction(function, slots);
+      }
       var arguments = Arguments.create();
       for (int i = 0; i < values.length; i++) {
-        arguments.add(names.get(i), values[i].execute(frame), this);
+        arguments.add(names[i], values[i].execute(frame), this);
       }
       var args = arguments.args;
       var kwargs = arguments.kwargs;
@@ -382,14 +395,18 @@ abstract class Expression extends Node {
       if (fn instanceof BoundMethod method)
         return Values.method(method.receiver(), method.name(), args, kwargs, this);
       if (fn instanceof Builtin builtin) return Values.builtin(builtin.name(), args, kwargs, this);
-      var state = StarLanguage.MODULES.get(this);
       if (fn instanceof StarlarkEngine.Callable callback)
-        return state.call(this, callback, args, kwargs);
+        return StarLanguage.MODULES.get(this).call(this, callback, args, kwargs);
       if (!(fn instanceof Statement.Function function)) throw notCallable(fn);
       var slots = function.signature().bind(args, kwargs, function.defaults(), this);
+      return callFunction(function, slots);
+    }
+
+    private Object callFunction(Statement.Function function, Object[] slots) {
+      var state = StarLanguage.MODULES.get(this);
       state.enterFunction(function, this);
       try {
-        return invoke.call(function.target(), function.enclosing(), slots);
+        return invoke.execute(function.target(), new Object[] {function.enclosing(), slots});
       } finally {
         state.leaveFunction(function);
       }

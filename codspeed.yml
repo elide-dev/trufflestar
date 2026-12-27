@@ -10,3 +10,5 @@ benchmarks:
     exec: ./bazel-bin/trufflestar_profile --package tools/codspeed/workspace loop
   - name: TruffleStar / artifact index
     exec: ./bazel-bin/trufflestar_profile --package tools/codspeed/workspace manifest
+  - name: TruffleStar / function calls
+    exec: ./bazel-bin/trufflestar_profile --package tools/codspeed/workspace hot

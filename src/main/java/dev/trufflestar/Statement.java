@@ -232,6 +232,10 @@ abstract class Statement extends Node {
 
   /** Parameters occupy the first frame slots, followed by optional *args and **kwargs. */
   record Signature(String name, List<String> params, int positional, boolean star, boolean kwargs) {
+    boolean acceptsExactPositional(int count) {
+      return count == positional && count == params.size() && !star && !kwargs;
+    }
+
     @TruffleBoundary(transferToInterpreterOnException = false)
     Object[] bind(List<Object> args, Map<String, Object> keywords, Object[] defaults, Node site) {
       if (args.size() > positional && !star)

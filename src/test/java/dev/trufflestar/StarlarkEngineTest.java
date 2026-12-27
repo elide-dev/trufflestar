@@ -90,7 +90,7 @@ public final class StarlarkEngineTest {
   public void cacheBoundsFilesAndIsolatesConcurrentInvocations() throws Exception {
     try (var cache = new StarlarkEngine.BuildCache(2);
         var executor = Executors.newFixedThreadPool(4)) {
-      String code = "load(':v.bzl', 'V')\nrecord(V)";
+      String code = "load(':v.bzl', 'read')\nrecord(read())";
       var names = Set.of("record");
       var pending = new ArrayList<java.util.concurrent.Future<?>>();
       for (int i = 0; i < 32; i++) {
@@ -98,7 +98,7 @@ public final class StarlarkEngineTest {
         pending.add(
             executor.submit(() -> {
               var host = new Host();
-              host.sources.put(":v.bzl", "V='" + id + "'");
+              host.sources.put(":v.bzl", "V='" + id + "'\ndef read(): return V");
               cache.execute("p" + (id % 2) + "/BUILD", code, names, host);
               assertEquals(List.of(List.of(Integer.toString(id))), host.calls);
               return null;
@@ -106,7 +106,7 @@ public final class StarlarkEngineTest {
       }
       for (var work : pending) work.get();
       var host = new Host();
-      host.sources.put(":v.bzl", "V='fresh'");
+      host.sources.put(":v.bzl", "V='fresh'\ndef read(): return V");
       for (String file : List.of("p0/BUILD", "p1/BUILD")) cache.execute(file, code, names, host);
       assertEquals(0, host.resolutions);
       cache.execute("p2/BUILD", code, names, host);
@@ -114,6 +114,55 @@ public final class StarlarkEngineTest {
       cache.execute("p0/BUILD", code, names, host);
       assertTrue("expected p0 to be evicted", host.resolutions > before);
     }
+  }
+
+  @Test
+  public void oneCallSiteUsesCurrentClosureAndHandlesManyTargets() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def make(value):
+            return lambda suffix=value: value + suffix
+        def invoke(fn):
+            return fn()
+        def append(fn):
+            return fn("!")
+        a = make("a")
+        b = make("b")
+        record(invoke(a), invoke(b), append(a), append(b))
+        record([invoke(f) for f in [lambda: "x", lambda: "y", lambda: "z", lambda: "w", b, a]])
+        """);
+    assertEquals(List.of("aa", "bb", "a!", "b!"), host.calls.get(0));
+    assertEquals(List.of(List.of("x", "y", "z", "w", "bb", "aa")), host.calls.get(1));
+  }
+
+  @Test
+  public void positionalCallsEvaluateInOrderAndRespectTheWholeSignature() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def trace(x):
+            record(x)
+            return x
+        def pair(a, b = "default"):
+            return a + b
+        def variadic(a, *rest, **opts):
+            return [a, len(rest), len(opts)]
+        def keyword(a, *, b = "keyword"):
+            return a + b
+        record(pair(trace("x"), trace("y")), pair("z"), keyword("a"), variadic("b"))
+        """);
+    assertEquals(
+        List.of(
+            List.of("x"),
+            List.of("y"),
+            List.of("xy", "zdefault", "akeyword", List.of("b", BigInteger.ZERO, BigInteger.ZERO))),
+        host.calls);
+    var failure =
+        assertThrows(
+            EvaluationException.class, () -> host.run("def f(a, *, b): pass\nf(1, 2)"));
+    assertTrue(failure.getMessage(), failure.getMessage().contains("too many arguments"));
+    assertEquals(2, failure.location().line());
   }
 
   @Test
