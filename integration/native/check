@@ -243,6 +243,8 @@ def main():
         *(["--experimental-g1"] if args.experimental_g1 else []),
     )
     run("integration/native/check-project-options", binary)
+    if VERSION == "9.4.0":
+        run("integration/native/check-mcp", binary)
     if args.static_jni or args.static_musl:
         run("integration/native/check-digests", binary)
     if not WINDOWS:

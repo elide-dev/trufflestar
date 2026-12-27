@@ -1,0 +1,163 @@
+--- a/src/main/cpp/blaze.cc
++++ b/src/main/cpp/blaze.cc
+@@ -24,6 +24,8 @@
+ // - debugger + profiler support.
+ // - mutual exclusion between batch invocations.
+ #include "src/main/cpp/blaze.h"
++
++#include "src/main/cpp/banda_mcp.h"
+
+ #include <assert.h>
+ #include <fcntl.h>
+@@ -224,6 +226,9 @@
+       std::optional<DurationMillis> extract_data_duration,
+       std::optional<DurationMillis> command_wait_duration);
+
++  int Mcp(const StartupOptions& options, const vector<string>& args,
++          const string& binary_path, const string& version);
++
+   // Disconnects and kills an existing server. Only call this when this object
+   // is in connected state.
+   void KillRunningServer();
+@@ -264,6 +269,10 @@
+   // Pipe that the main thread sends actions to and the cancel thread receives
+   // actions from.
+   std::unique_ptr<blaze_util::IPipe> pipe_;
++
++  command_server::RunRequest MakeRequest(
++      const vector<string>& arg_vector, const string& invocation_policy,
++      const vector<RcStartupFlag>& original_startup_options);
+
+   void ReleaseLocks();
+   bool TryConnect(CommandServer::Stub *client);
+@@ -1211,6 +1220,11 @@
+
+   BAZEL_LOG(INFO) << "Connected (server pid="
+                   << server->ProcessInfo().server_pid_ << ").";
++
++  if (option_processor.GetCommand() == "mcp") {
++    exit(server->Mcp(startup_options, option_processor.GetCommandArguments(),
++                     logging_info->binary_path, build_label));
++  }
+
+   // Wall clock time since process startup.
+   const DurationMillis client_startup_duration(logging_info->start_time_ms,
+@@ -1643,6 +1657,19 @@
+     startup_options->batch = true;
+   }
+
++  if (option_processor->GetCommand() == "mcp") {
++    const auto args = option_processor->GetExplicitCommandArguments();
++    if (args == vector<string>{"--help"}) {
++      printf("Usage: banda [startup options] mcp\n"
++             "Serve MCP over stdio in a trusted Bazel workspace.\n");
++      return 0;
++    }
++    if (startup_options->batch || !args.empty()) {
++      BAZEL_LOG(ERROR) << "mcp requires server mode and no command arguments";
++      return blaze_exit_code::BAD_ARGV;
++    }
++  }
++
+   vector<string> archive_contents;
+   string install_md5;
+   DetermineArchiveContents(self_path, &archive_contents, &install_md5);
+@@ -1961,6 +1988,47 @@
+   }
+ }
+
++command_server::RunRequest BlazeServer::MakeRequest(
++    const vector<string>& arg_vector, const string& invocation_policy,
++    const vector<RcStartupFlag>& original_startup_options) {
++  command_server::RunRequest request;
++  request.set_cookie(request_cookie_);
++  request.set_block_for_lock(block_for_lock_);
++  request.set_quiet(quiet_);
++  request.set_preemptible(preemptible_);
++  request.set_client_description("pid=" + blaze::GetProcessIdAsString());
++  for (const string &arg : arg_vector) {
++    request.add_arg(arg);
++  }
++  if (!invocation_policy.empty()) {
++    request.set_invocation_policy(invocation_policy);
++  }
++  if (command_extension_adder_ != nullptr) {
++    command_extension_adder_->MaybeAddCommandExtensions(request);
++  }
++
++  for (const auto &startup_option : original_startup_options) {
++    command_server::StartupOption *proto_option_field =
++        request.add_startup_options();
++    request.add_startup_options();
++    proto_option_field->set_source(startup_option.source);
++    proto_option_field->set_option(startup_option.value);
++  }
++  return request;
++}
++
++int BlazeServer::Mcp(const StartupOptions& options, const vector<string>& args,
++                     const string& binary_path, const string& version) {
++  vector<string> argv{"", "--startup_time=0", "--binary_path=" + binary_path};
++  argv.insert(argv.end(), args.begin(), args.end());
++  auto request = MakeRequest(argv, options.invocation_policy,
++                             options.original_startup_options_);
++  // As in Communicate, let the server serialize commands. An idle session
++  // must never prevent an ordinary command from using this output base.
++  ReleaseLocks();
++  return ServeMcp(client_.get(), request, response_cookie_, version);
++}
++
+ unsigned int BlazeServer::Communicate(
+     const string &command, const vector<string> &command_args,
+     const string &invocation_policy,
+@@ -1981,29 +2049,8 @@
+
+   arg_vector.insert(arg_vector.end(), command_args.begin(), command_args.end());
+
+-  command_server::RunRequest request;
+-  request.set_cookie(request_cookie_);
+-  request.set_block_for_lock(block_for_lock_);
+-  request.set_quiet(quiet_);
+-  request.set_preemptible(preemptible_);
+-  request.set_client_description("pid=" + blaze::GetProcessIdAsString());
+-  for (const string &arg : arg_vector) {
+-    request.add_arg(arg);
+-  }
+-  if (!invocation_policy.empty()) {
+-    request.set_invocation_policy(invocation_policy);
+-  }
+-  if (command_extension_adder_ != nullptr) {
+-    command_extension_adder_->MaybeAddCommandExtensions(request);
+-  }
+-
+-  for (const auto &startup_option : original_startup_options) {
+-    command_server::StartupOption *proto_option_field =
+-        request.add_startup_options();
+-    request.add_startup_options();
+-    proto_option_field->set_source(startup_option.source);
+-    proto_option_field->set_option(startup_option.value);
+-  }
++  auto request = MakeRequest(arg_vector, invocation_policy,
++                             original_startup_options);
+
+   std::unique_ptr<grpc::ClientContext> context(new grpc::ClientContext);
+   command_server::RunResponse response;
+--- a/src/main/cpp/BUILD
++++ b/src/main/cpp/BUILD
+@@ -96,6 +96,8 @@
+ cc_binary(
+     name = "client",
+     srcs = [
++        "banda_mcp.cc",
++        "banda_mcp.h",
+         "blaze.cc",
+         "blaze.h",
+         "main.cc",
+@@ -143,5 +145,7 @@
+         "//src/main/protobuf:command_server_cc_grpc",
+         "//src/main/protobuf:command_server_cc_proto",
+         "//third_party/ijar:zip",
++        "@com_google_protobuf//:json",
++        "@com_google_protobuf//:struct_cc_proto",
+     ],
+ )

@@ -83,6 +83,7 @@ def extract(archive, fork, *, bemo=False, strict=False):
         *([] if WINDOWS else [HERE / "symlinks.patch"]),
         HERE / "client.patch",
         *([HERE / "launcher.patch"] if VERSION == "9.4.0" else []),
+        *([HERE / "mcp/client.patch"] if VERSION == "9.4.0" else []),
         *([HERE / "bemo.patch"] if bemo else []),
         *([HERE / "gzip/profiler.patch"] if bemo and VERSION == "9.4.0" else []),
     ):
@@ -103,6 +104,9 @@ def extract(archive, fork, *, bemo=False, strict=False):
                 patch,
                 cwd=fork,
             )
+    if VERSION == "9.4.0":
+        for name in ("banda_mcp.cc", "banda_mcp.h"):
+            shutil.copyfile(HERE / "mcp" / name, fork / "src/main/cpp" / name)
 
 
 def target_install(work):
