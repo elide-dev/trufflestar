@@ -150,6 +150,57 @@ java_binary(
     ],
 )
 
+java_import(
+    name = "lsp_gson_jar",
+    jars = ["@trufflestar_lsp_gson//file"],
+)
+
+java_library(
+    name = "language_server",
+    srcs = [
+        "src/tooling/java/dev/trufflestar/EditorDocument.java",
+        "src/tooling/java/dev/trufflestar/LanguageServer.java",
+    ],
+    deps = [
+        ":lsp_gson_jar",
+        ":pegparser",
+        ":starlark",
+        "@maven//:org_graalvm_truffle_truffle_api",
+    ],
+)
+
+java_binary(
+    name = "trufflestar_lsp",
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    main_class = "dev.trufflestar.LanguageServer",
+    runtime_deps = [":language_server"],
+)
+
+java_test(
+    name = "lsp_test",
+    size = "small",
+    srcs = ["src/tooling/test/dev/trufflestar/LanguageServerTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.LanguageServerTest",
+    deps = [
+        ":language_server",
+        ":lsp_gson_jar",
+        "@maven//:junit_junit",
+    ],
+)
+
+java_test(
+    name = "editor_test",
+    size = "small",
+    srcs = ["src/tooling/test/dev/trufflestar/EditorDocumentTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.EditorDocumentTest",
+    deps = [
+        ":language_server",
+        "@maven//:junit_junit",
+    ],
+)
+
 java_test(
     name = "starlark_test",
     size = "small",

@@ -63,6 +63,14 @@ use_repo(maven, maven = "trufflestar_maven")
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
+# Only the optional JVM language server needs a JSON transport.
+http_file(
+    name = "trufflestar_lsp_gson",
+    downloaded_file_path = "gson-2.15.0.jar",
+    sha256 = "96d3dd843dc2911de01cdabcd50064cb9e860353102a0a78c96fd833d396fc7d",
+    urls = ["https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.15.0/gson-2.15.0.jar"],
+)
+
 # The released plugin bundles its rule policy and needs no transitive jars.
 http_file(
     name = "trufflecheck_errorprone",
