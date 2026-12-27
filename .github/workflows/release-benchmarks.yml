@@ -35,7 +35,7 @@ jobs:
         platform: ${{ inputs.host == 'both' && fromJSON('["macos-arm64","linux-amd64"]') || fromJSON(format('["{0}"]', inputs.host)) }}
     runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-arm64-cipool' || fromJSON('{"group":"Components hardware benchmarks","labels":"linux-amd64-hwbench"}') }}
     concurrency: banda-published-${{ matrix.platform }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.suite == 'upstream' && 120 || 45 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,14 +59,34 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
           tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" --release "$TAG"
-          cat "$RUNNER_TEMP/work/report/summary.md" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Collect only the current suite's reports
         if: ${{ !cancelled() }}
+        id: reports
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          dir="$RUNNER_TEMP/replay"
+          if [[ "$SUITE" == upstream ]]; then
+            dir="$RUNNER_TEMP/work/report"
+            if [[ -s "$dir/summary.md" ]]; then
+              cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          if [[ -s "$dir/build.json" || -s "$dir/results.json" ]]; then
+            echo "directory=$dir" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ job.status }}" == success ]]; then
+            echo "::error::Missing benchmark JSON"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.reports.outputs.directory != '' }}
         with:
           name: published-${{ matrix.platform }}
           path: |
-            ${{ runner.temp }}/replay/*.json
-            ${{ runner.temp }}/work/report/results.json
-            ${{ runner.temp }}/work/report/summary.md
+            ${{ steps.reports.outputs.directory }}/build.json
+            ${{ steps.reports.outputs.directory }}/edits.json
+            ${{ steps.reports.outputs.directory }}/results.json
+            ${{ steps.reports.outputs.directory }}/summary.md
           if-no-files-found: error
           retention-days: 90

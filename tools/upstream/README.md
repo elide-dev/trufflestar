@@ -67,6 +67,20 @@ The worker comparison rejects changes to compiler route counts or output class b
 
 Each run writes `results.json` with binary hashes, source pins, per-round time in nanoseconds, RSS in bytes, sample counts, Bazel analysis and execution times, critical paths, live worker snapshots and output hashes. Bazel's worker memory values are in KiB and can differ from the sampled process-tree peak. Look in `local/<project>-<round>-<lane>/` for fetch and run logs, build events and `profile/samply-profile.json.gz`.
 
+## Replay a published release
+
+Use the [published release workflow](../../.github/workflows/release-benchmarks.yml) to measure the exact downloads. The Mac runs on `macos-arm64-cipool`, a shared Apple silicon CI pool. Linux runs on the dedicated `linux-amd64-hwbench` runner. The jobs use fresh workspaces, homes and caches. Hardware, compiler installation and OS caches can differ between hosts. Each suite records the host and executable digests.
+
+```sh
+gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f host=macos-arm64 -f suite=upstream
+gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f host=linux-amd64 -f suite=fixtures
+```
+
+Use `host=both` for both systems. The default tag is `v9.4.0-trufflestar.7`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
+
+- **Upstream** profiles the six Java and Kotlin targets described above. Download `published-<platform>` for `summary.md` and `results.json`. The revision in this report identifies the harness checkout. The `banda` object identifies the measured executable by version and SHA-256.
+- **Fixtures** compares with stock and Preview 6. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
+
 ## Continuous runs
 
 [Native Bazel benchmarks](../../.github/workflows/benchmarks.yml) calls the [upstream workflow](../../.github/workflows/upstream.yml) on qualifying main pushes, weekly on Monday at 04:17 UTC and by manual dispatch with `upstream` enabled on main. Linux AMD64 reuses the verified glibc release on dedicated hardware after the existing measurements finish. macOS ARM64 builds the same revision with EE, PGO and the optimized client. The [bootstrapper](bootstrap-ci) verifies tools and uses a temporary home directory.
