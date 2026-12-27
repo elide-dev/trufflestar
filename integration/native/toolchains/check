@@ -17,6 +17,7 @@ from zipfile import BadZipFile, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import rpc
 from stock import stock_bazel
 from version import VERSION
 
@@ -134,12 +135,15 @@ def android_tools(directory):
         f"{GOOGLE_MAVEN}/com/android/tools/r8/{R8_VERSION}/r8-{R8_VERSION}.jar",
         "0d4f2f68c4fcbc9434eff122f41feb6fb1d98efd2faa530cec1abacab1cea03d",
     )
-    api = fetch(
-        directory,
-        "android.jar",
-        "https://repo.maven.apache.org/maven2/com/google/android/android/4.1.1.4/android-4.1.1.4.jar",
-        "84072541cbb711eff89f7277100ff854929a446dba7ceb1b195c340e0b4fd3cb",
-    )
+    api = directory / "android.jar"
+    try:
+        rpc.pinned_jar(
+            rpc.CENTRAL + "com/google/android/android/4.1.1.4/android-4.1.1.4.jar",
+            "84072541cbb711eff89f7277100ff854929a446dba7ceb1b195c340e0b4fd3cb",
+            api,
+        )
+    except (subprocess.CalledProcessError, SystemExit) as ex:
+        raise Failure("toolchain provisioning", str(ex)) from ex
     return aapt, r8, api
 
 

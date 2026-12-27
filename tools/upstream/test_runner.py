@@ -4,6 +4,7 @@ import copy
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tarfile
 import tempfile
@@ -18,6 +19,26 @@ import runner
 
 
 class RunnerTest(unittest.TestCase):
+    def test_public_central_rewrites_preserve_the_original_download(self):
+        lines = runner.DOWNLOADER.read_text().splitlines()
+        rules = [line.split() for line in lines if line.startswith("rewrite ")]
+        self.assertEqual(len(rules), 2)
+        (_, pattern, first), (_, fallback, original) = rules
+        self.assertEqual(pattern, fallback)
+        self.assertEqual(first, "https://maven.pkg.st/$2")
+        self.assertEqual(original, "https://$1/maven2/$2")
+        for host in ("repo1.maven.org", "repo.maven.apache.org"):
+            path = "example/artifact/1.2.3/artifact-1.2.3.jar"
+            match = re.fullmatch(pattern, f"{host}/maven2/{path}")
+            self.assertEqual(match.groups(), (host, path))
+        for url in (
+            "maven.elide.dev/maven2/lib.jar",
+            "repo1-maven.org/maven2/lib.jar",
+            "repo1.maven.org/maven2/lib.jar?query=1",
+            "repo.maven.apache.org/other/lib.jar",
+        ):
+            self.assertIsNone(re.fullmatch(pattern, url))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

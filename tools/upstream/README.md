@@ -43,6 +43,12 @@ cat dist/upstream-01/summary.md
 
 Select `--suite native` for C and C++, `--suite jvm` for Java and Kotlin or omit the selector to run all ten targets. Install `ar` from the host toolchain for the native comparison. For a quick check add `--project flogger-checks --rounds 1`. Repeat `--project` to select a subset. Choose `--candidate banda` or `--candidate elide` for only that comparison with stock. Pass `--previous dist/upstream-01/results.json` and use a fresh output directory for a trend report. Use `--cache` for verified project tarballs and `--repository-cache` for Bazel's shared download cache.
 
+### Maven downloads
+
+The untimed fetch prefers [pkg.st](https://pkg.st/) for Maven Central. The [downloader configuration](../../bazel/maven-downloader.cfg) keeps the original Central URL as a fallback. Compiler protobuf JARs retain their pinned SHA-256 values.
+
+Guice and Closure Compiler also resolve dependencies through Coursier. Those rules derive repository URLs from cache paths. [The fetch helper](pkgst.py) runs the project’s own Coursier command against pkg.st, stages the files under the declared Central repository in the trial’s temporary cache and reruns the original resolution. It preserves dependency versions, exclusions and checksum requirements. The temporary launcher is replaced by a link to the original Java executable before timing. Neither project needs edits for the mirror. All timed builds disable repository downloads.
+
 ## Compare the Cosmo launcher
 
 Use a [verified Preview 7 bundle](../banda/cosmo) and the native release for the host. The example uses macOS ARM64. On Linux AMD64 use the `linux-x86_64` payload.

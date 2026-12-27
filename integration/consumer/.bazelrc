@@ -1,5 +1,6 @@
 # This fixture is an independent Bzlmod root. Share the RBE settings and the
 # developer's credential without requiring changes in any external consumer.
 import %workspace%/../../.bazelrc
+common --downloader_config=../../bazel/maven-downloader.cfg
 build --workspace_status_command=../../tools/workspace_status.sh
 try-import %workspace%/../../user.bazelrc

@@ -218,6 +218,7 @@ def metadata(args):
                 name: digest(ROOT / "tools/upstream" / name)
                 for name in (
                     "runner.py",
+                    "pkgst.py",
                     "metrics.py",
                     "invoke",
                     "stack.py",
@@ -225,6 +226,7 @@ def metadata(args):
                     "kotlin.py",
                     "native.py",
                     "../bench_metrics.py",
+                    "../../bazel/maven-downloader.cfg",
                 )
             },
             "host": {

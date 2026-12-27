@@ -163,6 +163,7 @@ def _workers(package: Path, key: str, kotlin: bool) -> tuple[str, str]:
         source += f"""banda_file(
     name = "{name}",
     urls = [
+        "https://maven.pkg.st/com/google/protobuf/protobuf-java/{version}/{jar}",
         "https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-java/{version}/{jar}",
         "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/{version}/{jar}",
     ],

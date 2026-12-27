@@ -13,6 +13,7 @@ from version import verify_file
 
 HERE = Path(__file__).resolve().parent
 CENTRAL = "https://repo.maven.apache.org/maven2/"
+PKGST = "https://maven.pkg.st/"
 MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
 
 
@@ -68,18 +69,18 @@ def _stage_native(jar, directory, target, thinlto):
 
 
 def pinned_jar(url, digest, jar):
-    """Use the same checksum for both Maven Central endpoints and local reuse."""
+    """Check every copy against the original lock, including local reuse."""
     if jar.exists():
         verify_file(jar, digest, jar.name)
         return
-    # Shared build runners can hit Central's rate limit. Only fall back on
-    # transport errors. A checksum failure on either endpoint is final.
+    # A transport error may try the next source. A checksum failure is final.
     if url.startswith(CENTRAL):
-        try:
-            download(MIRROR + url.removeprefix(CENTRAL), digest, jar)
-            return
-        except subprocess.CalledProcessError:
-            pass
+        for mirror in (PKGST, MIRROR):
+            try:
+                download(mirror + url.removeprefix(CENTRAL), digest, jar)
+                return
+            except subprocess.CalledProcessError:
+                continue
     download(url, digest, jar)
 
 

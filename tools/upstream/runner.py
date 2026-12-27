@@ -16,9 +16,11 @@ from zipfile import ZipFile
 from bench_host import digest
 import kotlin
 import metrics
+import pkgst
 import stack
 
 HERE = Path(__file__).resolve().parent
+DOWNLOADER = HERE.parents[1] / "bazel/maven-downloader.cfg"
 PROJECTS = json.loads((HERE / "projects.json").read_text())
 LANES = ("stock", "banda", "elide")
 
@@ -350,6 +352,7 @@ def trial(args, name, lane, index, *, installed=None):
             f"--local_resources=cpu={args.jobs}",
             "--lockfile_mode=off",
             "--disk_cache=",
+            f"--downloader_config={DOWNLOADER}",
             "--repo_env=ANDROID_SDK_ROOT=",
             "--repo_env=DO_NOT_TRACK=1",
             f"--repo_env=JAVA_HOME={args.jdk}",
@@ -376,9 +379,12 @@ def trial(args, name, lane, index, *, installed=None):
         if args.repository_cache:
             options.append(f"--repository_cache={args.repository_cache}")
         # Batch fetch populates external repositories, never a persistent server.
-        with (folder / "fetch.log").open("wb") as log:
+        with (
+            (folder / "fetch.log").open("wb") as log,
+            pkgst.fetch_flags(work, args.jdk, name) as prefetch,
+        ):
             subprocess.run(
-                [*prefix, "--batch", "fetch", *options, spec["target"]],
+                [*prefix, "--batch", "fetch", *options, *prefetch, spec["target"]],
                 cwd=workspace,
                 env=env,
                 stdout=log,

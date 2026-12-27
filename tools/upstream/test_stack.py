@@ -42,7 +42,14 @@ class StackTest(unittest.TestCase):
         self.assertIn("resident_workers = 1", build)
         self.assertIn("kotlin = False", build)
         for version, sha256 in stack.WORKER_PROTOBUF.items():
-            self.assertIn("protobuf-java-" + version + ".jar", module)
+            path = f"com/google/protobuf/protobuf-java/{version}/protobuf-java-{version}.jar"
+            self.assertLess(
+                module.index("https://maven.pkg.st/" + path),
+                module.index(
+                    "https://maven-central.storage-download.googleapis.com/maven2/"
+                    + path
+                ),
+            )
             self.assertIn(sha256, module)
             self.assertIn(version, build)
         flags = stack.flags(11, elide=True, tuned=True)

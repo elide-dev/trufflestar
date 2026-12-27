@@ -91,15 +91,26 @@ class RpcDependenciesTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "SHA-256 mismatch"):
             rpc.dependencies(self.work, "osx-aarch64", thinlto=True)
 
+    def test_pkgst_serves_central_first(self):
+        target = self.work / "test.jar"
+        with patch.object(rpc, "download") as fetch:
+            rpc.pinned_jar(rpc.CENTRAL + "io/netty/test.jar", "expected", target)
+        fetch.assert_called_once_with(
+            "https://maven.pkg.st/io/netty/test.jar", "expected", target
+        )
+
     def test_central_fallback_preserves_the_lock(self):
         name = "io/netty/test.jar"
         target = self.work / "test.jar"
         failure = subprocess.CalledProcessError(22, "curl")
-        with patch.object(rpc, "download", side_effect=[failure, None]) as fetch:
+        with patch.object(
+            rpc, "download", side_effect=[failure, failure, None]
+        ) as fetch:
             rpc.pinned_jar(rpc.CENTRAL + name, "expected", target)
         self.assertEqual(
             fetch.call_args_list,
             [
+                call(rpc.PKGST + name, "expected", target),
                 call(rpc.MIRROR + name, "expected", target),
                 call(rpc.CENTRAL + name, "expected", target),
             ],
