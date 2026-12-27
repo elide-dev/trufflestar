@@ -81,6 +81,11 @@ section("GraalPy Tokenizer.java", "Copyright (c) 2021, 2026, Oracle and/or its a
 section("Gson 2.15.0", "https://github.com/google/gson/tree/gson-parent-2.15.0",
   "Copyright 2008 Google Inc.", read(join(root, "LICENSE-APACHE")));
 
+section("Bazel Starlark debugger protocol",
+  "https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/starlarkdebug/proto/starlark_debugging.proto",
+  "Copyright 2017 The Bazel Authors. All rights reserved.",
+  "TypeScript bindings generated with protoc-gen-es 2.17.0.", read(join(root, "LICENSE-APACHE")));
+
 // Walk lockfile paths, including nested node_modules and scoped packages.
 // Keep the packages' own third-party notices alongside their licenses.
 const { packages } = json(join(extension, "package-lock.json"));
@@ -89,6 +94,15 @@ for (const [path, pin] of Object.entries(packages)) {
   const dir = join(extension, path);
   const pkg = json(join(dir, "package.json"));
   assert.equal(pkg.version, pin.version, `Run npm ci to restore ${path}`);
+  // The npm tarball carries its licenses in the individual source files.
+  if (pkg.name === "@bufbuild/protobuf") {
+    assert.equal(pkg.version, "2.17.0", "Review Buf and varint license notices");
+    const header = read(join(dir, "dist/cjs/wire/varint.js")).match(/^.*?\n((?:\/\/.*\n)+)/)?.[1];
+    assert(header?.includes("OF THIS SOFTWARE") && header.includes("Copyright 2008 Google Inc."));
+    section(pkg.name + " " + pkg.version, "Copyright 2021-2026 Buf Technologies, Inc.",
+      read(join(root, "LICENSE-APACHE")), header.replace(/^\/\/ ?/gm, ""));
+    continue;
+  }
   const files = readdirSync(dir).sort().filter(name =>
     /^(license|copying|notice|thirdpartynotices)(\..+)?$/i.test(name));
   assert(files.some(name => /^(license|copying)/i.test(name)), `No license for ${path}`);

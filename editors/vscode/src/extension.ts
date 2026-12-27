@@ -1,7 +1,11 @@
 import * as vscode from "vscode";
 import { dirname } from "node:path";
 import { LanguageClient, RevealOutputChannelOn, State, TransportKind } from "vscode-languageclient/node";
-import { Banda } from "./banda";
+import { Banda, folderForCommand } from "./banda";
+import { registerBuildDebugger } from "./debugBuild";
+import { checkWorkspace } from "./health";
+import { registerNavigation, navigationMiddleware } from "./navigation";
+import { registerTesting } from "./testing";
 import { registerLenses } from "./lenses";
 import { canDebug, debugFile, isStarlark, Workbench } from "./workbench";
 import { findJava, serverArgs } from "./runtime";
@@ -20,6 +24,9 @@ export function activate(context: vscode.ExtensionContext) {
     const banda = new Banda(context, output);
     const workbench = new Workbench(context);
     registerLenses(context, banda, failure);
+    registerNavigation(context);
+    registerTesting(context, banda);
+    registerBuildDebugger(context, banda);
     let java: Promise<string> | undefined;
     const runtime = () => java ??= findJava(config().get<string>("javaHome", "")).catch(err => {
         java = undefined;
@@ -53,6 +60,7 @@ export function activate(context: vscode.ExtensionContext) {
                 command: await runtime(), args: serverArgs(jar, "lsp"),
                 transport: TransportKind.stdio, options: { cwd: context.extensionPath }
             }, {
+                middleware: navigationMiddleware,
                 documentSelector: [
                     { language: "starlark", scheme: "file" }, { language: "starlark", scheme: "untitled" },
                     { language: "bazel", scheme: "file" }
@@ -115,12 +123,18 @@ export function activate(context: vscode.ExtensionContext) {
         })
     );
 
-    const actions = ["setup", "restart", "output", "settings", "debug", "selectBanda", "configureBazel",
+    const actions = ["setup", "checkWorkspace", "debugBazel", "restart", "output", "settings", "debug", "selectBanda", "configureBazel",
         "mcp", "build", "test", "tern", "ternBuild"];
     for (const id of actions) {
         subscriptions.push(commands.registerCommand("trufflestar." + id, async () => {
             try {
                 if (id === "setup") return await workbench.pick(folder => banda.mcpRegistered(folder));
+                if (id === "checkWorkspace") {
+                    if (!workspace.workspaceFolders?.length) throw Error("Open a Bazel workspace folder first.");
+                    const folder = await folderForCommand();
+                    if (folder) return await checkWorkspace(folder, banda);
+                    return;
+                }
                 if (id === "output") return output.show();
                 if (id === "settings") {
                     return await commands.executeCommand("workbench.action.openSettings", "@ext:" + context.extension.id);

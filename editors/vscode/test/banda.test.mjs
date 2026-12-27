@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { delimiter, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { setTimeout as wait } from "node:timers/promises";
 import { build } from "esbuild";
 
 let instance = 0;
@@ -10,6 +11,11 @@ async function editor(root, binary) {
   const folder = { uri: { fsPath: root, toString: () => "test-folder" }, name: "test" };
   const state = new Map();
   const settings = new Map([["bazel.executable", "bazel"]]);
+  const listeners = new Set();
+  const end = execution => {
+    for (const listener of listeners) listener({ execution });
+  };
+  const problems = new Map();
   let provider;
   const choices = { approve: false };
   globalThis.testEditor = {
@@ -40,8 +46,27 @@ async function editor(root, binary) {
     ProcessExecution: class {
       constructor(path, args, options) { Object.assign(this, { path, args, options }); }
     },
-    tasks: { executeTask: task => task.execution },
+    Diagnostic: class {
+      constructor(range, message, severity) { Object.assign(this, { range, message, severity }); }
+    },
+    Range: class {
+      constructor(line, column) { Object.assign(this, { line, column }); }
+    },
+    Uri: { file: name => name },
+    DiagnosticSeverity: { Error: 0, Warning: 1 },
+    languages: { createDiagnosticCollection: () => problems },
+    tasks: {
+      onDidEndTask(listener) {
+        listeners.add(listener);
+        return { dispose: () => listeners.delete(listener) };
+      },
+      executeTask(task) {
+        if (!choices.defer) end(task.execution);
+        return task.execution;
+      }
+    },
     ConfigurationTarget: { Workspace: 2 },
+    debug: { startDebugging: async (scope, config) => ({ scope, config }) },
     extensions: { getExtension: id => id === "bazelbuild.vscode-bazel" },
     EventEmitter: class { fire() {} },
     lm: { registerMcpServerDefinitionProvider(_id, next) { provider = next; } },
@@ -56,7 +81,12 @@ async function editor(root, binary) {
       setup(api) {
         api.onResolve({ filter: /^vscode$/ }, () => ({ path: "vscode", namespace: "test" }));
         api.onLoad({ filter: /.*/, namespace: "test" }, () => ({
-          contents: "export const {window, workspace, commands, ConfigurationTarget, extensions, EventEmitter, lm, McpStdioServerDefinition, Task, ProcessExecution, TaskGroup, tasks, env, Uri, ProgressLocation} = globalThis.testEditor;"
+          contents: `export const {
+            window, workspace, commands, ConfigurationTarget, extensions, EventEmitter, lm,
+            McpStdioServerDefinition, Task, ProcessExecution, TaskGroup, tasks, env, Uri,
+            ProgressLocation, languages, Diagnostic, Range, DiagnosticSeverity, debug,
+            DebugAdapterInlineImplementation
+          } = globalThis.testEditor;`
         }));
       }
     }]
@@ -66,8 +96,42 @@ async function editor(root, binary) {
     workspaceState: { get: key => state.get(key), update: async (key, value) => state.set(key, value) },
     subscriptions: []
   }, { appendLine() {} });
-  return { integration, settings, choices, provider, folder };
+  return { integration, settings, choices, provider, folder, problems, end };
 }
+
+test("late task completion cannot replace current problems or report paths outside the workspace", {
+  skip: process.platform === "win32"
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "Banda events "));
+  try {
+    const binary = join(root, "launcher");
+    await writeFile(binary, '#!/bin/sh\necho "bazel 9.4.0-trufflestar.7"\n', { mode: 0o755 });
+    const { integration, choices, settings, problems, end } = await editor(root, binary);
+    settings.set("trufflestar.bandaPath", binary);
+    choices.defer = true;
+    const old = await integration.command("build");
+    const active = await integration.command("test");
+    const events = task => task.args[1].split("--build_event_json_file=")[1];
+    const record = stderr => JSON.stringify({ progress: { stderr } });
+    await writeFile(events(old), record("ERROR: BUILD:1: obsolete"));
+    const line = "ERROR: app/BUILD:12:10: expected name\n";
+    await writeFile(events(active), record(line + line + "WARNING: ../outside:3: skip"));
+    end(active);
+    end(old);
+    for (let i = 0; i < 100 && !problems.size; i++) await wait(20);
+    const file = join(root, "app", "BUILD");
+    assert.deepEqual([...problems.keys()], [file]);
+    assert.equal(problems.get(file).length, 1);
+    const [problem] = problems.get(file);
+    assert.deepEqual([problem.range.line, problem.range.column, problem.message], [11, 9, "expected name"]);
+    const next = await integration.command("build");
+    assert.equal(problems.size, 0);
+    end(next);
+  } finally {
+    delete globalThis.testEditor;
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("Banda selection, Bazel settings and MCP approval remain separate", {
   skip: process.platform === "win32" && !process.env.BANDA_TEST_BINARY
@@ -144,7 +208,7 @@ test("Bazel aliases drive tasks, official settings and Tern without probing duri
     await script(join(root, "bazel"), 'echo workspace >> "$BANDA_TEST_DIR/probes"');
     const linked = join(bin, "linked");
     await symlink(join(root, "bazel"), linked);
-    const { integration, settings, provider, choices } = await editor(root, banda);
+    const { integration, settings, provider, choices, folder } = await editor(root, banda);
     process.env.PATH = [".", root, bin].join(delimiter);
     process.env.BANDA_TEST_DIR = dir;
     choices.approve = true;
@@ -153,10 +217,16 @@ test("Bazel aliases drive tasks, official settings and Tern without probing duri
     assert.equal(await probes(), "");
     const buildTask = await integration.command("build");
     assert.equal(buildTask.path, bazel);
-    assert.deepEqual(buildTask.args, ["build", "//app:target"]);
+    assert.deepEqual([buildTask.args[0], buildTask.args[2]], ["build", "//app:target"]);
+    assert.match(buildTask.args[1], /^--default_override=0:always=--build_event_json_file=/);
     assert.equal(buildTask.options.cwd, root);
     assert.equal(buildTask.options.env, undefined);
     assert.equal(await probes(), bazel + " --version\n");
+    assert.deepEqual(await integration.verified(folder), { path: bazel, version: "9.4.0-trufflestar.7" });
+    const launch = await integration.command("debugBazel", folder);
+    assert.equal(launch.scope, folder);
+    assert.equal(launch.config.type, "trufflestar-build");
+    assert.equal(launch.config.target, "//app:target");
 
     for (const executable of [stock, broken, linked, "./bazel"]) {
       settings.set("bazel.executable", executable);
@@ -205,6 +275,8 @@ test("Bazel aliases drive tasks, official settings and Tern without probing duri
     globalThis.testEditor.workspace.isTrusted = false;
     const last = await probes();
     await assert.rejects(integration.command("build"), /Trust/);
+    assert.equal(await integration.verified(folder), undefined);
+    assert.equal(await integration.bazel(folder), undefined);
     assert.deepEqual(await provider.provideMcpServerDefinitions(), []);
     assert.equal(await probes(), last);
   } finally {

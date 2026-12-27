@@ -38,11 +38,13 @@
     "package": "npm test && vsce package --no-dependencies --no-rewrite-relative-links --out ../../dist/trufflestar.vsix"
   },
   "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
     "vscode-languageclient": "12.0.0"
   },
   "devDependencies": {
     "@types/node": "22.19.11",
     "@types/vscode": "1.102.0",
+    "@vscode/debugprotocol": "1.68.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
@@ -63,7 +65,11 @@
   "activationEvents": [
     "onLanguage:starlark",
     "onLanguage:bazel",
+    "workspaceContains:MODULE.bazel",
+    "workspaceContains:WORKSPACE.bazel",
+    "workspaceContains:WORKSPACE",
     "onDebugResolve:trufflestar",
+    "onDebugResolve:trufflestar-build",
     "onMcpServerDefinitionProvider:trufflestar.banda"
   ],
   "contributes": {
@@ -107,6 +113,18 @@
         "title": "Set Up Editor and Build Tools",
         "category": "TruffleStar",
         "icon": "$(tools)"
+      },
+      {
+        "command": "trufflestar.checkWorkspace",
+        "title": "Check Workspace",
+        "category": "TruffleStar",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "trufflestar.debugBazel",
+        "title": "Debug Build with Banda",
+        "category": "TruffleStar",
+        "icon": "$(debug-alt)"
       },
       {
         "command": "trufflestar.output",
@@ -182,6 +200,11 @@
           "group": "debug@1"
         },
         {
+          "command": "trufflestar.debugBazel",
+          "when": "(resourceLangId == starlark || resourceLangId == bazel) && resourceScheme == file",
+          "group": "debug@2"
+        },
+        {
           "command": "trufflestar.build",
           "when": "(resourceLangId == starlark || resourceLangId == bazel) && resourceScheme == file",
           "group": "debug@2"
@@ -249,6 +272,36 @@
             }
           }
         ]
+      },
+      {
+        "type": "trufflestar-build",
+        "label": "Banda Build",
+        "languages": ["starlark", "bazel"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["target"],
+            "properties": {
+              "target": {
+                "type": "string",
+                "description": "One Bazel target or pattern to build with Banda.",
+                "default": "//:all"
+              },
+              "allowNetworkDebugger": {
+                "type": "boolean",
+                "default": false,
+                "description": "Skip confirmation for this build. Older Banda builds listen on all interfaces without authentication. Only use on a trusted network."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": "Banda: Debug Build",
+            "type": "trufflestar-build",
+            "request": "launch",
+            "target": "//:all"
+          }
+        ]
       }
     ],
     "breakpoints": [
@@ -279,9 +332,19 @@
           "default": true,
           "description": "Run TruffleStar completion, navigation and diagnostics."
         },
+        "trufflestar.testExplorer": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Discover literal *_test and test_suite targets in the Testing view and run them with Banda."
+        },
         "trufflestar.targetCodeLens": {
           "type": "string",
-          "enum": ["auto", "always", "off"],
+          "enum": [
+            "auto",
+            "always",
+            "off"
+          ],
           "enumDescriptions": [
             "Show actions unless the official Bazel extension already supplies CodeLens.",
             "Show TruffleStar actions even alongside the Bazel extension.",

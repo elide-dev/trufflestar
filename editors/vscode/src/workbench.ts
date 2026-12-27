@@ -58,6 +58,7 @@ export class Workbench {
         const add = (command: string, icon: string, label: string, description?: string) =>
             items.push({ command, label: "$(" + icon + ") " + label, description });
 
+        if (workspace.workspaceFolders?.length) add("checkWorkspace", "checklist", "Check Workspace…", "Toolchains and integrations");
         group("Editor");
         if (doc && canDebug(doc)) add("debug", "debug-alt", "Debug Current File", basename(doc.fileName));
         const message = services[this.state][1].replace("Language server ", "");
@@ -68,6 +69,7 @@ export class Workbench {
             group("Banda");
             add("build", "tools", "Build Target…");
             add("test", "beaker", "Test Target…");
+            add("debugBazel", "debug-alt", "Debug Build…", "BUILD and .bzl breakpoints");
             add("ternBuild", "terminal", "Build in Tern…");
             group("Connections");
             add("selectBanda", "file-symlink-file", "Select Banda Executable…", "bazel or banda");

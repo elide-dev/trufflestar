@@ -15,7 +15,7 @@ The catalog prints four filegroups. See the [expected output](#run-standalone), 
 
 ## Use TruffleStar in an editor
 
-The [VS Code extension](editors/vscode) bundles the language server and a Truffle debug adapter. It needs Java 25 or newer. Open a BUILD file, set a breakpoint inside a loaded macro and run **TruffleStar: Debug Current File**. Click **TruffleStar** in the status bar for editor and build actions. [Inline actions](editors/vscode#work-with-build-targets) build, test or copy a target label from a BUILD file. The extension can also use [Banda](https://github.com/elide-dev/banda) for builds, tests, MCP and [Tern dashboards](integration/native/tern).
+The [VS Code extension](editors/vscode) bundles a language server and standalone debugger for Java 25+. Open a BUILD file and click **TruffleStar → Check Workspace**. Follow `load()` aliases to their declarations, complete labels and run individual targets from the Testing view. Use **Debug Current File** for the local evaluator or [Debug Build with Banda](editors/vscode#debug-a-banda-build) for real package loading and analysis. The extension recognizes [Banda](https://github.com/elide-dev/banda) installed as `bazel` and supports build diagnostics, MCP and [Tern dashboards](integration/native/tern).
 
 ### Use the language server directly
 
@@ -168,6 +168,8 @@ bazel test //:starlark_test \
 ```
 
 ## Limits
+
+[Which evaluator runs?](integration/bazel#which-evaluator-runs) Native Banda defaults to TruffleStar for resolved Starlark bodies. The standalone CLI and **Debug Current File** use a separate parser and host. In the [side-by-side probes](integration/bazel/check-features), Banda and stock Bazel 9.4.0 both handled `set`, `print`, `struct`, `depset`, a lambda and an annotated function with experimental type syntax enabled. The standalone package host handled the lambda and rejected the other five.
 
 The standalone evaluator supports arbitrary-precision integers, floats, booleans, None, strings, lists, immutable tuples and dictionaries. It handles arithmetic, comparisons, short-circuit logic, conditionals, loops, lambdas with lexical capture and functions with defaults, keyword-only parameters and argument expansion. Assignments and loops can unpack nested targets. Builtins include `enumerate`, `zip`, `int`, `reversed`, `min`, `max` and stable `sorted` with callable keys. List and dictionary comprehensions accept multiple generators and filters.
 

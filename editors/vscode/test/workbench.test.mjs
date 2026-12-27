@@ -51,6 +51,8 @@ test("the status button and action menu reflect the active file, server and work
   await ui.pick(async () => false);
   assert.ok(options.title.includes(folder.name));
   assert.equal(items.get("debug").description, "BUILD.bazel");
+  assert.match(items.get("debugBazel").label, /Debug Build/);
+  assert.match(items.get("checkWorkspace").label, /Check Workspace/);
   assert.equal(items.get("restart").description, "ready");
   assert.match(items.get("mcp").label, /Enable/);
   assert.deepEqual(executed, [], "dismissing the menu must do nothing");
@@ -68,5 +70,5 @@ test("the status button and action menu reflect the active file, server and work
   open("README.md", "markdown");
   await ui.pick(() => assert.fail("No folder should be inspected"));
   assert.equal(status.visible, false);
-  for (const command of ["mcp", "build", "test", "configureBazel"]) assert.equal(items.has(command), false);
+  for (const command of ["mcp", "build", "test", "configureBazel", "debugBazel", "checkWorkspace"]) assert.equal(items.has(command), false);
 });

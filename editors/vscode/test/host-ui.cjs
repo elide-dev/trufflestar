@@ -54,7 +54,12 @@ exports.run = async function (vscode, folder, until) {
       "#!/bin/sh",
       'if [ "$1" = --version ]; then echo "bazel 9.4.0-trufflestar.7"; exit 0; fi',
       'printf "%s\\n" "$PWD" "$@" >> invocations',
-      '[ "$1" = test ] && exit 3',
+      'events="${2#*--build_event_json_file=}"',
+      'if [ "$1" = test ]; then',
+      '  echo \'{"progress":{"stderr":"ERROR: app/BUILD.bazel:4:5: test failed"}}\' > "$events"',
+      '  exit 3',
+      'fi',
+      'echo \'{"progress":{"stderr":"WARNING: app/BUILD.bazel:3:2: build warning"}}\' > "$events"',
       'exit 0'
     ].join("\n"), { mode: 0o755 });
     await update("bandaPath", bin);
@@ -69,13 +74,20 @@ exports.run = async function (vscode, folder, until) {
     };
     await execute(fresh[0], 0);
     assert.equal(doc.isDirty, false);
+    const problems = () => vscode.languages.getDiagnostics(file).filter(d => d.source === "Banda");
+    await until("build warning", () => problems().some(d => d.message === "build warning"));
     await window.showTextDocument(await workspace.openTextDocument(vscode.Uri.joinPath(folder.uri, "helpers.bzl")));
     await execute(fresh[3], 3);
+    await until("test problem", () => problems().some(d => d.message === "test failed"));
+    assert.equal(problems().length, 1);
+    assert.equal(problems()[0].severity, vscode.DiagnosticSeverity.Error);
+    assert.ok(problems()[0].range.start.isEqual(new vscode.Position(3, 4)));
     const args = (await readFile(join(root, "invocations"), "utf8")).trim().split("\n");
-    assert.equal(args.length, 6);
-    for (const path of [args[0], args[3]]) assert.equal(await realpath(path), await realpath(root));
-    assert.deepEqual([args[1], args[2], args[4], args[5]], ["build", "//app:data", "test", "//app:smoke"]);
-    console.log("Verified saved edits, stale actions, tab changes, task arguments and failure exit codes");
+    assert.equal(args.length, 8);
+    for (const path of [args[0], args[4]]) assert.equal(await realpath(path), await realpath(root));
+    assert.deepEqual([args[1], args[3], args[5], args[7]], ["build", "//app:data", "test", "//app:smoke"]);
+    for (const flag of [args[2], args[6]]) assert.match(flag, /^--default_override=0:always=--build_event_json_file=/);
+    console.log("Verified saved edits, stale actions, task arguments, exit codes and build/test diagnostics");
 
     // A locally supplied native build can run the very same lens offline.
     if (process.env.BANDA_TEST_BINARY) {
@@ -92,9 +104,32 @@ exports.run = async function (vscode, folder, until) {
       ].join("\n"));
       await update("bandaPath", process.env.BANDA_TEST_BINARY);
       await execute(fresh[0], 0);
+      await until("cleared test problem", () => !problems().length);
       const events = (await readFile(join(root, "build.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
       assert.ok(events.some(e => e.id?.targetCompleted?.label === "//app:data" && e.completed?.success));
       console.log("Verified a successful //app:data build with native Banda and real build events");
+
+      const rc = join(root, ".bazelrc");
+      const original = await readFile(rc, "utf8");
+      await writeFile(rc, original.replace("build --build_event_json_file=build.jsonl", ""));
+      const broken = vscode.Uri.file(join(root, "broken", "BUILD.bazel"));
+      await mkdir(join(root, "broken"));
+      await writeFile(broken.fsPath, 'filegroup(name = "broken", srcs = [not_defined])\n');
+      const invalid = await workspace.openTextDocument(broken);
+      await window.showTextDocument(invalid);
+      const lenses = await commands.executeCommand("vscode.executeCodeLensProvider", broken, 10);
+      const action = lenses.find(l => l.command?.tooltip === "Build //broken:broken");
+      assert.ok(action);
+      await run(action);
+      const failure = await until("failed native task", () => completed.shift());
+      assert.ok(failure.exitCode > 0);
+      const problem = await until("real Banda error in Problems", () => vscode.languages.getDiagnostics(broken)
+        .find(d => d.source === "Banda" && d.message.includes("not_defined")));
+      assert.equal(problem.range.start.line, 0);
+      assert.equal(problem.range.start.character, invalid.getText().indexOf("not_defined"));
+      await workspace.fs.delete(broken);
+      await writeFile(rc, original);
+      console.log("Verified native build error navigation in the Problems panel");
     }
   } finally {
     listener.dispose();

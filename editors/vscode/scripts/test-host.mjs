@@ -10,7 +10,8 @@ if (extra.length || (vsix && process.env.TRUFFLESTAR_TEST_EXTENSION)) {
 const desktop = process.platform === "darwin"
   ? "/Applications/Visual Studio Code.app/Contents/MacOS/Code" : "/usr/share/code/code";
 const code = process.env.VSCODE_EXECUTABLE || (existsSync(desktop) ? desktop : "code");
-const tmp = mkdtempSync(join(tmpdir(), "trufflestar host "));
+// Exercise Bazel's raw-byte filenames alongside VS Code's Unicode URIs.
+const tmp = mkdtempSync(join(tmpdir(), process.env.BANDA_TEST_BUILD_DEBUG === "1" ? "trufflestar démo " : "trufflestar host "));
 try {
   const folder = join(tmp, "workspace");
   mkdirSync(folder);
@@ -57,6 +58,14 @@ try {
   }
   if (env.VSCODE_BAZEL_EXTENSION) {
     writeFileSync(join(folder, ".bazelrc"), "startup --max_idle_secs=5\n");
+    // With a real binary, also cover the shared setup offered by
+    // "Use Banda and TruffleStar Language Support" in a disposable workspace.
+    if (env.BANDA_TEST_BINARY) {
+      mkdirSync(join(folder, ".vscode"));
+      writeFileSync(join(folder, ".vscode", "settings.json"), JSON.stringify({
+        "bazel.executable": resolve(env.BANDA_TEST_BINARY), "bazel.languageSupport.enable": false
+      }));
+    }
     args.push("--extensionDevelopmentPath=" + resolve(env.VSCODE_BAZEL_EXTENSION));
   }
   const status = spawnSync(code, [...args, folder], { env, stdio: "inherit", timeout: 90000 });

@@ -135,5 +135,8 @@ exports.run = async function () {
     listener.dispose();
     tracker.dispose();
   }
+  await require("./host-navigation.cjs").run(vscode, folder, until);
   await require("./host-ui.cjs").run(vscode, folder, until);
+  await require("./host-testing.cjs").run(vscode, folder, until);
+  await require("./host-build.cjs").run(vscode, folder, until);
 };

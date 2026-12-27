@@ -2,13 +2,15 @@ import * as vscode from "vscode";
 import { access } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { bandaCandidates, defaultTarget, execute, findTern, verifyBanda } from "./runtime";
+import { debugBuild } from "./debugBuild";
+import { BuildProblems } from "./events";
 import * as tern from "./tern";
 
 type Folder = vscode.WorkspaceFolder;
-const { window, workspace, commands } = vscode;
 const bazelId = "bazelbuild.vscode-bazel";
+const { window, workspace, commands } = vscode;
 
-async function folderForCommand() {
+export async function folderForCommand() {
     const current = window.activeTextEditor?.document.uri;
     return (current && workspace.getWorkspaceFolder(current)) ??
         (workspace.workspaceFolders?.length === 1 ? workspace.workspaceFolders[0] :
@@ -19,13 +21,19 @@ export class Banda {
     private readonly changed = new vscode.EventEmitter<void>();
     private readonly state: vscode.Memento;
     private readonly output: vscode.OutputChannel;
+    private readonly problems: BuildProblems;
 
     constructor(context: vscode.ExtensionContext, output: vscode.OutputChannel) {
         this.state = context.workspaceState;
         this.output = output;
+        this.problems = new BuildProblems(output);
         context.subscriptions.push(
+            this.problems,
             this.changed,
-            workspace.onDidChangeWorkspaceFolders(() => this.changed.fire()),
+            workspace.onDidChangeWorkspaceFolders(event => {
+                for (const folder of event.removed) this.problems.clear(folder);
+                this.changed.fire();
+            }),
             workspace.onDidChangeConfiguration(event => {
                 if (event.affectsConfiguration("trufflestar.bandaPath") ||
                     event.affectsConfiguration("bazel.executable")) this.changed.fire();
@@ -73,15 +81,21 @@ export class Banda {
         return path;
     }
 
-    private async binary(folder: Folder) {
+    async verified(folder: Folder): Promise<{ path: string; version: string } | undefined> {
+        if (!workspace.isTrusted) return;
         for (const path of await this.candidates(folder)) {
             try {
-                await verifyBanda(path, folder.uri.fsPath);
-                return path;
+                return { path, version: await verifyBanda(path, folder.uri.fsPath) };
             } catch (err) {
                 this.output.appendLine(String(err));
             }
         }
+    }
+
+    async bazel(folder: Folder): Promise<string | undefined> {
+        if (!workspace.isTrusted) return;
+        const verified = await this.verified(folder);
+        if (verified) return verified.path;
         const action = await window.showWarningMessage(
             "No working Banda executable was found for " + folder.name + ".", "Select Banda", "Installation guide"
         );
@@ -122,7 +136,7 @@ export class Banda {
             void window.showInformationMessage("Banda MCP registration removed for " + folder.name + ".");
             return;
         }
-        const path = await this.binary(folder);
+        const path = await this.bazel(folder);
         if (!path) return;
         await this.supportsMcp(path, folder.uri.fsPath);
         const choice = await window.showWarningMessage(
@@ -141,7 +155,7 @@ export class Banda {
             await commands.executeCommand("extension.open", bazelId);
             return;
         }
-        const path = await this.binary(folder);
+        const path = await this.bazel(folder);
         if (!path) return;
         const config = workspace.getConfiguration("bazel", folder.uri);
         const multi = !!workspace.workspaceFile;
@@ -191,17 +205,15 @@ export class Banda {
         return cli;
     }
 
-    async command(id: string) {
+    async command(id: string, selected?: Folder) {
         if (!workspace.isTrusted) throw Error("Trust this workspace before running Banda commands.");
         if (id === "tern") return this.setupTern();
         if (!workspace.workspaceFolders?.length) throw Error("Open a Bazel workspace folder first.");
-        const folder = await folderForCommand();
+        const folder = selected ?? (await folderForCommand());
         if (!folder) return;
         if (id === "selectBanda") return this.choose(folder);
         if (id === "configureBazel") return this.configureBazel(folder);
         if (id === "mcp") return this.toggleMcp(folder);
-        const path = await this.binary(folder);
-        if (!path) return;
         const cwd = folder.uri.fsPath;
         const file = window.activeTextEditor?.document.uri.fsPath;
         const directory = file ? dirname(file) : cwd;
@@ -215,11 +227,15 @@ export class Banda {
         }
         const cmd = id === "test" ? "test" : "build";
         const target = await window.showInputBox({
-            title: "Banda " + cmd, prompt: "One Bazel target or pattern", value: suggestion,
+            title: id === "debugBazel" ? "Debug Banda Build" : "Banda " + cmd,
+            prompt: "One Bazel target or pattern", value: suggestion,
             validateInput: value => !value.trim() || /[\r\n\0]/.test(value) || value.trim().startsWith("-")
                 ? "Enter a target, for example //app:all." : undefined
         });
         if (!target) return;
+        if (id === "debugBazel") return debugBuild(folder, target.trim());
+        const path = await this.bazel(folder);
+        if (!path) return;
         if (id === "ternBuild") {
             const cli = await this.setupTern(false, true);
             if (!cli) return;
@@ -231,15 +247,17 @@ export class Banda {
 
     async runTarget(folder: Folder, cmd: "build" | "test", label: string) {
         if (!workspace.isTrusted) return;
-        const path = await this.binary(folder);
+        const path = await this.bazel(folder);
         if (path) return this.task(folder, path, cmd, label);
     }
 
-    private task(folder: Folder, path: string, cmd: "build" | "test", target: string) {
+    private async task(folder: Folder, path: string, cmd: "build" | "test", target: string) {
         const cwd = folder.uri.fsPath;
-        const task = new vscode.Task({ type: "trufflestar", command: cmd, target }, folder,
-            cmd + " " + target, "Banda", new vscode.ProcessExecution(path, [cmd, target], { cwd }));
-        task.group = cmd === "test" ? vscode.TaskGroup.Test : vscode.TaskGroup.Build;
-        return vscode.tasks.executeTask(task);
+        return this.problems.run(folder, args => {
+            const task = new vscode.Task({ type: "trufflestar", command: cmd, target }, folder,
+                cmd + " " + target, "Banda", new vscode.ProcessExecution(path, [cmd, ...args, target], { cwd }));
+            task.group = cmd === "test" ? vscode.TaskGroup.Test : vscode.TaskGroup.Build;
+            return vscode.tasks.executeTask(task);
+        });
     }
 }
