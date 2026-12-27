@@ -63,7 +63,7 @@ use_repo(maven, maven = "trufflestar_maven")
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
-# Only the optional JVM language server needs a JSON transport.
+# Only the optional JVM editor protocols need a JSON transport.
 http_file(
     name = "trufflestar_lsp_gson",
     downloaded_file_path = "gson-2.15.0.jar",

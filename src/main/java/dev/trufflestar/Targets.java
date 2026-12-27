@@ -138,7 +138,8 @@ final class Targets {
             target,
             name -> {
               if (!outer.containsKey(name.id)) {
-                int slot = frame.addSlot(FrameSlotKind.Object, name.id, null);
+                // Lexical temporaries are out of scope at every statement breakpoint.
+                int slot = frame.addSlot(FrameSlotKind.Object, null, null);
                 comprehensionSlots.add(slot);
                 outer.put(name.id, locals.put(name.id, slot));
               }

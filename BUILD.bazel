@@ -156,16 +156,70 @@ java_import(
 )
 
 java_library(
+    name = "editor_transport",
+    srcs = ["src/tooling/java/dev/trufflestar/FramedJson.java"],
+    deps = [":lsp_gson_jar"],
+)
+
+java_library(
     name = "language_server",
     srcs = [
         "src/tooling/java/dev/trufflestar/EditorDocument.java",
         "src/tooling/java/dev/trufflestar/LanguageServer.java",
     ],
     deps = [
+        ":editor_transport",
         ":lsp_gson_jar",
         ":pegparser",
         ":starlark",
         "@maven//:org_graalvm_truffle_truffle_api",
+    ],
+)
+
+java_plugin(
+    name = "debug_registration",
+    processor_class = "com.oracle.truffle.dsl.processor.InstrumentRegistrationProcessor",
+    deps = ["@maven//:org_graalvm_truffle_truffle_dsl_processor"],
+)
+
+java_library(
+    name = "debug_adapter",
+    srcs = [
+        "src/tooling/java/dev/trufflestar/DebugAdapter.java",
+        "src/tooling/java/dev/trufflestar/DebugInstrument.java",
+    ],
+    plugins = [":debug_registration"],
+    deps = [
+        ":editor_transport",
+        ":lsp_gson_jar",
+        ":starlark",
+        "@maven//:org_graalvm_polyglot_polyglot",
+        "@maven//:org_graalvm_truffle_truffle_api",
+    ],
+)
+
+# The extension launches either entry point from this deploy JAR.
+java_binary(
+    name = "trufflestar_dap",
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    main_class = "dev.trufflestar.DebugAdapter",
+    runtime_deps = [
+        ":debug_adapter",
+        ":language_server",
+    ],
+)
+
+java_test(
+    name = "dap_test",
+    size = "small",
+    srcs = ["src/tooling/test/dev/trufflestar/DebugAdapterTest.java"],
+    jvm_flags = TRUFFLE_JVM_FLAGS,
+    test_class = "dev.trufflestar.DebugAdapterTest",
+    deps = [
+        ":debug_adapter",
+        ":editor_transport",
+        ":lsp_gson_jar",
+        "@maven//:junit_junit",
     ],
 )
 

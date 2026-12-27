@@ -33,7 +33,7 @@ public final class PackageHost implements StarlarkEngine.Host {
   private final Map<String, ModuleSource> sources = new LinkedHashMap<>();
   private List<String> files;
 
-  private PackageHost(Path workspace, String packageName) throws IOException {
+  PackageHost(Path workspace, String packageName) throws IOException {
     this.workspace = workspace.toRealPath();
     directory = packageDirectory(packageName);
   }
