@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- TruffleStar now runs all Starlark in Banda and the JVM overlay. Builds exclude Bazel’s interpreter. Legacy workspace and extension selectors are ignored. Use a separate stock Bazel binary for comparisons.
+- The editor uses Elide 1.7.0-rc.4 for frozen npm installs and bundling. The upstream compiler benchmarks use the same release.
+
 ## Bazel 9.4.0 Preview 8
 
 [Install Banda](https://github.com/elide-dev/banda#install-preview-8) · [Native builds](integration/native) · [Run the benchmarks](tools/upstream)

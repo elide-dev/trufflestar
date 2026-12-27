@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
 class Items extends Map {
   constructor(parent) { super(); this.parent = parent; }
@@ -19,20 +19,6 @@ function token() {
   };
 }
 
-const bundle = await build({
-  entryPoints: ["src/testing.ts"], bundle: true, write: false, platform: "node", format: "esm",
-  plugins: [{
-    name: "test-controller",
-    setup(api) {
-      api.onResolve({ filter: /^(vscode|\.\/bep|node:child_process)$/ }, ({ path }) => ({ path, namespace: "mock" }));
-      api.onLoad({ filter: /.*/, namespace: "mock" }, () => ({
-        contents: "export const { workspace, tests, TestRunProfileKind, Range, Location, TestMessage, watchBuildEvents, spawn, execFile } = globalThis.controllerFixture;"
-      }));
-    }
-  }]
-});
-
-let instance = 0;
 async function editor() {
   const uri = fsPath => ({ scheme: "file", fsPath, toString: () => fsPath });
   const folder = { name: "demo", uri: uri(resolve("project with spaces")) };
@@ -65,7 +51,7 @@ async function editor() {
     findFiles: async () => [file],
     fs: { readFile: async () => Buffer.from('py_test(name="fast")\nfilegroup(name="data")\ntest_suite(name="all_tests")') }
   };
-  const fixture = globalThis.controllerFixture = {
+  const fixture = {
     workspace, tests: { createTestController: () => controller }, TestRunProfileKind: { Run: 2 },
     Range: class { constructor(line) { this.line = line; } },
     Location: class { constructor(uri, range) { Object.assign(this, { uri, range }); } },
@@ -87,8 +73,9 @@ async function editor() {
       return child;
     }
   };
-  const { registerTesting } = await import("data:text/javascript;base64," +
-    Buffer.from(bundle.outputFiles[0].contents).toString("base64") + "#" + ++instance);
+  const { registerTesting } = load("src/testing.ts", {
+    vscode: fixture, "./bep": fixture, "node:child_process": fixture
+  });
   registerTesting({ subscriptions: [] }, { bazel: async () => "verified path" });
   await controller.resolveHandler();
   const group = controller.items.get(file.toString());

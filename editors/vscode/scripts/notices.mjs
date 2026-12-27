@@ -1,9 +1,10 @@
-// Run after npm ci and bazel build --config=local //:trufflestar_dap.
-// Bazel verifies the archive and JAR pins. npm ci verifies package-lock.json.
+// Run after elide install --ecosystems npm --frozen and bazel build --config=local //:trufflestar_dap.
+// Bazel verifies the archive and JAR pins. Elide verifies package-lock.json.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { createRequire } from "node:module";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const extension = fileURLToPath(new URL("../", import.meta.url));
@@ -86,14 +87,37 @@ section("Bazel Starlark debugger protocol",
   "Copyright 2017 The Bazel Authors. All rights reserved.",
   "TypeScript bindings generated with protoc-gen-es 2.17.0.", read(join(root, "LICENSE-APACHE")));
 
-// Walk lockfile paths, including nested node_modules and scoped packages.
-// Keep the packages' own third-party notices alongside their licenses.
+// Elide links each package to its own dependencies. Follow Node's lookup
+// order from the actual importer, then check every production lock entry.
+const installed = new Map();
+function collect(dir) {
+  const manifest = join(dir, "package.json");
+  const lookup = createRequire(manifest);
+  for (const name of Object.keys(json(manifest).dependencies ?? {})) {
+    const parent = lookup.resolve.paths(name)?.find(path =>
+      (path === join(dir, "node_modules") || dir.startsWith(path + sep)) &&
+      existsSync(join(path, name, "package.json")));
+    assert(parent, `Missing dependency ${name} from ${dir}`);
+    const child = realpathSync(join(parent, name));
+    const pkg = json(join(child, "package.json"));
+    assert.equal(pkg.name, name);
+    const key = name + "@" + pkg.version;
+    if (installed.has(key)) continue;
+    installed.set(key, child);
+    collect(child);
+  }
+}
+collect(extension);
 const { packages } = json(join(extension, "package-lock.json"));
+const production = new Set();
 for (const [path, pin] of Object.entries(packages)) {
   if (!path || pin.dev) continue;
-  const dir = join(extension, path);
+  const key = path.split("node_modules/").at(-1) + "@" + pin.version;
+  const dir = installed.get(key);
+  assert(dir, `Run elide install --ecosystems npm --frozen to restore ${key}`);
+  if (production.has(key)) continue;
+  production.add(key);
   const pkg = json(join(dir, "package.json"));
-  assert.equal(pkg.version, pin.version, `Run npm ci to restore ${path}`);
   // The npm tarball carries its licenses in the individual source files.
   if (pkg.name === "@bufbuild/protobuf") {
     assert.equal(pkg.version, "2.17.0", "Review Buf and varint license notices");
@@ -109,5 +133,6 @@ for (const [path, pin] of Object.entries(packages)) {
   section(`${pkg.name} ${pkg.version} (${pin.license})`, ...files.map(file => read(join(dir, file))));
 }
 
+assert.deepEqual(new Set(installed.keys()), production, "Unexpected production dependency");
 mkdirSync(join(extension, "out"), { recursive: true });
 writeFileSync(join(extension, "out/ThirdPartyNotices.txt"), sections.join("\n\n") + "\n");

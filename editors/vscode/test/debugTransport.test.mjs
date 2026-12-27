@@ -4,20 +4,10 @@ import { createServer } from "node:net";
 import { test } from "node:test";
 import { create } from "@bufbuild/protobuf";
 import { sizeDelimitedDecodeStream, sizeDelimitedEncode } from "@bufbuild/protobuf/wire";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
-const bundle = await build({
-  stdin: {
-    contents: `
-      export { DebugTransport, availablePort } from "./src/debugTransport";
-      export { DebugRequestSchema, DebugEventSchema } from "./src/starlark_debugging_pb";
-    `,
-    resolveDir: process.cwd()
-  },
-  platform: "node", format: "esm", bundle: true, write: false
-});
-const { DebugTransport, availablePort, DebugRequestSchema, DebugEventSchema } =
-  await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+const { DebugTransport, availablePort } = load("src/debugTransport.ts");
+const { DebugRequestSchema, DebugEventSchema } = load("src/starlark_debugging_pb.ts");
 
 const options = { timeout: 5000 };
 const start = { case: "startDebugging", value: {} };

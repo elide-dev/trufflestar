@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
 test("the status button and action menu reflect the active file, server and workspace", async t => {
   let changed, options, items, selection;
@@ -18,22 +18,9 @@ test("the status button and action menu reflect the active file, server and work
   const folder = { name: "catalog" };
   const workspace = { workspaceFolders: [folder], getWorkspaceFolder: () => workspace.workspaceFolders[0] };
   const commands = { executeCommand: id => executed.push(id) };
-  globalThis.testWorkbench = { commands, window, workspace };
-  t.after(() => { delete globalThis.testWorkbench; });
-  const result = await build({
-    entryPoints: ["src/workbench.ts"], bundle: true, write: false, format: "esm", platform: "node",
-    plugins: [{
-      name: "editor",
-      setup(api) {
-        api.onResolve({ filter: /^vscode$/ }, () => ({ path: "editor", namespace: "stub" }));
-        api.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
-          contents: `export const { commands, window, workspace } = globalThis.testWorkbench;
-            export const StatusBarAlignment = { Right: 2 }, QuickPickItemKind = { Separator: -1 };`
-        }));
-      }
-    }]
+  const { Workbench } = load("src/workbench.ts", {
+    vscode: { commands, window, workspace, StatusBarAlignment: { Right: 2 }, QuickPickItemKind: { Separator: -1 } }
   });
-  const { Workbench } = await import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].contents).toString("base64"));
   const ui = new Workbench({ subscriptions: [] });
   const open = (fileName, languageId) => {
     window.activeTextEditor = { document: { languageId, fileName, uri: { fsPath: fileName, scheme: "file" } } };

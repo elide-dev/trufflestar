@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Install just the pinned Elide CLI and web component for VSIX development."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import platform
+import subprocess
+import tempfile
+
+
+def install(destination):
+    pins = json.loads(Path(__file__).with_name("elide-release.json").read_text())
+    system = {"Darwin": "macos", "Linux": "linux"}.get(platform.system())
+    arch = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "amd64"}.get(
+        platform.machine().lower()
+    )
+    host = f"{system}_{arch}"
+    if host not in pins["archives"]:
+        raise SystemExit(
+            f"No pinned Elide distribution for {platform.system()} {platform.machine()}"
+        )
+    release = pins["version"]
+    base = f"https://github.com/elide-dev/elide/releases/download/v{release}"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists() and (
+        not destination.is_dir() or any(destination.iterdir())
+    ):
+        launcher = destination / "bin/elide"
+        if launcher.is_file() and version(destination) == release:
+            return
+        raise SystemExit(f"Provide an empty destination for Elide {release}")
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        stage = Path(tmp) / "stage"
+        home = stage / "home"
+        home.mkdir(parents=True)
+        for part in ("base", "web"):
+            archive = Path(tmp) / f"elide.{part}.{system}-{arch}.tgz"
+            subprocess.run(
+                [
+                    "curl",
+                    "-fsSL",
+                    "--retry",
+                    "3",
+                    "-o",
+                    archive,
+                    f"{base}/{archive.name}",
+                ],
+                check=True,
+            )
+            digest = hashlib.sha256()
+            with archive.open("rb") as file:
+                for block in iter(lambda: file.read(1 << 20), b""):
+                    digest.update(block)
+            if digest.hexdigest() != pins["archives"][host][part]:
+                raise SystemExit(f"SHA-256 mismatch for {archive.name}")
+            subprocess.run(["tar", "-xzf", archive, "-C", home], check=True)
+        # Expose only Elide. The minimal distribution's JVM wrappers must
+        # never shadow the JDK that runs Bazel and the VS Code host tests.
+        (stage / "bin").mkdir()
+        (stage / "bin/elide").symlink_to("../home/bin/elide")
+        if version(stage) != release:
+            raise SystemExit(f"Expected Elide {release}")
+        stage.rename(destination)
+
+
+def version(root):
+    out = subprocess.check_output([root / "bin/elide", "--version"], text=True)
+    return out.strip().split("+", 1)[0]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    install(parser.parse_args().destination.resolve())

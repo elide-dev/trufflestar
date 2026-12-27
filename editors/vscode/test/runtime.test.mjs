@@ -3,18 +3,14 @@ import { readFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
 // Test the actual TypeScript without loading an editor or touching any user profile.
-async function load(source, define = {}) {
-  const bundle = await build({ entryPoints: [source], platform: "node", format: "esm", bundle: true, write: false, define });
-  return import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
-}
-const runtime = await load("src/runtime.ts");
-const tern = await load("src/tern.ts");
+const runtime = load("src/runtime.ts");
+const tern = load("src/tern.ts");
 
 test("Windows discovery accepts bazel and bazel.exe and keeps the configured path first", async () => {
-  const windows = await load("src/runtime.ts", { "process.platform": '"win32"' });
+  const windows = load("src/runtime.ts", {}, { "process.platform": '"win32"' });
   const dir = await mkdtemp(join(tmpdir(), "Banda discovery "));
   const previous = process.env.PATH;
   try {

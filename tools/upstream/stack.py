@@ -8,18 +8,16 @@ import platform
 import shutil
 import subprocess
 
-# v0.7.0 predates elide_java_toolchain. Pin the source archive and the
-# compiler releases independently (the extension itself only knows rc.2).
-RULES = "b597d600ccdcdf442e12ff70f67da2102cfd4cb9"
-RULES_SHA256 = "194a7685cb2a3fc1d16ed677f0e9c5303063106efa71758488d90bfd40f95156"
-ELIDE = "1.7.0-rc.3"
+# v0.7.0 predates elide_java_toolchain. Pin the adapter with JNI header support
+# and record the compiler archive checksums separately in each run.
+RULES = "091d8906e7869c6ebd4e8ebb7fa43405a929babf"
+RULES_SHA256 = "05291a221e5596802b9cc7c50251aa243e7e350b5bc475baaa7950084a78b093"
+_RELEASE = json.loads(
+    (Path(__file__).resolve().parents[1] / "elide-release.json").read_text()
+)
+ELIDE = _RELEASE["version"]
 JVM_EXTERNAL = "7.3"
-ARCHIVES = {
-    "linux_amd64": "c99938b7e4dcca92a4294e3daa265625d16a97d222bcd388843412930875b103",
-    # TruffleData's MODULE imports the Linux ARM64 repository too.
-    "linux_arm64": "731d7a0d270a412f613e79d7fa95b97d85b7f1623a1e1a1d03f3e2f269b0aaae",
-    "macos_arm64": "c73f678f8f9d8ad8fdfc16b19f7f5882253e1ed6318fecc890bb7b077ddaf76e",
-}
+ARCHIVES = {host: pins["full"] for host, pins in _RELEASE["archives"].items()}
 WORKER_PROTOBUF = {
     "4.36.2": "0773e72eaf375e1285df330575bfec5bda5da674d544d0e142a17f89c8f754da",
     "4.37.1": "fd095d0dfc1823c6278def082433c7d644def7518d81f033f13592b1e3c143b3",
@@ -61,6 +59,7 @@ def _module(source: str) -> str:
         # The pinned TruffleCEL and TruffleData snapshots already import the
         # extension. Preserve their use_repo lists and all unrelated overrides.
         start = 'archive_override(\n    module_name = "rules_elide",'
+        # Match the original snapshot exactly. The overlay always installs ELIDE.
         existing = 'elide.install(version = "1.7.0-rc.2")'
         if (
             source.count(start) != 1

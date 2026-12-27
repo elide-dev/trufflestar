@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
-const bundle = await build({
-  entryPoints: ["src/targets.ts"], platform: "node", format: "esm", bundle: true, write: false
-});
-const { targets } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+const { targets } = load("src/targets.ts");
 
 test("literal targets in multiline calls include rules, macros, native rules and suites", () => {
   const text = [

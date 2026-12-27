@@ -4,9 +4,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node
 import { delimiter, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
-let instance = 0;
 async function editor(root, binary) {
   const folder = { uri: { fsPath: root, toString: () => "test-folder" }, name: "test" };
   const state = new Map();
@@ -74,24 +73,7 @@ async function editor(root, binary) {
       constructor(label, command, args, env) { Object.assign(this, { label, command, args, env }); }
     }
   };
-  const bundle = await build({
-    entryPoints: ["src/banda.ts"], bundle: true, write: false, platform: "node", format: "esm",
-    plugins: [{
-      name: "test-editor",
-      setup(api) {
-        api.onResolve({ filter: /^vscode$/ }, () => ({ path: "vscode", namespace: "test" }));
-        api.onLoad({ filter: /.*/, namespace: "test" }, () => ({
-          contents: `export const {
-            window, workspace, commands, ConfigurationTarget, extensions, EventEmitter, lm,
-            McpStdioServerDefinition, Task, ProcessExecution, TaskGroup, tasks, env, Uri,
-            ProgressLocation, languages, Diagnostic, Range, DiagnosticSeverity, debug,
-            DebugAdapterInlineImplementation
-          } = globalThis.testEditor;`
-        }));
-      }
-    }]
-  });
-  const { Banda } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64") + "#" + ++instance);
+  const { Banda } = load("src/banda.ts", { vscode: globalThis.testEditor });
   const integration = new Banda({
     workspaceState: { get: key => state.get(key), update: async (key, value) => state.set(key, value) },
     subscriptions: []

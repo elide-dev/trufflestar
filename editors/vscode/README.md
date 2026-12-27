@@ -117,22 +117,24 @@ Invoking a Banda command checks `--version` in the trusted workspace so version 
 
 ## Build and test
 
-From the repository root, with Bazelisk installed as `bazel` and Node.js 22+ available, run the following commands.
+Use Bazelisk as `bazel`, Node.js 22+, a JDK 25 and [Elide 1.7.0-rc.4](https://github.com/elide-dev/elide/releases/tag/v1.7.0-rc.4) with the web component. From the repository root, run the following commands. Skip the first two lines if you already have this Elide release on your path.
 
 ```sh
+tools/setup-elide-web dist/editor-elide
+export PATH="$PWD/dist/editor-elide/bin:$PATH"
 cd editors/vscode
-npm ci --ignore-scripts
-npm run package
-npm run test:host -- ../../dist/trufflestar.vsix
+elide install --ecosystems npm --frozen
+elide run package
+node scripts/test-host.mjs ../../dist/trufflestar.vsix
 ```
 
-The package command checks TypeScript, builds the combined Java server JAR with Bazel, bundles the extension and third-party notices, runs tests and writes `dist/trufflestar.vsix` at the repository root. The host test extracts the VSIX into a temporary profile and verifies the loaded extension path. It checks live language features, recovery after disabling and re-enabling the server, breakpoints inside loaded files, stepping, locals, cancellation and a second debug session. It also checks cross-file definitions, label completion, inline actions and Test Explorer discovery. On POSIX hosts a test executable verifies task arguments, event diagnostics, exit codes and reruns.
+Elide installs the frozen npm graph and bundles both the extension and the test fixtures. Node runs the VS Code host tests against the packaged files. The package command checks TypeScript, builds the combined Java server JAR with Bazel, bundles the extension and third-party notices, runs tests and writes `dist/trufflestar.vsix` at the repository root. The host test extracts the VSIX into a temporary profile and verifies the loaded extension path. It checks live language features, recovery after disabling and re-enabling the server, breakpoints inside loaded files, stepping, locals, cancellation and a second debug session. It also checks cross-file definitions, label completion, inline actions and Test Explorer discovery. On POSIX hosts a test executable verifies task arguments, event diagnostics, exit codes and reruns.
 
 - Omit the VSIX argument to test the local development bundle.
 - Set `BANDA_TEST_BINARY` to an absolute native Banda path to also build an offline filegroup through CodeLens and check its build event.
 - Set `BANDA_TEST_BUILD_DEBUG=1` with `BANDA_TEST_BINARY` to exercise a real build breakpoint, frames, locals and stepping. This starts the experimental network debugger without an interactive prompt. Use a trusted environment.
 - Set `VSCODE_BAZEL_EXTENSION` to an installed Bazel extension directory to test both extensions together. With `BANDA_TEST_BINARY`, the temporary workspace configures the official extension to use that binary and TruffleStar to own language support.
-- Set `VSCODE_EXECUTABLE` to the desktop executable when needed. On headless Linux, use `xvfb-run -a npm run test:host -- ../../dist/trufflestar.vsix`.
+- Set `VSCODE_EXECUTABLE` to the desktop executable when needed. On headless Linux, use `xvfb-run -a node scripts/test-host.mjs ../../dist/trufflestar.vsix`.
 
 Compatibility CI packages the VSIX and runs the Linux desktop check on editor, server and build input changes. The repository's `tools/verify` also runs the JVM protocol suites.
 

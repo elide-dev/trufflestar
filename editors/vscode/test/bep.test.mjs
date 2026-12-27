@@ -4,13 +4,9 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
-const bundle = await build({
-  entryPoints: ["src/bep.ts"], platform: "node", format: "esm", bundle: true, write: false
-});
-const { BuildEvents, watchBuildEvents } = await import("data:text/javascript;base64," +
-  Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+const { BuildEvents, watchBuildEvents } = load("src/bep.ts");
 
 const progress = stderr => JSON.stringify({ progress: { stderr } });
 const summary = JSON.stringify({

@@ -1,0 +1,20 @@
+{
+  "version": "1.7.0-rc.4",
+  "archives": {
+    "linux_amd64": {
+      "full": "691a100f9c6c4895bae43cb77e223ed9b89b74501784a18c32bbedbb6ecca08d",
+      "base": "54cdc40c629f97e9d3dc9e978b05aa2274a5b334e62944964001468871d350ac",
+      "web": "1ed5f6769d376b30662bee74f022a77914acf2c4604261e186c93d71fb31372c"
+    },
+    "linux_arm64": {
+      "full": "1b1653e4e10cd73b04f7a6b5d8b7e2f4184b7b5c4bdfba47e63ad07923e7d7b8",
+      "base": "9ac6137bf2dc246281d1ab1e1353cc5a051833c73d3f629d098aeffd44b69c74",
+      "web": "184c7229c20f52a148ecc83ba033c621510081723589c6b5013797862d97798a"
+    },
+    "macos_arm64": {
+      "full": "f6c8e9758f881b24f5590da377f5ce7abda8710eafcc0b40fa60e568be4ecf7c",
+      "base": "afea792ea474f312aa970f5bf215a20d4f2ea50a8c9b7147becfb4b6dfbc274d",
+      "web": "21c5d1958908132390582a70ba5440071b7112fbf77d2a54249869f9f24a2c0b"
+    }
+  }
+}

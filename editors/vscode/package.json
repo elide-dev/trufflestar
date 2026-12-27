@@ -33,9 +33,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
-    "test": "npm run check && npm run build && node --test test/*.test.mjs",
-    "test:host": "node scripts/test-host.mjs",
-    "package": "npm test && vsce package --no-dependencies --no-rewrite-relative-links --out ../../dist/trufflestar.vsix"
+    "test": "elide run check && elide run build && node --test test/*.test.mjs",
+    "package": "elide run test && vsce package --no-dependencies --no-rewrite-relative-links --out ../../dist/trufflestar.vsix"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
@@ -46,7 +45,6 @@
     "@types/vscode": "1.102.0",
     "@vscode/debugprotocol": "1.68.0",
     "@vscode/vsce": "4.1.1",
-    "esbuild": "0.28.2",
     "typescript": "5.9.3"
   },
   "files": [
@@ -220,10 +218,7 @@
       {
         "type": "trufflestar",
         "label": "TruffleStar",
-        "languages": [
-          "starlark",
-          "bazel"
-        ],
+        "languages": ["starlark", "bazel"],
         "configurationAttributes": {
           "launch": {
             "required": [

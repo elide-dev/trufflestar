@@ -10,8 +10,8 @@ import stack
 
 PACKAGE = "banda_upstream_kotlin"
 
-# Elide 1.7.0-rc.3 rejects Dagger's 2.1 language and API levels. Give all
-# three lanes the lowest common version, retaining Dagger's JVM target.
+# Pin the same language and API versions in all three lanes, retaining
+# Dagger's JVM target across compiler releases.
 VERSION = "2.2"
 JVM_TARGET = "1.8"
 

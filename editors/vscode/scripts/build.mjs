@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { bundle } from "./elide.mjs";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -16,9 +16,5 @@ await copyFile(root + "bazel-bin/" + jar, "out/servers.jar");
 for (const file of ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE"]) {
   await copyFile(root + file, file);
 }
-await build({
-  entryPoints: ["src/extension.ts"], bundle: true, outfile: "out/extension.cjs",
-  external: ["vscode"], platform: "node", target: "node20", format: "cjs",
-  legalComments: "inline", minify: true
-});
+bundle("src/extension.ts", "out", { external: ["vscode"], minify: true });
 await import("./notices.mjs");

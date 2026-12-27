@@ -1,22 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
 // No environment probes, real extensions or host settings in these tests.
-const bundle = await build({
-  entryPoints: ["src/health.ts"], bundle: true, write: false, platform: "node", format: "esm",
-  plugins: [{
-    name: "health-fixture",
-    setup(api) {
-      api.onResolve({ filter: /^(vscode|\.\/tern|\.\/runtime)$/ }, ({ path }) => ({ path, namespace: "fixture" }));
-      api.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
-        contents: "export const {workspace, window, extensions, commands, Uri, FileType, ProgressLocation, findJava, findTern, installed, nodeForTern} = globalThis.health;"
-      }));
-    }
-  }]
-});
-
-let instance = 0;
 async function fixture() {
   const folder = { uri: { scheme: "file", fsPath: "/demo" }, name: "example" };
   const calls = [], probes = [];
@@ -48,7 +34,7 @@ async function fixture() {
       get: (key, fallback) => state.config[key] ?? fallback, inspect: key => state.scopes[key]
     })
   };
-  globalThis.health = {
+  const mocks = {
     workspace, ProgressLocation: { Window: 1 }, FileType: { File: 1 }, Uri: { joinPath: (_uri, name) => name },
     extensions: { getExtension: id => state.official && id === "bazelbuild.vscode-bazel" },
     window: {
@@ -59,8 +45,9 @@ async function fixture() {
     findJava: probe("java", () => "/jdk/bin/java"), findTern: probe("tern", () => "/tools/tern"),
     installed: probe("plugin", () => state.plugin), nodeForTern: probe("node", () => "/tools/node")
   };
-  const { checkWorkspace } = await import("data:text/javascript;base64," +
-    Buffer.from(bundle.outputFiles[0].contents).toString("base64") + "#" + ++instance);
+  const { checkWorkspace } = load("src/health.ts", {
+    vscode: mocks, "./runtime": mocks, "./tern": mocks
+  });
   state.run = () => checkWorkspace(folder, banda);
   state.row = name => state.items.find(item => item.label.includes(name));
   return state;

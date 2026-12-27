@@ -105,7 +105,7 @@ class StackTest(unittest.TestCase):
         self.assertTrue(module.startswith(original))
         self.assertIn(stack.RULES, module)
         self.assertIn(stack.ELIDE, module)
-        self.assertIn("sha256-yZk4t+TcypKkKU49qiZWJdFql9IivNOIhDQSkwh1sQM=", module)
+        self.assertIn("sha256-aRoQD5xsSJW65Dy3fiI+2bibdFAXhKGMMrvtu27MoI0=", module)
         build = self.build.read_text()
         self.assertIn("@elide_linux_amd64//:elide", build)
         self.assertIn('target_version = "8"', build)

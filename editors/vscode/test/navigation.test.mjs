@@ -3,33 +3,19 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { build } from "esbuild";
+import { load } from "./module.mjs";
 
-const bundle = await build({
-  entryPoints: ["src/navigation.ts"], bundle: true, write: false, platform: "node", format: "esm",
-  plugins: [{
-    name: "test-editor",
-    setup(api) {
-      api.onResolve({ filter: /^vscode$/ }, () => ({ path: "vscode", namespace: "test" }));
-      api.onLoad({ filter: /.*/, namespace: "test" }, () => ({
-        contents: `
-          export const workspace = { textDocuments: [], isTrusted: true, getConfiguration: () => ({ get: () => true }) };
-          export const Uri = { file: fsPath => ({ fsPath, scheme: "file", toString: () => fsPath }) };
-          export const languages = { registerCompletionItemProvider: (_, p, trigger) => ({ ...p, trigger }) };
-          export const Position = class { constructor(line, character) { Object.assign(this, {line, character}); } };
-          export const Range = class { constructor(start, end) { Object.assign(this, {start, end}); } };
-          export const Location = class { constructor(uri, position) { this.uri = uri; this.range = new Range(position, position); } };
-          export const CompletionItem = class { constructor(label) { this.label = label; } };
-          export const CompletionItemKind = { Reference: 17 };
-          globalThis.navEditor = { workspace, Uri };
-        `
-      }));
-    }
-  }]
+const workspace = { textDocuments: [], isTrusted: true, getConfiguration: () => ({ get: () => true }) };
+const Uri = { file: fsPath => ({ fsPath, scheme: "file", toString: () => fsPath }) };
+const languages = { registerCompletionItemProvider: (_, p, trigger) => ({ ...p, trigger }) };
+const Position = class { constructor(line, character) { Object.assign(this, {line, character}); } };
+const Range = class { constructor(start, end) { Object.assign(this, {start, end}); } };
+const Location = class { constructor(uri, position) { this.uri = uri; this.range = new Range(position, position); } };
+const CompletionItem = class { constructor(label) { this.label = label; } };
+const CompletionItemKind = { Reference: 17 };
+const { navigationMiddleware, registerNavigation } = load("src/navigation.ts", {
+  vscode: { workspace, Uri, languages, Position, Range, Location, CompletionItem, CompletionItemKind }
 });
-const { navigationMiddleware, registerNavigation } =
-  await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
-const { workspace, Uri } = globalThis.navEditor;
 const subscriptions = [];
 registerNavigation({ subscriptions });
 const [provider] = subscriptions;

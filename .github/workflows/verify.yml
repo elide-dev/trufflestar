@@ -77,7 +77,7 @@ jobs:
           # Always ship the VSIX. Only start a desktop for changes to the
           # package, bundled language/debug servers, fixtures or build inputs.
           if [[ "$BASE" == HEAD ]] || ! git diff --quiet "$BASE" HEAD -- \
-              editors/vscode src/main src/tooling examples/catalog examples/macros \
+              editors/vscode tools/elide-release.json tools/setup-elide-web src/main src/tooling examples/catalog examples/macros \
               .github/workflows/verify.yml .bazelignore .bazelrc .bazelversion \
               BUILD.bazel MODULE.bazel MODULE.bazel.lock maven_install.json \
               mx.bzl native.bzl pegparser.patch bazel tools/workspace_status.sh \
@@ -92,8 +92,10 @@ jobs:
       - name: Build and test the VS Code extension
         working-directory: editors/vscode
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run package
+          ../../tools/setup-elide-web "$RUNNER_TEMP/editor-elide"
+          export PATH="$RUNNER_TEMP/editor-elide/bin:$PATH"
+          elide install --ecosystems npm --frozen
+          elide run package
       - name: Save the installable extension
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -142,7 +144,7 @@ jobs:
             https://update.code.visualstudio.com/1.151.1/linux-x64/stable
           echo "c1deb877948ed2fc6245ed022871e965c75111387ca7a379006008d5386e8255  $RUNNER_TEMP/editor.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/editor.tar.gz" -C "$RUNNER_TEMP"
-          xvfb-run -a npm run test:host -- "$RUNNER_TEMP/package/trufflestar.vsix"
+          xvfb-run -a node scripts/test-host.mjs "$RUNNER_TEMP/package/trufflestar.vsix"
 
   code-scanning:
     needs: verify
