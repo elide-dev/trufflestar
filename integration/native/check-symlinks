@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Exercise Bazel 9.4.0's top-level execroot symlinks offline on macOS or Linux."""
+
+import argparse
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def check_link(link, target):
+    # Resolving either side would hide dangling links and noncanonical targets.
+    if not link.is_symlink() or os.readlink(link) != str(target):
+        actual = os.readlink(link) if link.is_symlink() else "not a symlink"
+        raise SystemExit(f"{link}: expected link to {target}, got {actual}")
+
+
+def check(binary, root, expect_reuse):
+    workspace = root / "workspace"
+    workspace.mkdir()
+    output = root / "output"
+    execroot = output / "execroot/_main"
+    outside = root / "outside"
+    (outside / "child").mkdir(parents=True)
+    sentinel = outside / "input.txt"
+    sentinel.write_text("untouched")
+
+    # Local native platform and an internal template action need no toolchains.
+    tools = root / "tools"
+    tools.mkdir()
+    (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
+    policy = root / "offline"
+    policy.write_text("block *\n")
+    (workspace / "MODULE.bazel").write_text('module(name = "symlinks")\n')
+    (workspace / "BUILD.bazel").write_text(
+        'load(":probe.bzl", "probe")\n'
+        'platform(name = "platform")\n'
+        'probe(name = "probe", src = "input.txt", out = "output.txt")\n'
+    )
+    (workspace / "probe.bzl").write_text(
+        """\
+def _emit(ctx):
+    ctx.actions.expand_template(
+        template = ctx.file.src,
+        output = ctx.outputs.out,
+        substitutions = {"@value@": "result"},
+    )
+
+probe = rule(implementation = _emit, attrs = {
+    "src": attr.label(allow_single_file = True),
+    "out": attr.output(),
+})
+"""
+    )
+    source = workspace / "input.txt"
+    source.write_text("@value@ initial")
+    (workspace / "directory").mkdir()
+    (workspace / "redirect").symlink_to(outside / "child")
+    (workspace / "dangling").symlink_to(root / "absent")
+    (workspace / "remove.txt").touch()
+    (workspace / "bazel-ignored").touch()
+
+    def run(*args):
+        result = subprocess.run(
+            [
+                binary,
+                "--ignore_all_rc_files",
+                f"--output_user_root={root / 'root'}",
+                f"--output_base={output}",
+                "--max_idle_secs=60",
+                *args,
+            ],
+            cwd=workspace,
+            text=True,
+            capture_output=True,
+            timeout=120,
+        )
+        if result.returncode:
+            raise SystemExit(result.stderr + result.stdout)
+
+    def build(expected):
+        run(
+            "build",
+            "--jobs=2",
+            "--noshow_progress",
+            "--disk_cache=",
+            "--lockfile_mode=off",
+            "--repository_disable_download",
+            f"--downloader_config={policy}",
+            f"--override_repository=bazel_tools={tools}",
+            "--incompatible_autoload_externally=",
+            "--host_platform=//:platform",
+            "--platforms=//:platform",
+            "//:probe",
+        )
+        for target in workspace.iterdir():
+            if not target.name.startswith("bazel-"):
+                check_link(execroot / target.name, target)
+        if os.path.lexists(execroot / "bazel-ignored"):
+            raise SystemExit("Planted a reserved workspace entry")
+        if (workspace / "bazel-bin/output.txt").read_text() != f"result {expected}":
+            raise SystemExit("Unexpected template output")
+        if sentinel.read_text() != "untouched":
+            raise SystemExit("Modified a symlink target outside the workspace")
+
+    try:
+        build("initial")
+        with ExitStack() as handles:
+            pinned = {}
+            if expect_reuse:
+                # Holding the links themselves open prevents inode recycling.
+                flags = (
+                    os.O_SYMLINK
+                    if hasattr(os, "O_SYMLINK")
+                    else os.O_PATH | os.O_NOFOLLOW
+                )
+                for name in ("input.txt", "directory", "dangling"):
+                    link = execroot / name
+                    fd = os.open(link, flags)
+                    handles.callback(os.close, fd)
+                    pinned[link] = fd
+            build("initial")
+            for link, fd in pinned.items():
+                if not os.path.samestat(os.fstat(fd), link.lstat()):
+                    raise SystemExit(f"Unchanged build replaced {link}")
+
+        source.write_text("@value@ edited")
+        build("edited")
+
+        # "redirect/.." normalizes away lexically but points outside the workspace.
+        # A normalized comparison would incorrectly accept this link to the sentinel.
+        for name, target in (
+            ("input.txt", workspace / "redirect/../input.txt"),
+            ("directory", outside),
+            ("probe.bzl", root / "missing"),
+        ):
+            link = execroot / name
+            link.unlink()
+            link.symlink_to(target)
+        (execroot / "BUILD.bazel").unlink()
+        (execroot / "MODULE.bazel").unlink()
+        (execroot / "MODULE.bazel").mkdir()
+        (execroot / "MODULE.bazel/nested").symlink_to(outside)
+        (execroot / "redirect").unlink()
+        (execroot / "redirect").write_text("stale")
+        (execroot / "stray-link").symlink_to(outside)
+        (execroot / "stray-file").touch()
+        (execroot / "stray-dir").mkdir()
+        (execroot / "stray-dir/nested").symlink_to(outside)
+        (execroot / "bazel-keep").write_text("reserved")
+        (workspace / "remove.txt").unlink()
+        (workspace / "added.txt").touch()
+        source.write_text("@value@ repaired")
+        build("repaired")
+        for name in ("remove.txt", "stray-link", "stray-file", "stray-dir"):
+            if os.path.lexists(execroot / name):
+                raise SystemExit(f"Stale entry survived: {name}")
+        if (execroot / "bazel-keep").read_text() != "reserved":
+            raise SystemExit("Modified a reserved execroot entry")
+    finally:
+        run("shutdown")
+    suffix = " and reuse" if expect_reuse else ""
+    print(f"Execroot symlinks passed creation, edits, repair{suffix} checks")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument(
+        "--expect-reuse",
+        action="store_true",
+        help="Require stable link identity on an unchanged build",
+    )
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ts-symlinks-") as tmp:
+        check(args.binary.resolve(strict=True), Path(tmp).resolve(), args.expect_reuse)

@@ -191,6 +191,7 @@ def main():
     )
     run("integration/native/check-project-options", binary)
     if not WINDOWS:
+        run("integration/native/check-symlinks", "--expect-reuse", binary)
         # These fixtures require an executable shell script and a POSIX sandbox.
         run("integration/native/check-arguments", binary)
         run("integration/native/worker/check", binary)

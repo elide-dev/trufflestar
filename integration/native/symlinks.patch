@@ -1,0 +1,73 @@
+--- a/src/main/java/com/google/devtools/build/lib/buildtool/SymlinkForest.java
++++ b/src/main/java/com/google/devtools/build/lib/buildtool/SymlinkForest.java
+@@ -28,6 +28,7 @@
+ import com.google.devtools.build.lib.cmdline.PackageIdentifier;
+ import com.google.devtools.build.lib.cmdline.RepositoryName;
+ import com.google.devtools.build.lib.concurrent.ThreadSafety.ThreadSafe;
++import com.google.devtools.build.lib.unix.UnixFileSystem;
+ import com.google.devtools.build.lib.util.AbruptExitException;
+ import com.google.devtools.build.lib.vfs.Path;
+ import com.google.devtools.build.lib.vfs.PathFragment;
+@@ -388,9 +389,6 @@
+       IgnoredSubdirectories ignoredPaths,
+       boolean siblingRepositoryLayout)
+       throws IOException {
+-    deleteTreesBelowNotPrefixed(execroot, prefix);
+-    deleteSiblingRepositorySymlinks(siblingRepositoryLayout, execroot);
+-
+     Map<String, List<Path>> symlinkBaseNameToTargets = new HashMap<>();
+     Set<String> potentiallyConflictingBaseNamesLowercase = new HashSet<>();
+     for (Path target : sourceRoot.getDirectoryEntries()) {
+@@ -398,7 +396,34 @@
+       symlinkBaseNameToTargets
+           .computeIfAbsent(baseNameLowercase, x -> new ArrayList<>())
+           .add(target);
++    }
++
++    // Only the Unix implementation guarantees an unnormalized readlink result.
++    // Validate the actual directory on each build, including after interrupted commands.
++    if (execroot.getFileSystem() instanceof UnixFileSystem
++        && Boolean.parseBoolean(System.getProperty("trufflestar.reuseSymlinks", "true"))) {
++      for (Path link : execroot.getDirectoryEntries()) {
++        String name = link.getBaseName();
++        if (name.startsWith(prefix)) {
++          continue;
++        }
++        String key = Ascii.toLowerCase(name);
++        List<Path> targets = symlinkBaseNameToTargets.get(key);
++        if (targets != null && targets.size() == 1) {
++          Path target = targets.get(0);
++          if (name.equals(target.getBaseName())
++              && symlinkShouldBePlanted(prefix, ignoredPaths, siblingRepositoryLayout, name, target)
++              && hasExactTarget(link, target)) {
++            symlinkBaseNameToTargets.remove(key);
++            continue;
++          }
++        }
++        link.deleteTree();
++      }
++    } else {
++      deleteTreesBelowNotPrefixed(execroot, prefix);
+     }
++    deleteSiblingRepositorySymlinks(siblingRepositoryLayout, execroot);
+
+     for (Entry<String, List<Path>> entry : symlinkBaseNameToTargets.entrySet()) {
+       var baseNameLowercase = entry.getKey();
+@@ -419,6 +444,17 @@
+     return ImmutableSet.copyOf(potentiallyConflictingBaseNamesLowercase);
+   }
+
++  private static boolean hasExactTarget(Path link, Path target) {
++    try {
++      // A normalized comparison could accept a symlink containing a missing component and "..".
++      return target.getPathString().equals(link.readSymbolicLinkRaw());
++    } catch (IOException e) {
++      // A non-link or unreadable entry still needs the usual delete and recreate. Let failures
++      // from those operations propagate.
++      return false;
++    }
++  }
++
+   static boolean symlinkShouldBePlanted(
+       String prefix, boolean siblingRepositoryLayout, String baseName, Path target) {
+     return symlinkShouldBePlanted(

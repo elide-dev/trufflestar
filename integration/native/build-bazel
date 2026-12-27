@@ -53,6 +53,7 @@ def extract(archive, fork, *, bemo=False):
         BRIDGE / "resolved.patch",
         HERE / "server.patch",
         HERE / "project-options.patch",
+        *([] if WINDOWS else [HERE / "symlinks.patch"]),
         HERE / "client.patch",
         *([HERE / "bemo.patch"] if bemo else []),
     ):
@@ -140,7 +141,7 @@ def image_options(
     *, instrument=False, profile=None, obfuscate=False, profiling=False, g1=False
 ):
     if g1:
-        # Elide .16 requires platform-bound virtual threads with G1 and the JIT.
+        # Elide .17 requires platform-bound virtual threads with G1 and the JIT.
         flags = ["--gc=G1"]
     else:
         # Require continuations explicitly so incompatible production builds fail.
@@ -155,9 +156,8 @@ def image_options(
             flags.append("-R:TLABSize=32768")
     flags.append("-H:+LazyDeoptimization")
     if sys.platform == "linux":
-        # elide-dev/graal#363: first compilation can run on a virtual thread.
-        # Keep compressed graphs and deopt data in the mapped image until the
-        # Linux outlined-data loader can use StackValue safely on that path.
+        # Keep the tested Linux layout until the fix for elide-dev/graal#363
+        # passes first compilation on a virtual thread in both Linux builds.
         flags.append("-H:-OutlineHeapBlobs")
     # Target a portable CPU floor even on newer developers' machines.
     cpu = platform.machine().lower()
@@ -210,6 +210,8 @@ def compile_server(
     sources = (
         [HERE / "MuslBazel.java", lib / "jni/JniLoader.java"] if static_musl else []
     )
+    if not WINDOWS:
+        sources.append(lib / "buildtool/SymlinkForest.java")
     if rpc.classifier(static_musl):
         sources.append(HERE / "BemoTransport.java")
         if bemo_root:
@@ -239,7 +241,8 @@ def compile_server(
         lib / "server/GrpcServerImpl.java",
         lib / "buildtool/BuildTool.java",
         lib / "buildtool/AnalysisPhaseRunner.java",
-        fork / "src/main/java/com/google/devtools/common/options/OptionsParserImpl.java",
+        fork
+        / "src/main/java/com/google/devtools/common/options/OptionsParserImpl.java",
         *sources,
         BRIDGE / "BazelBuildEvaluator.java",
         BRIDGE / "TruffleEvaluator.java",

@@ -117,6 +117,7 @@ def read_pairs(current, reverse=None):
         other = json.loads(reverse.read_text())
         keys = ("revision", "bazel", "os", "arch", "cpu", "kernel", "schedule")
         hashes = first["sha256"]
+        opposite = {"native": "baseline", "baseline": "native", None: None}
         sizes = first.get("tlab_kib")
         swapped_sizes = (
             {"native": sizes["baseline"], "baseline": sizes["native"]}
@@ -127,13 +128,15 @@ def read_pairs(current, reverse=None):
             peer != "baseline"
             or other.get("diagnostic")
             or other.get("trace_gc") != first.get("trace_gc")
+            or first.get("replant_symlinks") not in opposite
+            or other.get("replant_symlinks") != opposite[first.get("replant_symlinks")]
             or other.get("tlab_kib") != swapped_sizes
             or any(first[key] != other[key] for key in keys)
             or other["sha256"]
             != {**hashes, "baseline": hashes["native"], "native": hashes["baseline"]}
         ):
             raise ValueError(
-                "Expected the same host and fixture with swapped native binaries and TLAB settings"
+                "Expected the same host and fixture with swapped native binaries, symlink and TLAB settings"
             )
         trials.append(other)
     counts = set()

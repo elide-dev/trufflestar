@@ -370,6 +370,11 @@ if __name__ == "__main__":
         action="store_true",
         help="count Shenandoah GC events during paired native builds from the daemon log",
     )
+    parser.add_argument(
+        "--replant-symlinks",
+        choices=("native", "baseline"),
+        help="disable Unix execroot link reuse on one side of a paired Banda run",
+    )
     for side in ("native", "baseline"):
         parser.add_argument(
             f"--{side}-tlab-kib",
@@ -391,6 +396,8 @@ if __name__ == "__main__":
         )
     if options.trace_gc and not (options.paired and options.baseline_native):
         parser.error("--trace-gc requires --paired with --baseline-native")
+    if options.replant_symlinks and not (options.paired and options.baseline_native):
+        parser.error("--replant-symlinks requires --paired with --baseline-native")
     for size in (options.native_tlab_kib, options.baseline_tlab_kib):
         if size is not None and (
             size <= 0 or not options.paired or not options.baseline_native

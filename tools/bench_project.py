@@ -192,6 +192,12 @@ def benchmark(work, args, stock_binary):
         for mode, startup in variants.items():
             if mode != "stock":
                 startup.append("--host_jvm_args=-XX:+PrintGC")
+    if args.replant_symlinks:
+        report["replant_symlinks"] = args.replant_symlinks
+        for mode, startup in variants.items():
+            side = "baseline" if mode.startswith("baseline") else "native"
+            if mode != "stock" and side == args.replant_symlinks:
+                startup.append("--host_jvm_args=-Dtrufflestar.reuseSymlinks=false")
     if args.native_tlab_kib or args.baseline_tlab_kib:
         report["tlab_kib"] = {
             "native": args.native_tlab_kib,
