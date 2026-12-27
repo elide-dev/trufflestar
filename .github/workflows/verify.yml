@@ -35,24 +35,16 @@ jobs:
         shell: bash
         run: |
           test "$(cat .bazelversion)" = 9.4.0
+          integration/native/prefetch-rules
           cd "$RUNNER_TEMP"
-          mkdir -p bin distdir
+          mkdir -p bin
           curl -fsSL --retry 3 -o bin/bazel \
             https://releases.bazel.build/9.4.0/release/bazel-9.4.0-linux-x86_64
-          for release in bazelbuild/6.6 bazel-contrib/6.7; do
-            version=${release#*/}
-            file="rules_jvm_external-$version.tar.gz"
-            curl -fsSL --retry 3 -o "distdir/$file" \
-              "https://mirror.bazel.build/github.com/${release%/*}/rules_jvm_external/releases/download/$version/$file"
-          done
           sha256sum --check <<'EOF_CHECK'
           f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685  bin/bazel
-          3afe5195069bd379373528899c03a3072f568d33bd96fe037bd43b1f590535e7  distdir/rules_jvm_external-6.6.tar.gz
-          a1e351607f04fed296ba33c4977d3fe2a615ed50df7896676b67aac993c53c18  distdir/rules_jvm_external-6.7.tar.gz
           EOF_CHECK
           chmod +x bin/bazel
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          printf 'common --distdir=%s/distdir\n' "$RUNNER_TEMP" >> "$HOME/.bazelrc"
       - name: Check compatibility against the base commit
         id: compatibility
         shell: bash

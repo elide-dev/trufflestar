@@ -4,21 +4,21 @@
 
 **TruffleStar is an open-source Starlark runtime for GraalVM Truffle.** Step through a macro in VS Code, embed the evaluator in Java or run it across a Bazel workspace with [Banda](https://github.com/elide-dev/banda).
 
-[Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) · [Contribute](CONTRIBUTING.md) · [Preview 8 release notes](CHANGELOG.md) · [Experimental features and limits](#limits)
+[Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) · [Contribute](CONTRIBUTING.md) · [Preview 9 release notes](CHANGELOG.md) · [Experimental features and limits](#limits)
 
 ## Quick start
 
 | What you want to do | Where to start |
 | --- | --- |
 | Edit Starlark and debug macros | [Install the VS Code extension](#use-trufflestar-in-an-editor) with Java 25+ |
-| Build and test a Bazel workspace | [Install Banda Preview 8](#try-it-inside-bazel) for Bazel 9.4.0 |
+| Build and test a Bazel workspace | [Install Banda Preview 9](#try-it-inside-bazel) for Bazel 9.4.0 |
 | Explore a workspace from another tool | [Connect an MCP client](#connect-an-mcp-client) or [open a Tern dashboard](#use-tern) |
 | Run Starlark in your own application | [Embed the Java library](#embed-the-engine) or [run the standalone CLI](#run-standalone) |
 
 Try the [catalog](examples/catalog/BUILD.bazel) with [Bazelisk](https://github.com/bazelbuild/bazelisk) installed as `bazel`. Bazel downloads the pinned JDK. This example runs locally without a GraalVM installation or remote build account.
 
 ```sh
-git clone --depth 1 --branch v9.4.0-trufflestar.8 https://github.com/elide-dev/trufflestar.git
+git clone --depth 1 --branch v9.4.0-trufflestar.9 https://github.com/elide-dev/trufflestar.git
 cd trufflestar
 bazel --nohome_rc run --config=local //:trufflestar -- --package . examples/catalog
 ```
@@ -29,7 +29,7 @@ To run the tests locally, use `bazel --nohome_rc test --config=local //...`. See
 
 ## Use TruffleStar in an editor
 
-Download [TruffleStar 0.1.0 for VS Code](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.8/trufflestar-0.1.0.vsix) and run `code --install-extension trufflestar-0.1.0.vsix` from the download directory. Use VS Code 1.102+ and Java 25+ on the extension host. The [extension](editors/vscode) bundles the language server and standalone debugger. Both work without Bazel.
+Download [TruffleStar 0.1.1 for VS Code](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.9/trufflestar-0.1.1.vsix) and run `code --install-extension trufflestar-0.1.1.vsix` from the download directory. Use VS Code 1.102+ and Java 25+ on the extension host. The [extension](editors/vscode) bundles the language server and standalone debugger. Both work without Bazel.
 
 1. Open the TruffleStar checkout as a trusted folder. Set a breakpoint on `if not docs:` in [catalog.bzl](examples/macros/catalog.bzl).
 2. Switch to [examples/catalog/BUILD.bazel](examples/catalog/BUILD.bazel) and choose **TruffleStar: Debug Current File**. Inspect `paths` and `docs`, then step back to the BUILD caller.
@@ -54,21 +54,21 @@ The [LSP 3.17](https://microsoft.github.io/language-server-protocol/specificatio
 
 ## Try it inside Bazel
 
-[Banda Preview 8](https://github.com/elide-dev/banda#install-preview-8) runs a native Bazel 9.4.0 server on Apple silicon and Linux ARM64 or x86-64. The server needs no JVM installation. Your build actions can still require a JDK or other toolchains.
+[Banda Preview 9](https://github.com/elide-dev/banda#install-preview-9) runs a native Bazel 9.4.0 server on Apple silicon and Linux ARM64 or x86-64. The server needs no JVM installation. Your build actions can still require a JDK or other toolchains.
 
 For **Bazelisk**, keep `.bazelversion` at `9.4.0` and set these keys in the workspace’s `.bazeliskrc`. Remove any conflicting `BAZELISK_BASE_URL`. The separate cache keeps stock Bazel and earlier previews apart.
 
 ```ini
-BAZELISK_HOME=~/.cache/bazelisk-banda/trufflestar.8
-BAZELISK_FORMAT_URL=https://github.com/elide-dev/banda/releases/download/v%v-trufflestar.8/bazel-%v-trufflestar-native-%o-%m
+BAZELISK_HOME=~/.cache/bazelisk-banda/trufflestar.9
+BAZELISK_FORMAT_URL=https://github.com/elide-dev/banda/releases/download/v%v-trufflestar.9/bazel-%v-trufflestar-native-%o-%m
 ```
 
-This selects glibc on Linux. You can also [install through mise](https://github.com/elide-dev/banda#mise), use the [Rhun installer](https://github.com/elide-dev/banda#rhun) for automatic host selection or [verify a direct download](https://github.com/elide-dev/banda/blob/v9.4.0-trufflestar.8/releases/README.md#check-an-individual-download). The [Banda GitHub Action](https://github.com/elide-dev/banda#github-actions) uses Rhun and adds the native executable to PATH for subsequent steps.
+This selects glibc on Linux. You can also [install through mise](https://github.com/elide-dev/banda#mise), use the [Rhun installer](https://github.com/elide-dev/banda#rhun) for automatic host selection or [verify a direct download](https://github.com/elide-dev/banda/blob/v9.4.0-trufflestar.9/releases/README.md#check-an-individual-download). The [Banda GitHub Action](https://github.com/elide-dev/banda#github-actions) uses Rhun and adds the native executable to PATH for subsequent steps.
 
 In the TruffleStar checkout, try the same catalog through Bazel.
 
 ```sh
-bazel --version                     # bazel 9.4.0-trufflestar.8
+bazel --version                     # bazel 9.4.0-trufflestar.9
 bazel query //examples/catalog:all
 bazel build //examples/catalog:manual
 ```
@@ -78,7 +78,7 @@ If you installed the binary as `banda`, use that name in place of `bazel`. If yo
 For GitHub Actions, add the [Banda setup step](https://github.com/elide-dev/banda#github-actions) before your first Bazel command. The signed Rhun installer selects and verifies the native executable.
 
 ```yaml
-- uses: elide-dev/banda@97f8d110c4d88e981ca3c0cb7d75881baa22a33a # v9.4.0-trufflestar.8
+- uses: elide-dev/banda@v9.4.0-trufflestar.9
 - run: bazel --version
 ```
 
@@ -104,6 +104,8 @@ With Node.js 22+ and the [Bazel plugin](integration/native/tern#set-up-once) ins
 
 ### Compare builds
 
+The measurements below use the published Preview 8 binaries.
+
 **155 MiB of post-GC server RSS for Banda versus 355 MiB for stock Bazel 9.4.0.** In nine trials of a small C++ build on a dedicated Linux x86-64 host, peak RSS was 328 versus 365 MiB. The first build took 476 versus 1,930 ms. The unchanged build took 14.2 versus 81.9 ms.
 
 <picture>
@@ -117,17 +119,17 @@ Only the Bazel server contributes to RSS. Both servers receive the same collecti
 
 ### How Banda runs Starlark
 
-**TruffleStar is the only Starlark evaluator in builds from this source tree.** The [native server and JVM overlay](integration/bazel#which-evaluator-runs) run BUILD files, extensions, repository rules, module files, analysis callbacks and `cquery` formatters on TruffleStar. Bazel supplies the parser, resolver, argument binder and host APIs. Skyframe owns caching and invalidation.
+**TruffleStar is the only Starlark evaluator in Banda Preview 9.** The [native server and JVM overlay](integration/bazel#which-evaluator-runs) run BUILD files, extensions, repository rules, module files, analysis callbacks and `cquery` formatters on TruffleStar. Bazel supplies the parser, resolver, argument binder and host APIs. Skyframe owns caching and invalidation.
 
 To see which functions run, put `--host_jvm_args=-Dtrufflestar.trace=true` before the command. A cache hit can skip evaluation. To compare against Bazel’s interpreter, run an upstream Bazel binary in a separate output base.
 
 The optional `--host_jvm_args=-Dtrufflestar.package=//examples/catalog` switches one BUILD file to TruffleStar’s standalone PEG frontend. Its loaded modules and all other packages continue through [TruffleStar’s resolved nodes](integration/bazel/TruffleEvaluator.java). The [constrained context](integration/bazel/sandbox.md) applies only to that BUILD file.
 
-[Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel#which-evaluator-runs) still includes an evaluator switch. Current builds ignore the old `trufflestar.workspace` and `trufflestar.bzl` properties.
+[Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel#which-evaluator-runs) still includes an evaluator switch. Preview 9 ignores the old `trufflestar.workspace` and `trufflestar.bzl` properties.
 
 ### What ships in Banda
 
-| Component | Role in Preview 8 |
+| Component | Role in Preview 9 |
 | --- | --- |
 | [TruffleStar](integration/bazel#which-evaluator-runs) | Executes resolved Starlark statements and expressions directly. Truffle compiles hot functions to machine code. |
 | [Elide’s GraalVM fork 25.7.0-elide.17](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) | Builds the profile-guided Native Image server with Shenandoah, virtual threads and the Truffle JIT. |

@@ -1,13 +1,16 @@
 # Release notes
 
-## Unreleased
+## Bazel 9.4.0 Preview 9
+
+[Install Banda](https://github.com/elide-dev/banda#install-preview-9) · [Download the VS Code extension](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.9/trufflestar-0.1.1.vsix) · [Compare the evaluators](integration/bazel#which-evaluator-runs)
 
 - TruffleStar now runs all Starlark in Banda and the JVM overlay. Builds exclude Bazel’s interpreter. Legacy workspace and extension selectors are ignored. Use a separate stock Bazel binary for comparisons.
-- The editor uses Elide 1.7.0-rc.4 for frozen npm installs and bundling. The upstream compiler benchmarks use the same release.
+- TruffleStar 0.1.1 for VS Code uses Elide 1.7.0-rc.4 for frozen npm installs and bundling. The upstream compiler benchmarks use the same release.
+- The root project compiles Java with Elide on Apple silicon and Linux x86-64 and ARM64. Downstream Bazel modules retain their own toolchains.
 
 ## Bazel 9.4.0 Preview 8
 
-[Install Banda](https://github.com/elide-dev/banda#install-preview-8) · [Native builds](integration/native) · [Run the benchmarks](tools/upstream)
+[Install Banda](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.8#install-preview-8) · [Native builds](integration/native) · [Run the benchmarks](tools/upstream)
 
 - **Less compiler work during workspace loading.** Banda now waits for a first-tier Truffle compilation threshold of 5,000 in workspace and `.bzl` mode. Skyframe often reuses the result before the macro runs again. To compare with Preview 7, set `--host_jvm_args=-Dpolyglot.engine.FirstTierCompilationThreshold=400` before the command.
 - **Better code for hot conditionals.** TruffleStar keeps the two branches of `if` statements and conditional expressions separate during compilation. The [JIT test](tools/check-jit) requires optimized machine code and checks the result.
