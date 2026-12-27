@@ -1,4 +1,17 @@
-# Banda Preview 7 daemon memory
+# Banda daemon memory
+
+## Linux after Preview 7
+
+On the Linux benchmark runner, the [source build at `8ae6747`](https://github.com/elide-dev/trufflestar/actions/runs/52146453273/job/161253958202) used less server memory than stock Bazel on the small C++ fixture. The [nine trials per configuration](candidate-linux.json) ran on an AMD Ryzen Threadripper PRO 9965WX. This fixture was used for PGO training. The [ten-target study on a development Mac](../upstream/candidate-m5.md) uses separate upstream projects.
+
+| Build | Bazel 9.4.0 | Candidate | Stock RSS | Candidate RSS | Stock instructions | Candidate instructions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 1,927.03 ms | 456.98 ms | 346.26 MiB | 328.02 MiB | 41,691 M | 4,127 M |
+| Unchanged | 83.81 ms | 13.24 ms | 366.51 MiB | 328.38 MiB | 2,040 M | 93 M |
+
+Times are client-to-exit medians. RSS and user instructions are medians for the Bazel server alone. Linux counts instructions from counter attachment. The candidate's nine unchanged builds took 11.94–17.60 ms. The control with the built-in evaluator had a 1,066 ms outlier. The candidate keeps Preview 7's version label but has a different digest and a [later first tier](../../README.md#daemon-memory).
+
+## Preview 7 development on macOS
 
 **Median server RSS fell from 597 to 268 MiB** on a held-out TruffleCEL target. The tuned daemon stayed below 276 MiB across two runs of 60 edit cycles each. Median client-to-exit time fell from 39.4 to 38.0 ms. These are local macOS ARM64 development builds. For the published binaries, see [Preview 7 on the Mac and Linux CI runners](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
 

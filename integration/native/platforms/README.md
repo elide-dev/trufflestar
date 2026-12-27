@@ -54,12 +54,12 @@ These manual runs passed the optimized EE build with fresh PGO and ThinLTO, [pac
 
 | Bazel source | Host | TruffleStar | Workflow run | `bazel-native` SHA-256 |
 | --- | --- | --- | --- | --- |
-| [7.7.3](https://github.com/bazelbuild/bazel/commit/90ec89d47183f40dc9c320e4a53a3b5a4a52dc69) | Linux AMD64 glibc | [c759f2a](https://github.com/elide-dev/trufflestar/commit/c759f2a364d5a37478d5da2ea0bba140e8c08853) | [52145059091](https://github.com/elide-dev/trufflestar/actions/runs/52145059091) | `200e5e98a3346b822395ed925900e14ed57611210409056f3930f52849099922` |
-| [8.9.0](https://github.com/bazelbuild/bazel/commit/b8ba1a3e027f566d2b22b9a51d2f946cadc9830d) | Linux AMD64 glibc | [7e3090d](https://github.com/elide-dev/trufflestar/commit/7e3090d19f3f36a6cfcf18d9c1bc2fb67094839f) | [52143359528](https://github.com/elide-dev/trufflestar/actions/runs/52143359528) | `b1db709633eb19ed677993b94cd4302805027ce3f76d5e4c5627df211961a941` |
+| [7.7.3](https://github.com/bazelbuild/bazel/commit/90ec89d47183f40dc9c320e4a53a3b5a4a52dc69) | Linux AMD64 glibc | [dc7216f](https://github.com/elide-dev/trufflestar/commit/dc7216f6d4371debaae51f34a7cc3b9869aea1f5) | [52149361490](https://github.com/elide-dev/trufflestar/actions/runs/52149361490) | `f0c69ac7d7c076cb7db517794deb976a05bf3525bfe5bebed0e19eb734bc49d2` |
+| [8.9.0](https://github.com/bazelbuild/bazel/commit/b8ba1a3e027f566d2b22b9a51d2f946cadc9830d) | Linux AMD64 glibc | [dc7216f](https://github.com/elide-dev/trufflestar/commit/dc7216f6d4371debaae51f34a7cc3b9869aea1f5) | [52149364595](https://github.com/elide-dev/trufflestar/actions/runs/52149364595) | `12207b8f0cbb63e2e0e359d6d67754c369f144e1c05a8588470d548edefeab29` |
 | [10.0.0rc5](https://github.com/bazelbuild/bazel/commit/220b36d59e63de2472a7eb56fc42f5385eac6642) | Linux AMD64 glibc | [288e492](https://github.com/elide-dev/trufflestar/commit/288e4923833ed4f6aea000202f6609484aa6df5c) | [52146223479](https://github.com/elide-dev/trufflestar/actions/runs/52146223479) | `d765cdc7bbc00d0dd21669f9de5b74c6c66e8cdab44dbd917f934522de7fed28` |
 | [7.7.3](https://github.com/bazelbuild/bazel/commit/90ec89d47183f40dc9c320e4a53a3b5a4a52dc69) | macOS ARM64 | [288e492](https://github.com/elide-dev/trufflestar/commit/288e4923833ed4f6aea000202f6609484aa6df5c) | [52146079273](https://github.com/elide-dev/trufflestar/actions/runs/52146079273) | `7eb9d0f369699e2554b8f783056502fe06fb69f32b639e3c486dc3e7d468458a` |
 
-The Linux runs for Bazel 7 and 8 predate the [JIT regression test for conditionals](../../../tools/check-jit) and the default first-tier compilation threshold of 5,000 for workspace loads. Bazel 10 on Linux and Bazel 7 on macOS passed that test with the new default.
+All four builds passed the [JIT regression test for conditionals](../../../tools/check-jit) with the default first-tier compilation threshold of 5,000 for workspace loads.
 
 ### Local qualification
 
