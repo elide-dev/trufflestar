@@ -22,8 +22,8 @@ from bench_sample import BUILTIN, build_options, sample  # noqa: E402
 def profile(args, work, workspace, cases, env=None):
     if args.check_only:
         return
-    # JSON is also valid YAML. Run the binary directly, without a shell, Bazelisk
-    # or a Python wrapper inside the measured interval.
+    # JSON is also valid YAML. Batch and warm run the binary directly.
+    # The TruffleCEL cases use Bash for input edits and output checks.
     config = work / "codspeed.yml"
     config.write_text(
         json.dumps(
@@ -41,8 +41,8 @@ def profile(args, work, workspace, cases, env=None):
             }
         )
     )
-    if args.batch_config_dir:
-        print(f"Validated {len(cases)} batch cases and wrote {config}")
+    if args.config_dir:
+        print(f"Validated {len(cases)} benchmark(s) and wrote {config}")
         return
     codspeed = shutil.which("codspeed")
     if not codspeed:
@@ -201,9 +201,10 @@ def main():
         "--check-only", action="store_true", help="check fixtures without CodSpeed"
     )
     parser.add_argument(
+        "--config-dir",
         "--batch-config-dir",
         type=Path,
-        help="preflight queries and retain a new working directory for the CodSpeed action",
+        help="retain validated batch or foreground server cases for the CodSpeed action",
     )
     parser.add_argument(
         "runner_args",
@@ -227,12 +228,14 @@ def main():
         else:
             (warm if args.warm else batch)(args, work, startup)
 
-    if args.batch_config_dir:
-        if args.project or args.warm or args.check_only or args.runner_args:
+    if args.config_dir:
+        if (args.project and not args.profile_server) or args.warm:
             parser.error(
-                "--batch-config-dir only prepares batch queries for another runner"
+                "--config-dir requires batch queries or --project with --profile-server"
             )
-        work = args.batch_config_dir.resolve()
+        if args.check_only or args.runner_args:
+            parser.error("--config-dir cannot run the profiler or use --check-only")
+        work = args.config_dir.resolve()
         work.mkdir(parents=True)
         execute(work)
     else:
