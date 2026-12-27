@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the native Tern launcher without installing Tern, Node or a plugin."""
+"""Check automatic Tern dispatch without requiring Tern, Node or a plugin."""
 
 import argparse
 import json
@@ -16,99 +16,154 @@ def require(ok, message):
 
 
 def check(binary, root):
-    # A plain invocation must reach the unmodified option parser. Stop it
-    # before extraction or server startup, even if dispatch regresses.
+    # Stop ordinary Bazel invocations before extraction or server startup.
     (root / "MODULE.bazel").touch()
     marker = "--invalid_startup_option_for_tern_check"
     (root / ".bazelrc").write_text(f"startup {marker}\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TERN_")}
-    env.update(HOME=str(root), USERPROFILE=str(root))
-    launcher = binary
-    if os.name != "nt":
-        # The plugin must get the actual absolute executable, even via an alias.
-        (root / "banda link").symlink_to(binary)
-        launcher = "./banda link"
+    (root / "banda link").symlink_to(binary)
+    plugin = root / "fake plugin"
+    plugin.mkdir()
+    (plugin / "node").symlink_to(sys.executable)
+    record = root / "invocation"
+    script = plugin / "dispatch.mjs"
+    script.write_text(
+        "import json, os, sys\n"
+        "with open('invocation', 'x') as log:\n"
+        "    json.dump([os.getpid(), os.getenv('BANDA_TERN_ACTIVE'), *sys.argv], log)\n"
+        "if os.getenv('CHECK_REENTER'):\n"
+        "    os.execv(sys.argv[1], sys.argv[1:])\n"
+        "sys.exit(23)\n"
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("TERN_", "TMUX", "STY", "ZELLIJ"))
+        and k not in ("BANDA_TERN_ACTIVE", "CHECK_REENTER")
+    }
+    env.update(
+        HOME=str(root),
+        PATH=str(plugin),
+        TERN_BAZEL_ROOT=str(plugin),
+        TERM_PROGRAM="tern",
+    )
 
-    def invoke(*args, code=0, tty="", **overrides):
-        streams = os.openpty() if tty else ()
+    def invoke(*args, tty="ioe", dispatch=None, **overrides):
+        record.unlink(missing_ok=True)
+        master, slave = os.openpty()
         try:
             with subprocess.Popen(
-                [launcher, *args],
+                ["./banda link", *args],
                 cwd=root,
                 env={**env, **overrides},
-                stdin=streams[1] if "i" in tty else subprocess.DEVNULL,
-                stdout=streams[1] if "o" in tty else subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
+                stdin=slave if "i" in tty else subprocess.DEVNULL,
+                stdout=slave if "o" in tty else subprocess.PIPE,
+                stderr=slave if "e" in tty else subprocess.PIPE,
+                start_new_session=True,
             ) as process:
                 try:
                     stdout, stderr = process.communicate(timeout=15)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     raise
+            output = (stdout or b"") + (stderr or b"")
+            os.set_blocking(master, False)
+            try:
+                while data := os.read(master, 65536):
+                    output += data
+            except BlockingIOError:
+                pass
         finally:
-            for fd in streams:
-                os.close(fd)
-        text = (stdout or "") + stderr
+            os.close(master)
+            os.close(slave)
+        plain = dispatch is None or "CHECK_REENTER" in overrides
         require(
-            process.returncode == code, f"{args} exited {process.returncode}: {text}"
+            process.returncode == (2 if plain else 23),
+            f"{args} exited {process.returncode}: {output!r}",
         )
-        return text, process.pid
+        if plain:
+            require(marker.encode() in output, f"{args}: {output!r}")
+        if dispatch is None:
+            require(not record.exists(), f"Unexpected Tern dispatch for {args}")
+        else:
+            actual = json.loads(record.read_text())
+            require(actual == [process.pid, "1", *dispatch], actual)
 
-    for args in ((), ("status",), ("--help",)):
-        output, _ = invoke("tern", *args)
-        require("Usage: banda tern" in output, output)
-        if os.name != "nt":
-            require("tern plugin install ./bazel" in output, output)
-    for args in (("tern", "build"), ("install",), ("status", "build")):
-        output, _ = invoke("tern", *args, code=2)
-        require("Usage: banda tern" in output, output)
-    output, _ = invoke("tern", "build", "//...", code=2)
-    require(marker in output, output)
-    if os.name == "nt":
-        return
+    def dashboard(*args, **overrides):
+        invoke(*args, dispatch=[str(script), str(binary), *args], **overrides)
 
-    # Use a private interpreter as node. A PTY exercises the dispatch path
-    # even when this script itself runs under CI with redirected streams.
-    plugin = root / "fake plugin"
-    plugin.mkdir()
-    (plugin / "node").symlink_to(sys.executable)
-    script = plugin / "dispatch.mjs"
-    script.write_text(
-        "import json, os, sys\n"
-        "print(json.dumps([os.getpid(), *sys.argv]), file=sys.stderr)\n"
-        "sys.exit(23)\n"
+    for command in ("build", "test", "coverage", "run", "query", "cquery"):
+        dashboard(command, "deps(//:x)", "--", "a b", "", "$(touch wrong)", "λ")
+    require(not (root / "wrong").exists(), "Argument reached a shell")
+    dashboard("query", "--output", "package", "//...", TERM_PROGRAM="Tern")
+    dashboard("cquery", "--output=label_kind", "//...", TERM_PROGRAM="", TERN_PANE="1")
+    dashboard("test", "//...", CHECK_REENTER="1")
+    invoke(
+        "--batch",
+        "--output_base",
+        "/a b",
+        "--server_jvm_out",
+        "build",
+        "--max_idle_secs=3",
+        "build",
+        "//...",
+        dispatch=[
+            str(script),
+            str(binary),
+            "--batch",
+            "--output_base=/a b",
+            "--server_jvm_out=build",
+            "--max_idle_secs=3",
+            "build",
+            "//...",
+        ],
     )
-    env.update(PATH=str(plugin), TERN_BAZEL_ROOT=str(plugin))
-    output, _ = invoke("tern", "status")
-    require("plugin detected" in output, output)
-    for command in ("build", "test", "run", "query", "cquery"):
-        args = [command, "deps(//:x)", "--", "a b", "", "$(touch wrong)", "λ"]
-        output, pid = invoke("tern", *args, tty="io", code=23)
-        require(json.loads(output) == [pid, str(script), str(binary), *args], output)
-        require(not (root / "wrong").exists(), "Argument reached a shell")
 
-    for tty, overrides in (
-        ("i", {}),
-        ("o", {}),
-        ("io", {"TERN_TSP": "0"}),
-        ("io", {"TERN_BAZEL_ROOT": ""}),
+    for tty in ("", "oe", "ie", "io"):
+        invoke("build", "//...", tty=tty)
+    for overrides in (
+        {"TERM_PROGRAM": ""},
+        {"TERM_PROGRAM": "vscode", "TERN_PANE": "1"},
+        {"STY": "screen"},
+        {"ZELLIJ": "1"},
+        {"TERN_TSP": "0"},
+        {"BANDA_TERN_ACTIVE": "1"},
+        {"TERN_BAZEL_ROOT": ""},
+        {"TERN_BAZEL_ROOT": "fake plugin"},
+        {"TERN_BAZEL_ROOT": str(root / "missing")},
+        {"PATH": str(root)},
     ):
-        output, _ = invoke("tern", "query", "//...", tty=tty, code=2, **overrides)
-        require(marker in output, output)
-    output, _ = invoke("build", "//...", tty="io", code=2)
-    require(marker in output, output)
-    for path in ("fake plugin", str(root / "missing")):
-        output, _ = invoke("tern", "build", tty="io", code=36, TERN_BAZEL_ROOT=path)
-        require("TERN_BAZEL_ROOT" in output, output)
-    output, _ = invoke("tern", "build", tty="io", code=36, PATH=str(root))
-    require("Node.js" in output, output)
+        invoke("query", "//...", **overrides)
+    for args in (
+        ("mcp",),
+        ("info",),
+        ("shutdown",),
+        ("aquery", "//..."),
+        ("tern", "build", "//..."),
+        ("query", "--output=build"),
+        ("query", "--output", "proto"),
+        ("cquery", "--output=package"),
+        ("query", "--output_file", "result"),
+        ("query", "--null"),
+        ("query", "--line_terminator_null=true"),
+        ("query", "--output"),
+    ):
+        invoke(*args)
+
+    # Other shells can use the standalone helper on PATH.
+    helper = plugin / "tern-bazel"
+    helper.write_text(f"#!{sys.executable}\n" + script.read_text())
+    helper.chmod(0o755)
+    invoke(
+        "test",
+        "//...",
+        TERN_BAZEL_ROOT="",
+        dispatch=[str(helper), "--bazel", str(binary), "--", "test", "//..."],
+    )
     # execvp would fall back to a shell for this file with no interpreter.
     invalid = root / "node"
     invalid.write_text("exit 77\n")
     invalid.chmod(0o755)
-    output, _ = invoke("tern", "build", tty="io", code=36, PATH=str(root))
-    require("cannot execute node" in output, output)
+    invoke("build", "//...", PATH=str(root))
 
 
 if __name__ == "__main__":
@@ -117,4 +172,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="banda-tern-") as tmp:
         check(args.binary.resolve(strict=True), Path(tmp).resolve())
-    print("Banda Tern launcher checks passed")
+    print("Banda automatic Tern dispatch checks passed")

@@ -1,110 +1,115 @@
 #include "src/main/cpp/banda_tern.h"
 
-#include <cstdio>
-#include <string>
-
-#include "src/main/cpp/util/exit_code.h"
-
 #ifndef _WIN32
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cstdlib>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/main/cpp/blaze_util_platform.h"
+#include "src/main/cpp/option_processor.h"
 #endif
 
 namespace blaze {
+#ifndef _WIN32
 namespace {
 
-constexpr char kUsage[] =
-    "Usage: banda tern [status | --help]\n"
-    "       banda tern {build|test|run|query|cquery} [args...]\n";
+constexpr char kActive[] = "BANDA_TERN_ACTIVE";
 
-#ifndef _WIN32
-constexpr char kSetup[] =
-    "Install Node.js 22+ on PATH and download the Bazel plugin from\n"
-    "https://github.com/sgammon/bazel-tern/releases/download/v0.5.0/"
-    "bazel-tern-plugin.tar.gz\n"
-    "Verify its SHA-256 before extracting in an empty directory.\n"
-    "  04a4e3f931e83c57c3253572c67844c6b7b386784e338620d2f489837f97b9d8\n"
-    "  tar -xzf bazel-tern-plugin.tar.gz\n"
-    "  tern plugin install ./bazel\n"
-    "Open a new zsh tab in Tern and run 'banda tern build //...'.\n"
-    "Pipes and TERN_TSP=0 select the plain Banda CLI.\n";
-
-std::string Dispatcher(const std::string& root) {
-  if (root.empty() || root.front() != '/') return {};
-  std::string path = root + "/dispatch.mjs";
-  struct stat st;
-  if (stat(path.c_str(), &st) || !S_ISREG(st.st_mode) ||
-      access(path.c_str(), R_OK)) {
-    return {};
-  }
-  return path;
+bool InTern() {
+  const char* program = std::getenv("TERM_PROGRAM");
+  // An editor or another terminal may inherit a parent pane's environment.
+  if (program && *program) return strcasecmp(program, "tern") == 0;
+  return !GetEnv("TERN_PANE").empty();
 }
-#endif
+
+bool CanRender(const CommandLine& line) {
+  const auto& command = line.command;
+  if (command == "build" || command == "test" || command == "coverage" ||
+      command == "run")
+    return true;
+  if (command != "query" && command != "cquery") return false;
+
+  // Leave machine-readable formats and redirected query results to Bazel.
+  const auto& args = line.command_args;
+  for (size_t i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--") break;
+    if (arg.empty() || arg.front() != '-') continue;
+    const auto key = arg.substr(0, arg.find('='));
+    if (key == "--output_file" || key == "--null" ||
+        key == "--line_terminator_null")
+      return false;
+    if (key != "--output") continue;
+    if (arg == key && i + 1 == args.size()) return false;
+    const std::string_view format =
+        arg == key ? std::string_view(args[++i]) : arg.substr(key.size() + 1);
+    if (format != "label" && format != "label_kind" &&
+        !(command == "query" && format == "package"))
+      return false;
+  }
+  return true;
+}
 
 }  // namespace
-
-std::optional<int> Tern(int argc, char** argv) {
-  const std::string command = argc > 2 ? argv[2] : "status";
-  if (argc <= 3 && (command == "status" || command == "help" ||
-                    command == "--help" || command == "-h")) {
-    std::fputs(kUsage, stdout);
-#ifdef _WIN32
-    std::puts("Tern dispatch is unavailable here. Commands use the plain CLI.");
-#else
-    std::puts(Dispatcher(GetEnv("TERN_BAZEL_ROOT")).empty()
-                  ? "Tern Bazel plugin unavailable in this shell."
-                  : "Tern Bazel plugin detected in this shell.");
-    std::fputs(kSetup, stdout);
 #endif
-    return blaze_exit_code::SUCCESS;
+
+void MaybeDispatchTern(int argc, const char* const* argv,
+                       const std::string& self_path,
+                       const OptionProcessor& options) {
+#ifndef _WIN32
+  // The dashboard starts this very executable. Its passthrough mode can
+  // inherit all three TTYs. Consume the guard before Bazel captures client_env.
+  if (std::getenv(kActive)) {
+    unsetenv(kActive);
+    return;
   }
-  // The dispatcher will re-enter this executable with the command as argv[1].
-  // Never forward the wrapper itself or allow a nested "tern" invocation.
-  if (command != "build" && command != "test" && command != "run" &&
-      command != "query" && command != "cquery") {
-    std::fputs(kUsage, stderr);
-    return blaze_exit_code::BAD_ARGV;
+  if (argc < 2 || !InTern() || GetEnv("TERN_TSP") == "0" ||
+      !isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) ||
+      !isatty(STDERR_FILENO) || !GetEnv("STY").empty() ||
+      !GetEnv("ZELLIJ").empty())
+    return;
+  const auto foreground = tcgetpgrp(STDIN_FILENO);
+  if (foreground > 0 && foreground != getpgrp()) return;
+
+  // Split without loading rc files or starting a server. Bazel normalizes
+  // two-argument startup options, including ones the plugin doesn't know.
+  std::string error;
+  auto line = options.SplitCommandLine({argv, argv + argc}, &error);
+  if (!line || !CanRender(*line)) return;
+  const auto node = Which("node");
+  if (node.empty() || node.front() != '/') return;
+  const auto root = GetEnv("TERN_BAZEL_ROOT");
+  std::vector<std::string> args;
+  if (!root.empty()) {
+    if (root.front() != '/') return;
+    const auto script = root + "/dispatch.mjs";
+    struct stat st;
+    if (stat(script.c_str(), &st) || !S_ISREG(st.st_mode) ||
+        access(script.c_str(), R_OK))
+      return;
+    args = {node, script, self_path};
+  } else {
+    // The plugin only sets TERN_BAZEL_ROOT in zsh. Other shells may have
+    // the project's standalone helper installed on PATH.
+    const auto helper = Which("tern-bazel");
+    if (helper.empty() || helper.front() != '/') return;
+    args = {helper, "--bazel", self_path, "--"};
   }
-#ifdef _WIN32
-  return std::nullopt;
-#else
-  if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) ||
-      GetEnv("TERN_TSP") == "0") {
-    return std::nullopt;
-  }
-  const std::string root = GetEnv("TERN_BAZEL_ROOT");
-  if (root.empty()) {
-    std::fputs(
-        "No Tern plugin in this shell. Using the plain Banda CLI. "
-        "Run 'banda tern' for setup.\n",
-        stderr);
-    return std::nullopt;
-  }
-  std::string script = Dispatcher(root);
-  if (script.empty()) {
-    std::fputs(
-        "Expected a readable dispatch.mjs under an absolute "
-        "TERN_BAZEL_ROOT. Run 'banda tern' for setup.\n",
-        stderr);
-    return blaze_exit_code::LOCAL_ENVIRONMENTAL_ERROR;
-  }
-  std::string node = Which("node");
-  if (node.empty() || node.front() != '/') {
-    std::fputs("Add Node.js 22+ to PATH using an absolute directory.\n",
-               stderr);
-    return blaze_exit_code::LOCAL_ENVIRONMENTAL_ERROR;
-  }
-  std::string self = GetSelfPath(argv[0]);
-  std::vector<char*> args = {node.data(), script.data(), self.data()};
-  args.insert(args.end(), argv + 2, argv + argc);
-  args.push_back(nullptr);
-  execv(node.c_str(), args.data());
-  std::perror("banda tern: cannot execute node");
-  return blaze_exit_code::LOCAL_ENVIRONMENTAL_ERROR;
+  args.insert(args.end(), line->startup_args.begin(), line->startup_args.end());
+  args.push_back(line->command);
+  args.insert(args.end(), line->command_args.begin(), line->command_args.end());
+  std::vector<char*> dispatch;
+  for (auto& arg : args) dispatch.push_back(arg.data());
+  dispatch.push_back(nullptr);
+  if (setenv(kActive, "1", 1) != 0) return;
+  execv(dispatch.front(), dispatch.data());
+  // execv failed before any command ran. Never fail a build for a missing UI.
+  unsetenv(kActive);
 #endif
 }
 

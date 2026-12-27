@@ -6,7 +6,7 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 The Bazel 9.4.0 Preview 7 client also supports [`banda mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
 
-[`banda tern`](tern) sends interactive builds, tests, runs and queries to the Bazel plugin in Tern. The [VS Code extension](../../editors/vscode) can install the verified plugin, select a Banda executable and enable MCP per folder.
+In [Tern](tern) with the Bazel plugin, ordinary commands such as `banda build //...` open a dashboard automatically. Use `TERN_TSP=0` for plain output. The [VS Code extension](../../editors/vscode) can install the verified plugin, select a Banda executable and enable MCP per folder.
 
 ## Linux virtual threads
 

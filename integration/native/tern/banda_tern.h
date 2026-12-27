@@ -1,13 +1,16 @@
 #ifndef BANDA_TERN_H_
 #define BANDA_TERN_H_
 
-#include <optional>
+#include <string>
 
 namespace blaze {
+class OptionProcessor;
 
-// Called only for "banda tern ...". An empty result means continue with
-// the ordinary client after stripping the "tern" argument.
-std::optional<int> Tern(int argc, char** argv);
-
+// When the interactive Tern dashboard is available, replace this process with
+// its dispatcher. Otherwise continue with normal Bazel startup.
+void MaybeDispatchTern(int argc, const char* const* argv,
+                       const std::string& self_path,
+                       const OptionProcessor& options);
 }  // namespace blaze
+
 #endif
