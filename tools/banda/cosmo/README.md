@@ -65,16 +65,22 @@ treated as run-to-run variation.
 
 ### Upstream projects
 
-The [Linux AMD64 report](results/upstream-linux-amd64.md) and [raw timings](results/upstream-linux-amd64.json)
-cover ten Java, Kotlin, C and C++ targets on a Threadripper PRO 9965WX.
-Three paired rounds compared each command through the offline bundle with
-the same native executable run directly. The per-target median penalty on
-unchanged builds was **149–206 ms**. The median across the ten targets was
-185 ms. The corresponding median penalties were 181 ms after a source edit
-and 217 ms on the first build.
+We measured ten Java, Kotlin, C and C++ targets on each runner. Each of
+the three paired rounds ran the same native payload directly and through
+the offline bundle. The table shows the extra milliseconds per command
+across the ten targets. The last column spans the per-target medians.
+
+| Runner | First build | Source edit | Unchanged | Unchanged range |
+| --- | ---: | ---: | ---: | ---: |
+| [Apple M4 Max](results/upstream-macos-arm64.md) · [samples](results/upstream-macos-arm64.json) | +260 ms | +257 ms | +259 ms | +256 to +281 ms |
+| [Threadripper PRO 9965WX](results/upstream-linux-amd64.md) · [samples](results/upstream-linux-amd64.json) | +217 ms | +181 ms | +185 ms | +149 to +206 ms |
+
+The native executable was faster for every unchanged build by paired median.
+On the Mac, the offline bundle took 5.31–7.74× as long. On Linux, it took
+3.12–14.46× as long. Both copies produced matching class or object bytes.
 
 For each target, subtract native elapsed time from bundle elapsed time in
-each round, then take the median of the three differences. RSS covers
+each round, then take the median of the three differences. Only sampled peak RSS was recorded for these runs. RSS covers
 only the Bazel server. The launchers and compilers are excluded. These
 measurements concern the offline bundle. Rhun runs during installation
 and subsequent builds call the native executable directly.
