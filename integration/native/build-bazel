@@ -483,7 +483,7 @@ def g1_host_supported():
     )
 
 
-def check_g1(work, fork, jdk, jars):
+def check_g1(work, fork, jdk):
     # A G1 image can link and run guest code yet expose no collector beans.
     # Fail before compiling the Bazel client or either full server image.
     probe = work / "g1-probe"
@@ -504,7 +504,10 @@ def check_g1(work, fork, jdk, jars):
         "--parallelism=3",
         "-J-Xmx4g",
         "-cp",
-        os.pathsep.join(map(str, [probe, *jars])),
+        # The collector probe needs only the JDK and Bazel's pool predicate.
+        # Loading Truffle language providers here would also require their
+        # image initialization policy, before the collector is even checked.
+        str(probe),
         "-o",
         binary,
         "dev.trufflestar.bazel.G1Compatibility",
@@ -677,7 +680,7 @@ def main():
             run("patch", "-p1", "-i", HERE / "musl.patch", cwd=fork)
         install, jdk, jars = dependencies(work, ee=ee)
         if args.experimental_g1:
-            check_g1(work, fork, jdk, jars)
+            check_g1(work, fork, jdk)
         config = train(work, jdk)
         supplement(
             install / "A-server.jar",

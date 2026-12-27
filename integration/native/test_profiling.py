@@ -26,7 +26,7 @@ class ProfilingTest(unittest.TestCase):
             work = Path(directory)
             run.return_value.returncode = 1
             with self.assertRaisesRegex(SystemExit, "G1 preflight failed"):
-                BUILD["check_g1"](work, work / "fork", work / "jdk", [])
+                BUILD["check_g1"](work, work / "fork", work / "jdk")
             javac, image, probe = [call.args[0] for call in run.call_args_list]
             self.assertTrue(
                 any(
@@ -34,6 +34,7 @@ class ProfilingTest(unittest.TestCase):
                 )
             )
             self.assertIn("--gc=G1", image)
+            self.assertEqual(image[image.index("-cp") + 1], str(work / "g1-probe"))
             self.assertEqual(probe, [work / "g1-probe/check-g1"])
 
     def test_collector_in_plain_and_pgo_images(self):
