@@ -7,6 +7,7 @@ import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.SourceSection;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -88,13 +89,21 @@ final class Comprehensions {
       if (first.filters.length == 0
           && first.next instanceof ListElement item
           && value instanceof Sequences.Range range
+          && range.size() > 0
           && range.size() <= MAX_PREALLOCATED) {
-        // Exactly one result per step. Publish the backing array only after the last element.
+        // Charge and bind before reading even a loop-invariant local. An empty
+        // comprehension must not read it and a step failure must take precedence.
         Values.checkSize(range.size(), item);
+        bind(frame, state, range, 0);
+        var progression = progression(frame, item.element, range);
+        if (progression != null) {
+          for (int i = 1; i < range.size(); i++) bind(frame, state, range, i);
+          return finish(progression);
+        }
         var items = new Object[range.size()];
-        for (int i = 0; i < items.length; i++) {
-          state.step(first);
-          first.target.write(frame, range.element(i));
+        items[0] = item.element.execute(frame);
+        for (int i = 1; i < items.length; i++) {
+          bind(frame, state, range, i);
           items[i] = item.element.execute(frame);
         }
         return finish(items);
@@ -102,6 +111,36 @@ final class Comprehensions {
       var items = newList();
       first.run(frame, state, items, value);
       return Values.list(items);
+    }
+
+    private void bind(VirtualFrame frame, Execution state, Sequences.Range range, int i) {
+      state.step(first);
+      first.target.write(frame, range.element(i));
+    }
+
+    private Sequences.Range progression(
+        VirtualFrame frame, Expression element, Sequences.Range range) {
+      if (!(first.target instanceof Targets.SlotBinding index)) return null;
+      if (index.binds(element)) return range;
+      if (!(element instanceof Expression.Binary binary)) return null;
+      return translate(range, binary.fixedAddend(frame, index));
+    }
+
+    @TruffleBoundary
+    private static Sequences.Range translate(Sequences.Range range, Object offset) {
+      // Leave host operators, floats and arbitrary-precision arithmetic on the normal path.
+      if (!(offset instanceof BigInteger n) || n.getClass() != BigInteger.class || n.bitLength() > 31)
+        return null;
+      long start = range.start() + n.longValue();
+      long stop = range.stop() + n.longValue();
+      if (start != (int) start || stop != (int) stop) return null;
+      return new Sequences.Range((int) start, (int) stop, range.step(), range.size());
+    }
+
+    @TruffleBoundary
+    private static List<Object> finish(Sequences.Range progression) {
+      // Only the backing storage is lazy. Writes replace it on the same guest list.
+      return new Values.GuestList(progression.elements());
     }
 
     @TruffleBoundary

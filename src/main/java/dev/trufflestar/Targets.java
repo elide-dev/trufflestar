@@ -280,6 +280,10 @@ final class Targets {
       this.slot = slot;
     }
 
+    boolean binds(Expression expression) {
+      return expression instanceof ComprehensionRead read && read.slot == slot;
+    }
+
     @Override
     void write(VirtualFrame frame, Object value) {
       frame.setObject(slot, value);

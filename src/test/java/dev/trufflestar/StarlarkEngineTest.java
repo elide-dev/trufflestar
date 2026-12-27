@@ -338,6 +338,18 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void activeCallsTrackIndirectRecursionButReleaseReturnedTargets() throws Exception {
+    var host = new Host();
+    host.run("def f(x): return x + 1\ndef g(x): return f(f(x))\nrecord(g(2), g(4))");
+    assertEquals(List.of(List.of(BigInteger.valueOf(4), BigInteger.valueOf(6))), host.calls);
+    var recursive =
+        assertThrows(
+            EvaluationException.class,
+            () -> host.run("def f(): return g()\ndef g(): return f()\nf()"));
+    assertTrue(recursive.getMessage(), recursive.getMessage().contains("'f' called recursively"));
+  }
+
+  @Test
   public void callbackArgumentsAreSnapshotsWithSource() throws Exception {
     var mutable = new ArrayList<>(List.of("before"));
     var host =
@@ -956,6 +968,98 @@ public final class StarlarkEngineTest {
             List.of("source"),
             List.of(List.of("other"), List.of())),
         host.calls);
+  }
+
+  @Test
+  public void rangeProgressionsAreMutableListsAndPreserveAliasesAcrossHostCalls() throws Exception {
+    var host =
+        new Host() {
+          @Override
+          public Object call(String name, List<Object> args, Map<String, Object> kwargs, Location at) {
+            if (args.getFirst() instanceof List<?> list) {
+              assertSame(list, args.get(1));
+              assertEquals(List.of(7, 5, 3, 1).stream().map(BigInteger::valueOf).toList(), list);
+              list.clear();
+            } else {
+              calls.add(args);
+            }
+            return null;
+          }
+        };
+    host.run(
+        """
+        def groups():
+            result = []
+            for offset in range(3):
+                result.append([offset + i for i in range(2)])
+            return result
+        values = [i + 2 for i in range(5, -3, -2)]
+        alias = values
+        record(values, alias)
+        items = groups()
+        middle = items[1]
+        middle[0] = 42
+        middle.append(7)
+        record(type(values), str(alias), str(items))
+        """);
+    assertEquals(List.of(List.of("list", "[]", "[[0, 1], [42, 2, 7], [2, 3]]")), host.calls);
+  }
+
+  @Test
+  public void rangeProgressionsPreserveScopesAndNumericFallbacks() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        i = 3
+        record(str([i + 1 for i in range(i)]), str(i))
+        record(str([i + i for i in range(3)]), [i + 0.25 for i in range(2)])
+        record(str([2147483647 + j for j in range(1, 3)]))
+        record(str([j + 123456789012345678901 for j in range(2)]))
+        record([late + j for j in range(0)])
+        late = 9
+        """);
+    assertEquals(
+        List.of(
+            List.of("[1, 2, 3]", "3"),
+            List.of("[0, 2, 4]", List.of(0.25, 1.25)),
+            List.of("[2147483648, 2147483649]"),
+            List.of("[123456789012345678901, 123456789012345678902]"),
+            List.of(List.of())),
+        host.calls);
+  }
+
+  @Test
+  public void rangeProgressionsChargeBeforeReadingLocalsAndDoNotHoistHostReads() throws Exception {
+    var host =
+        new Host() {
+          int reads;
+          long limit = 10;
+
+          @Override
+          public long maxSteps() {
+            return limit;
+          }
+
+          @Override
+          public boolean isPredeclared(String name) {
+            return name.equals("next") || super.isPredeclared(name);
+          }
+
+          @Override
+          public Object predeclared(String name) throws HostException, InterruptedException {
+            return name.equals("next") ? BigInteger.valueOf(++reads) : super.predeclared(name);
+          }
+        };
+    host.run("record(str([next + i for i in range(3)]))");
+    assertEquals(List.of(List.of("[1, 3, 5]")), host.calls);
+    assertEquals(4, host.steps);
+    host.limit = 1;
+    var failure =
+        assertThrows(
+            EvaluationException.class,
+            () -> host.run("record([late + i for i in range(1)])\nlate = 9"));
+    assertTrue(failure.getMessage(), failure.getMessage().contains("step limit"));
+    assertEquals(2, host.steps);
   }
 
   @Test

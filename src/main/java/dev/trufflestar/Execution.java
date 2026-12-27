@@ -1,6 +1,7 @@
 package dev.trufflestar;
 
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.RootCallTarget;
 import com.oracle.truffle.api.TruffleLanguage;
 import com.oracle.truffle.api.TruffleSafepoint;
 import com.oracle.truffle.api.frame.MaterializedFrame;
@@ -15,7 +16,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -28,7 +28,9 @@ final class Execution {
   private final TruffleLanguage.Env env;
   private final Map<String, StarLanguage.Module> modules = new HashMap<>();
   private final Set<String> loading = new LinkedHashSet<>();
-  private final Set<Object> active = new HashSet<>();
+  // Starlark forbids recursion and bounds call depth. Short calls need no hash entry.
+  private final RootCallTarget[] active = new RootCallTarget[100];
+  private int depth;
   // Identity belongs to one execution, never the cached call target or another package.
   private final Map<Object, Object> guestToHost = new IdentityHashMap<>();
   private final Map<Object, Object> hostToGuest = new IdentityHashMap<>();
@@ -46,18 +48,22 @@ final class Execution {
     this.env = env;
   }
 
-  @TruffleBoundary(transferToInterpreterOnException = false)
   void enterFunction(Statement.Function function, Node site) {
-    if (active.size() >= 100) throw new StarException("function call depth exceeded", site);
-    if (!active.add(function.target())) {
-      throw new StarException(
-          "function '" + function.signature().name() + "' called recursively", site);
+    if (depth == active.length) throw new StarException("function call depth exceeded", site);
+    RootCallTarget target = function.target();
+    for (int i = depth - 1; i >= 0; i--) {
+      if (active[i] == target) throw recursiveCall(function.signature().name(), site);
     }
+    active[depth++] = target;
   }
 
   @TruffleBoundary
-  void leaveFunction(Statement.Function function) {
-    active.remove(function.target());
+  private static StarException recursiveCall(String name, Node site) {
+    return new StarException("function '" + name + "' called recursively", site);
+  }
+
+  void leaveFunction() {
+    active[--depth] = null;
   }
 
   // Only the outermost loop for this identity owns the guard. Do not convert guest-only

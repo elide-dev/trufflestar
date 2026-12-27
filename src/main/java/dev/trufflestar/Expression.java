@@ -149,6 +149,14 @@ abstract class Expression extends Node {
       return apply(op, left.execute(frame), right.execute(frame), this);
     }
 
+    // Only ordinary lexical reads and literals are invariant here. A predeclared
+    // name can call the host, and another comprehension read may be the index itself.
+    Object fixedAddend(VirtualFrame frame, Targets.SlotBinding index) {
+      if (op != OperatorTy.Add) return null;
+      Expression fixed = index.binds(left) ? right : index.binds(right) ? left : null;
+      return fixed instanceof Literal || fixed instanceof Read ? fixed.execute(frame) : null;
+    }
+
     static Object apply(OperatorTy op, Object a, Object b, Node at) {
       if (op == OperatorTy.Add || op == OperatorTy.BitOr) {
         String symbol = op == OperatorTy.Add ? "+" : "|";
@@ -408,7 +416,7 @@ abstract class Expression extends Node {
       try {
         return invoke.execute(function.target(), new Object[] {function.enclosing(), slots});
       } finally {
-        state.leaveFunction(function);
+        state.leaveFunction();
       }
     }
   }
