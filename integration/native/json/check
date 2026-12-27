@@ -54,6 +54,7 @@ def native_probe(work, jdk, jars, flags):
 
 
 def check(work, args):
+    import cpu
     import elide_llvm
     import json_backend
     import rpc
@@ -70,6 +71,7 @@ def check(work, args):
             work, target, toolchain=args.toolchain
         )
         jars.extend(native)
+        flags.extend(cpu.image_flags())
         flags.extend(
             elide_llvm.image_flags(args.toolchain)
             if args.toolchain

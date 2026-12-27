@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 
+import cpu
 
 # Package names differ from the source targets for Bazel's embedded tools.
 _MUSL_HELPERS = {
@@ -104,10 +105,7 @@ def _optimized_flags(toolchain, static_musl=False):
         flags += ["--linkopt=-Wl,-mllvm,-threads=6"]
     else:
         flags += _llvm_flags(toolchain, mac, arm, static_musl)
-    if mac and arm:
-        flags += ["--copt=-mcpu=apple-m1"]
-    elif arch in ("x86_64", "amd64"):
-        flags += ["--copt=-march=haswell"]
+    flags.extend(cpu.client_flags(thinlto=True))
     if mac:
         # The client exports no plugin API. Keeping C++ symbols private avoids
         # dyld resolving thousands of weak definitions on each invocation.
@@ -130,11 +128,13 @@ def compile_client(
 ):
     """Compile the C++ client in a patched Bazel source checkout."""
     windows = sys.platform == "win32"
-    flags = ["-c", "opt"] if windows else []
     if optimize or static_musl:
         flags = _optimized_flags(
             toolchain or os.environ.get("ELIDE_TOOLCHAIN"), static_musl
         )
+    else:
+        flags = ["-c", "opt"] if windows else []
+        flags.extend(cpu.client_flags(thinlto=False))
     if keep_symbols or profiling:
         flags = [f for f in flags if f != "--linkopt=-Wl,--strip-all"]
         flags.append("--strip=never")

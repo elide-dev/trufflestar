@@ -16,6 +16,7 @@ sys.path.insert(0, str(HERE.parents[2] / "tools/codspeed"))
 
 
 def main(args):
+    import cpu
     import elide_llvm
     import json_backend
     import rpc
@@ -67,6 +68,7 @@ def main(args):
             "-H:-DeleteLocalSymbols",
             "-H:-StripDebugInfo",
             "-H:+PreserveFramePointer",
+            *cpu.image_flags(),
             *flags,
             *elide_llvm.image_flags(toolchain),
             "-H:-UnlockExperimentalVMOptions",

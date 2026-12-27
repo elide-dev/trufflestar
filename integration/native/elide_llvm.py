@@ -5,6 +5,8 @@ from pathlib import Path
 import platform
 import subprocess
 
+import cpu
+
 VERSION = "2026.12.5"
 
 
@@ -76,6 +78,13 @@ def validate(prefix, *, musl=False):
         archive = prefix / "sysroot" / target / "usr/lib/libz.a"
     else:
         archive = prefix / "lib" / target / "libc++.a"
+    drivers = (
+        ("x86_64-linux-musl-gcc", "x86_64-linux-musl-g++")
+        if musl
+        else ("clang", "clang++")
+    )
+    for driver in drivers:
+        cpu.verify_compiler([prefix / "bin" / driver])
     verify_bitcode(prefix / "bin", archive, fat=not mac)
     print(f"Elide LLVM {VERSION} for {target} with ThinLTO", flush=True)
 
@@ -124,10 +133,13 @@ def image_flags(prefix):
     mac = platform.system() == "Darwin"
     tools = prefix / "bin"
     linker = tools / ("ld64.lld" if mac else "ld.lld")
+    _, native = cpu.targets()
     flags = [
         f"--native-compiler-path={tools / 'clang'}",
         f"-H:NativeLinkerOption=-fuse-ld={linker}",
         "-H:NativeLinkerOption=-flto=thin",
+        # Pass the target to the ThinLTO driver. Each input retains its own feature attributes.
+        "-H:NativeLinkerOption=" + native[0],
         "-H:NativeLinkerOption=-Wl,--thinlto-jobs=6,--threads=6,--lto-O3",
     ]
     if mac:

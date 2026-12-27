@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import cpu
 from client_build import _optimized_flags
 
 
@@ -81,7 +82,7 @@ def build_jni(work, fork, jdk, toolchain):
             toolchain / "bin/x86_64-linux-musl-gcc",
             "-flto=thin",
             "-O3",
-            "-march=haswell",
+            *cpu.X86_C,
             f"-I{jdk}/include",
             f"-I{jdk}/include/linux",
             "-c",

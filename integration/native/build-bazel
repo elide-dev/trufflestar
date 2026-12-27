@@ -13,6 +13,7 @@ import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import bemo_source
+import cpu
 import elide_llvm
 import json_backend
 import release_files
@@ -159,12 +160,7 @@ def image_options(
         # Keep the tested Linux layout until the fix for elide-dev/graal#363
         # passes first compilation on a virtual thread in both Linux builds.
         flags.append("-H:-OutlineHeapBlobs")
-    # Target a portable CPU floor even on newer developers' machines.
-    cpu = platform.machine().lower()
-    if sys.platform == "darwin" and cpu in ("aarch64", "arm64"):
-        flags.append("-march=apple-m1")
-    elif sys.platform == "linux" and cpu in ("amd64", "x86_64"):
-        flags.append("-march=haswell")
+    flags.extend(cpu.image_flags())
     # GraalVM promotes --pgo to level 3 and warns on a conflicting -O2.
     if not profile:
         flags.append("-O2")
@@ -465,6 +461,7 @@ def musl_options(work, fork, jdk, toolchain):
         "--libc=musl",
         f"--native-compiler-path={toolchain}/bin/x86_64-linux-musl-gcc",
         "-H:NativeLinkerOption=-flto=thin",
+        "-H:NativeLinkerOption=" + cpu.X86_C[0],
         "-Dio.netty.transport.noNative=true",
         "--initialize-at-run-time=io.netty.channel.epoll,io.netty.channel.unix",
         *build_jni(work, fork, jdk, toolchain),
@@ -501,6 +498,9 @@ def check_g1(work, fork, jdk):
         jdk / "bin/native-image",
         "-Ob",
         "--gc=G1",
+        "-H:+UnlockExperimentalVMOptions",
+        *cpu.image_flags(),
+        "-H:-UnlockExperimentalVMOptions",
         "--parallelism=3",
         "-J-Xmx4g",
         "-cp",

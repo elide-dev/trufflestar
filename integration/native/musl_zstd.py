@@ -4,6 +4,7 @@ import hashlib
 import subprocess
 from zipfile import ZipFile
 
+import cpu
 from musl_jni import write_onload, write_symbols
 
 # Match the source archive and digest in the Bazel Central Registry. The
@@ -47,7 +48,7 @@ def build_zstd(work, fork, jdk, toolchain):
         [
             tools / "x86_64-unknown-linux-musl-clang",
             "-O3",
-            "-march=haswell",
+            *cpu.X86_C,
             "-flto=thin",
             "-ffunction-sections",
             "-fdata-sections",
