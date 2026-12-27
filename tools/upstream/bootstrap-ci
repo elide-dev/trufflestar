@@ -48,6 +48,26 @@ def unpack(url, checksum, directory, *, strip=0):
     archive.unlink()
 
 
+def jdk_home(work, platform):
+    # The macOS archive starts with ./jdk-25.0.2.jdk. Keep the bundle intact
+    # because bsdtar and GNU tar count the leading ./ differently.
+    return (
+        work / "jdk/jdk-25.0.2.jdk/Contents/Home"
+        if platform == "macos-arm64"
+        else work / "jdk"
+    )
+
+
+def install_jdk(work, platform):
+    _, java, java_sha, _, _ = TOOLS[platform]
+    unpack(
+        f"{JDK}/openjdk-25.0.2_{java}_bin.tar.gz",
+        java_sha,
+        work / "jdk",
+        strip=0 if platform == "macos-arm64" else 1,
+    )
+
+
 def isolate(work, jdk, mac):
     # Don't forward the runner's environment, credential helpers or shell startup
     # files to archive builds. Stock Bazel must precede any installed Bazelisk.
@@ -132,14 +152,12 @@ def main():
         help="Build and verify a macOS candidate without benchmarking",
     )
     args = parser.parse_args()
-    host, java, java_sha, triple, codspeed_sha = TOOLS[args.platform]
+    host, _, _, triple, codspeed_sha = TOOLS[args.platform]
     if release_matrix.host_name() != host:
         parser.error(f"Expected a native {host} host")
     work = args.work.resolve()
     mac = host == "darwin-arm64"
-    # The macOS archive starts with ./jdk-25.0.2.jdk. Keep the bundle intact
-    # because bsdtar and GNU tar count the leading ./ differently.
-    jdk = work / "jdk/jdk-25.0.2.jdk/Contents/Home" if mac else work / "jdk"
+    jdk = jdk_home(work, args.platform)
     isolate(work, jdk, mac)
     binaries = work / "bin"
     stock, banda = binaries / "bazel", binaries / "bazel-native"
@@ -169,12 +187,7 @@ def main():
             binary.chmod(0o755)
         verify_file(stock, PINS[BOOTSTRAP]["sha256"][host], "stock Bazel")
 
-    unpack(
-        f"{JDK}/openjdk-25.0.2_{java}_bin.tar.gz",
-        java_sha,
-        work / "jdk",
-        strip=0 if mac else 1,
-    )
+    install_jdk(work, args.platform)
     os.environ["JAVA_HOME"] = str(jdk)
     unpack(f"{RUNNER}/codspeed-runner-{triple}.tar.gz", codspeed_sha, work)
     shutil.copy2(work / f"codspeed-runner-{triple}/codspeed", binaries / "codspeed")
