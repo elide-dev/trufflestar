@@ -1,0 +1,200 @@
+{
+  "metadata": {
+    "scope": "In-memory JVM server SSLEngine.wrap per response only, including provider binding and wrap-loop overhead. Handshake, JSSE peer decryption, and byte validation outside timer.",
+    "wire_buffer_bytes": 65536,
+    "pilot": true,
+    "concurrent_native_image_builds": true,
+    "benchmark": "TlsRecordBenchmark",
+    "source_sha256": "6dac5a4aecb4d40537fe79d20a541c17269d111fa29720dc2c0b975c458c3afc",
+    "driver_sha256": "25a43b6730a7b42ff8667dffa08dbbaabec335c303ee6eff181762e5366cc2f0",
+    "bemo": "0.7.0",
+    "library_profile": "release",
+    "library_sha256": "fc8cfa7f2b422c93b8bcbf5d7ce1ade1cbc4711fb7a00d4349d004a11bdb67c1",
+    "classes_workspace_revision": "f27bd99d10fe9872a5c726eeec360e96b6690d5f",
+    "java": "25.0.5.1+4-LTS-jvmci-25.7-b28",
+    "graalvm": "25.7.0-elide.16",
+    "platform": "macOS 26.6.2",
+    "arch": "arm64",
+    "cpu": "Apple M5 Max",
+    "netty": "4.2.22.Final",
+    "tcnative": "2.0.87.Final BoringSSL",
+    "jvm_args": [
+      "-Xms256m",
+      "-Xmx256m",
+      "--enable-native-access=ALL-UNNAMED"
+    ],
+    "cert": "Fresh ephemeral self-signed localhost P-256 with DNS subjectAltName, one day validity",
+    "order": "Rotate JDK, Bemo, BoringSSL left one position after each sample. One fresh JVM per cell.",
+    "warmup": 500,
+    "rounds": 1000,
+    "iterations": 2,
+    "bytes": [
+      1024,
+      16384
+    ],
+    "dependencies": {
+      "netty-common-4.2.22.Final.jar": "89899df1c280adbc22199d1c3434275a76de449ca168dd4bb6c7d4c81305bf93",
+      "netty-buffer-4.2.22.Final.jar": "b87a94d774976f7e72bc4b4487343b5cdef992ff92364407e5559466414e2777",
+      "netty-transport-4.2.22.Final.jar": "984bbce43cc44c5af00d74b67352d8876900460d7b9c1dde3e95325d0e57af44",
+      "netty-resolver-4.2.22.Final.jar": "669ac9e6f4ffbad845f43fdf91a9a0bfde7ae25b38c937de689d6f15b0f089c6",
+      "netty-handler-4.2.22.Final.jar": "e5c6bafaecba61ed79ef372d2d2b4e4a9615a7e0119f30b6d08338ca506f4b7a",
+      "netty-codec-base-4.2.22.Final.jar": "4104e942e8994741a591f2fc7b31dbbc93e005bd6cce04b66ef710f2a78221dd",
+      "netty-codec-compression-4.2.22.Final.jar": "ce2d244de344c5e15e9215f29db62f511373d12a363a5e625f518c45bf1ab321",
+      "netty-codec-http-4.2.22.Final.jar": "be008962f14c6f6f632c36912a4b39acbd82cb3821267dea23c32ce053ff5470",
+      "netty-codec-http2-4.2.22.Final.jar": "de49e603ac2151047bfce792d882320717d20ba4682bff120c657e7d6351fd72",
+      "netty-transport-native-unix-common-4.2.22.Final.jar": "f64e09f8641adaad8bddf9276b359e6574cb51d7f87221fa0f999cae879932bf",
+      "netty-tcnative-classes-2.0.87.Final.jar": "9446211b7fa7e5d4f40b57d7f9406cf1ed73f1062c1822a2d8f8eb06912a9895",
+      "netty-transport-classes-epoll-4.2.22.Final.jar": "dd96173a1dae02f6fad0f5341ca76034b728a8eb5c868e817fe854e5a4d3f8b1",
+      "netty-transport-classes-kqueue-4.2.22.Final.jar": "978d9cb8a7bc629e096c830d9edeb05af9607b18704ef1d08326037a457b6795",
+      "netty-transport-native-kqueue-4.2.22.Final-osx-aarch_64.jar": "a3d1f0230831776464e832afbcf3ce264c590283817b19ff91d82a2d032ab2cb",
+      "netty-tcnative-boringssl-static-2.0.87.Final-osx-aarch_64.jar": "9d75cfcd7f413fc17d30205d009edf793c07ce83455a1de70e6b303d285dfa51",
+      "jspecify-1.0.1.jar": "070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66"
+    }
+  },
+  "samples": [
+    {
+      "provider": "jdk",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 1024,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 89059.375,
+      "wraps_per_response": 1.0,
+      "sample": 0
+    },
+    {
+      "provider": "bemo",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 1024,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 8158.648,
+      "wraps_per_response": 1.0,
+      "sample": 0
+    },
+    {
+      "provider": "openssl",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 1024,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 1899.095,
+      "wraps_per_response": 1.0,
+      "sample": 0
+    },
+    {
+      "provider": "bemo",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 1024,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 1436.541,
+      "wraps_per_response": 1.0,
+      "sample": 1
+    },
+    {
+      "provider": "openssl",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 1024,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 1711.703,
+      "wraps_per_response": 1.0,
+      "sample": 1
+    },
+    {
+      "provider": "jdk",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 1024,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 4542.348,
+      "wraps_per_response": 1.0,
+      "sample": 1
+    },
+    {
+      "provider": "jdk",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 16384,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 37929.436,
+      "wraps_per_response": 2.0,
+      "sample": 0
+    },
+    {
+      "provider": "bemo",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 16384,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 45030.607,
+      "wraps_per_response": 1.0,
+      "sample": 0
+    },
+    {
+      "provider": "openssl",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 16384,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 4664.723,
+      "wraps_per_response": 1.0,
+      "sample": 0
+    },
+    {
+      "provider": "bemo",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 16384,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 6277.748,
+      "wraps_per_response": 1.0,
+      "sample": 1
+    },
+    {
+      "provider": "openssl",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 16384,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 13951.034,
+      "wraps_per_response": 1.0,
+      "sample": 1
+    },
+    {
+      "provider": "jdk",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "bytes": 16384,
+      "rounds": 1000,
+      "warmup": 500,
+      "encrypt_ns_per_response": 89901.506,
+      "wraps_per_response": 2.0,
+      "sample": 1
+    }
+  ],
+  "median_encrypt_ns_per_response": {
+    "1024": {
+      "jdk": 46800.8615,
+      "bemo": 4797.5945,
+      "openssl": 1805.399
+    },
+    "16384": {
+      "jdk": 63915.471,
+      "bemo": 25654.1775,
+      "openssl": 9307.878499999999
+    }
+  }
+}

@@ -6,7 +6,7 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 ## Linux virtual threads
 
-Starting with Preview 4, Linux builds keep compressed runtime compilation data in the mapped image with `-H:-OutlineHeapBlobs`. This avoids [a GraalVM virtual-thread failure](https://github.com/elide-dev/graal/issues/363) when a module extension triggers the first compilation. The mapped image can be larger. Virtual threads and the Truffle JIT stay enabled.
+Linux builds keep compressed runtime compilation data in the mapped image with `-H:-OutlineHeapBlobs`. The mapped image can be larger. Elide [fixed a virtual-thread failure](https://github.com/elide-dev/graal/commit/463a4d360de3617bc2047d74d412a727fd4bda74) on first compilation. Before switching back to lazy loading, run the module extension regression below on glibc and musl and compare startup and RSS. Leave external data sidecars disabled because of [a Linux shutdown crash](https://github.com/elide-dev/graal/issues/489).
 
 The [documentation check](check-doc-extract) reproduces [Banda #2](https://github.com/elide-dev/banda/issues/2). The Linux workflow compares the generated binary proto with stock Bazel. Native Image registers generated Protobuf enum methods so descriptor lookups work after obfuscation.
 
@@ -55,6 +55,16 @@ The macOS launcher checks the output mount with `statfs` before loading Core Fou
 
 On every command Bazel prepares a default failure result. The [Native Image substitution](Target_com_google_devtools_build_lib_util_DetailedExitCode.java) reads its protobuf command field directly. For other categories it looks up only the active field. The [build-time parity test](DetailedExitCodeTest.java) compares every category and the missing-category diagnostic with the pinned server JAR. Bazel still determines the exit code.
 
+### Project options
+
+Banda validates every flag and its default in Bazel’s original iteration order. The [option patch](project-options.patch) avoids allocating an intermediate description for each omitted flag during validation. It delays sorting documented option names until Bazel applies a project configuration. [The offline test](check-project-options) checks both boolean spellings, invalid options, missing and invalid defaults, and commands that bypass the project.
+
+### Workspace symlinks
+
+On Bazel’s Unix filesystem, Banda [checks existing execution root links](symlinks.patch) each time it prepares a single source root. It keeps a link only if its name matches exactly, the source is eligible and unambiguous, and the raw target matches the expected path. It removes stale entries and repairs changed links. It still cleans up external repositories and handles names that differ only by case through Bazel’s conflict logic. Windows uses the upstream implementation.
+
+Run `integration/native/check-symlinks --expect-reuse dist/bazel-native` to check link identity, output after edits and recovery from damaged links. Pass `--host_jvm_args=-Dtrufflestar.reuseSymlinks=false` before a Banda command to force recreation. For stock Bazel omit `--expect-reuse` from the check.
+
 ## Sharing startup options with JVM Bazel
 
 Keep common settings such as `startup --host_jvm_args=-Xmx4g` in the workspace `.bazelrc`. Move JVM-only startup lines into a separate `.bazelrc.jvm` file, for example
@@ -78,7 +88,7 @@ Use the startup flag `--experimental_strict_native_bazel` to make these warnings
 
 ## Daemon transport and serialization
 
-The [Bemo 0.7.0](https://github.com/elide-dev/bemo/tree/v0.7.0) listener and [TruffleData 0.29.0](https://github.com/elide-dev/truffledata/tree/v0.29.0) codecs keep the Bazel command protocol intact. The build checks SHA-256 pins for [RPC dependencies](rpc.lock.json) and [JSON dependencies](json/lock.json) and includes packaged notices in `rpc-notices.txt`.
+The [Bemo 0.7.0](https://github.com/elide-dev/bemo/tree/v0.7.0) listener and [TruffleData 0.30.0](https://github.com/elide-dev/truffledata/tree/v0.30.0) codecs keep the Bazel command protocol intact. The build checks SHA-256 pins for [RPC dependencies](rpc.lock.json) and [JSON dependencies](json/lock.json) and includes packaged notices in `rpc-notices.txt`.
 
 | Host | Local gRPC transport | Command output | Starlark JSON |
 | --- | --- | --- | --- |
@@ -124,6 +134,41 @@ integration/native/json/check --native --jdk "$JDK" --toolchain "$ELIDE_TOOLCHAI
 
 The first check compares the direct and cells routes with Bazel on the JVM, including Unicode and raw-byte strings. The native check counts calls and releases for valid and malformed input with assertions enabled. On macOS the linker must keep C++ unwind information. On Linux the static C++ and ABI archives must precede the default C++ runtime so parser exceptions reach the correct handler.
 
+### Experimental Bemo transport
+
+Read the [instruction and memory comparison](results/instructions) before choosing a build. Use this build to measure [Bemo PR #124](https://github.com/elide-dev/bemo/pull/124) on macOS ARM64 or glibc Linux AMD64. The standard build still uses Bemo 0.7.0. The experiment requires a clean checkout at the [pinned revision](bemo_source.py) and a local archive built for the same host. It is excluded from the static musl and Windows builds. The Cosmo launcher has no dependency on this checkout or Cargo.
+
+Start with the [optimized build](#optimized-build) prerequisites, including `ELIDE_TOOLCHAIN`. Bemo uses its own [pinned build tools](https://github.com/elide-dev/bemo/blob/5e6036e6ecf986a304b86822db00a82e026b176a/docs/generated-seam.md#bitcode-archive-variant) for the archive. Run these commands from TruffleStar.
+
+```sh
+git clone https://github.com/elide-dev/bemo.git ../bemo-preview
+(
+  set -e
+  cd ../bemo-preview
+  git checkout --detach 5e6036e6ecf986a304b86822db00a82e026b176a
+  python3 tools/setup_llvm.py
+  export ELIDE_TOOLCHAIN_HOME="$(PYTHONPATH=tools python3 -c 'import setup_llvm; print(setup_llvm.home())')"
+  export LLVM_BIN="$ELIDE_TOOLCHAIN_HOME/bin"
+  export PATH="$LLVM_BIN:$PATH"
+  make build-bitcode
+  make test-bitcode
+)
+bin=dist/banda-bemo
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \
+  --pgo --optimize-client --bemo-source ../bemo-preview --output "$bin"
+integration/native/check-rpc "$bin" --bemo-preview
+tools/bench-rpc "$bin" "$bin" --require-metrics --no-mimalloc baseline --no-native-data both --json dist/allocator.json
+tools/bench-rpc "$bin" "$bin" --require-metrics --no-native-data baseline --no-mimalloc both --json dist/headers.json
+```
+
+The build checks the Git revision, Myna fingerprint, target, compiler versions, linker-plugin LTO and archive digest. It compiles the changed Bemo classes over the 0.7.0 JARs and uses only the checkout's headers and ThinLTO archive. [The frame reader](bemo_source.py) comes from checksum-pinned Netty sources. [Regression tests](test/BemoFrameReaderTest.java) run against stock Netty and the patched reader in both modes.
+
+* **Direct buffers.** A Native Image substitution selects a Bemo allocator for the local command sockets. Apple builds use Elide's prefixed mimalloc functions. Linux builds require the copy in Bemo. The link checks reject global allocator overrides and duplicate copies. Shenandoah still manages Java objects. Pass `--host_jvm_args=-Dtrufflestar.rpc.mimalloc=false` to use the small Netty pool.
+* **Inbound DATA frames.** Bemo reads only nine contiguous bytes from direct buffers. Netty verifies frame size and stream state, handles padding, HPACK, flow control and trailers, and processes any unsupported input. Pass `--host_jvm_args=-Dtrufflestar.rpc.nativeData=false` to use Netty for every header.
+* **Diagnostics.** Pass `--host_jvm_args=-Dtrufflestar.rpc.trace=true` and inspect `java.log` after shutdown. The allocator reports the mimalloc version, allocation count and cumulative, peak and live requested bytes. These counters exclude allocator metadata and retained pages. They measure a different quantity from process RSS.
+
+The loopback command channel uses plaintext HTTP/2. Bemo also provides a [Rustls/AWS-LC engine](https://github.com/elide-dev/bemo/blob/5e6036e6ecf986a304b86822db00a82e026b176a/docs/guide/netty.md#tls). Outbound TLS continues to use the JDK. See [TLS-01](../../LEDGER.md#tls-01-outbound-grpc) for the client-side qualification plan.
+
 ## BuildBuddy
 
 The native client reads the workspace rc directly. With the [organization header configured](../../tools/VERIFY.md#buildbuddy), select the remote profile explicitly. This manual probe opts a BUILD package into TruffleStar, asks for a fresh remote action and downloads the output.
@@ -165,13 +210,13 @@ integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \
 ```
 
 * The server baseline is `-O2`. The EE builder applies level 3 when consuming the generated PGO profile. Native Image targets `apple-m1` on Apple silicon and `haswell` on Linux x86-64. Older x86 CPUs may lack required instructions. The Graal compiler uses its default for Linux ARM64. The Elide GNU ARM64 libraries target `armv8.2-a+crypto+crc+dotprod`, which also constrains where the optimized binary can run.
-* Bazel uses virtual threads for work including repository operations and certain execution paths. The [Elide continuation support](https://github.com/elide-dev/graal/blob/58bfc842312a83f0c61a5cc82fc9e7a1db39281d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L118) permits Shenandoah with lazy deoptimization and runtime compilation. The build requests continuations explicitly, so incompatible combinations fail during image generation. Bazel still controls scheduling and parallelism. Bazel 9.4.0 offers virtual-thread action execution with `bazel build --experimental_async_execution //...`. The [daemon test](check-daemon) exercises an edited genrule and a repeat build with that flag after JIT warmup. Release timings preserve upstream scheduling defaults.
+* Bazel uses virtual threads for work including repository operations and certain execution paths. The [Elide continuation support](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.17/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L118) permits Shenandoah with lazy deoptimization and runtime compilation. The build requests continuations explicitly, so incompatible combinations fail during image generation. Bazel still controls scheduling and parallelism. Bazel 9.4.0 offers virtual-thread action execution with `bazel build --experimental_async_execution //...`. The [daemon test](check-daemon) exercises an edited genrule and a repeat build with that flag after JIT warmup. Release timings preserve upstream scheduling defaults.
 * `--ee` selects `//:elide_ee_jdk` and enables [advanced symbol obfuscation](https://www.graalvm.org/jdk25/security-guide/native-image/obfuscation/) and constant blinding. Netty 4.2 checks for a literal `<clinit>` stack frame during HTTP/2 setup. [Reflection metadata](metadata.py) preserves the initializer names for `Http2CodecUtil` and `DefaultHttp2FrameWriter` on Bemo builds. The symbol map stays in the temporary build directory. Use `--no-obfuscate` for debugging or to isolate the cost.
 * `--pgo` implies EE. It builds a temporary instrumented server, runs a [C++ project](../../tools/bench_sample.py) in default workspace mode through a first build with JSON source metadata, an unchanged build, query, info, a BUILD edit and a loaded .bzl edit, and waits for shutdown to write the [profile](https://www.graalvm.org/jdk25/reference-manual/native-image/optimizations-and-performance/PGO/). The final build uses the profile for ahead-of-time compilation. Neither the profile nor the sample workspace ships in the executable. The timing workload uses the same project shape as training, so treat the result as an in-workload measurement.
-* `--profile-heap` adds one image build. An optimized daemon records which compressed resources and heap chunks the sample touches. [Elide GraalVM](https://github.com/elide-dev/graal/blob/58bfc842312a83f0c61a5cc82fc9e7a1db39281d/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/compress/HeapBlobProfile.java) stores matching chunks uncompressed to save startup work. The builder ignores changed chunks whose hashes differ. This can increase installed size. The [earlier macOS experiment](results/README.md) found no clear speedup, so release builds use code PGO alone.
+* `--profile-heap` adds one image build. An optimized daemon records which compressed resources and heap chunks the sample touches. [Elide GraalVM](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.17/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/compress/HeapBlobProfile.java) stores matching chunks uncompressed to save startup work. The builder ignores changed chunks whose hashes differ. This can increase installed size. The [earlier macOS experiment](results/README.md) found no clear speedup, so release builds use code PGO alone.
 * `--optimize-client` builds the C++ client with Clang, `-O3`, ThinLTO and the host CPU target. Set `ELIDE_TOOLCHAIN` or pass `--toolchain` with the full [Elide LLVM 2026.12.5](https://github.com/elide-dev/toolchain/releases/tag/v2026.12.5) prefix. This also selects Elide Clang and LLD for the server link. The builder validates the release manifest, target configuration and libraries. Local builds without a prefix can still use system Clang. `--release-files` requires the optimized Elide toolchain.
 * The LLVM-backed build checks Bemo's ThinLTO manifest and archive digest. It also checks the TruffleData JSON archive for a ThinLTO summary on macOS or embedded LLVM IR in Linux fat objects. Linux uses Elide's matching libc++, libc++abi and unwind libraries. Darwin uses the Apple SDK and Elide's target libraries. Graal emits machine code for the AOT server and compiles hot Starlark at runtime. Only LLVM inputs participate in ThinLTO.
-* [Elide .16](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.16/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L116) rejects G1 combined with continuation-backed virtual threads and runtime compilation. `--experimental-g1` requires `--pgo --profiling` on Apple silicon or glibc Linux. Without continuations, G1 can execute Truffle code but cannot start the full Bazel 9.4.0 server. The SDK [returns an empty collector list](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.16/substratevm/src/com.oracle.svm.core.g1/src/com/oracle/svm/core/g1/G1RelatedMXBeans.java) and [Bazel needs notifications from a tenured collector](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/runtime/MemoryPressureListener.java#L53-L83). The [G1 preflight](G1Compatibility.java) checks this contract before the expensive client and PGO builds. It fails on the tested macOS ARM64 EE SDK. Keep Shenandoah for this release. There is no comparable G1 performance result.
+* [Elide .17](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.17/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/thread/ContinuationsFeature.java#L82-L116) rejects G1 combined with continuation-backed virtual threads and runtime compilation. `--experimental-g1` requires `--pgo --profiling` on Apple silicon or glibc Linux. Without continuations, G1 can execute Truffle code but cannot start the full Bazel 9.4.0 server. The SDK [returns an empty collector list](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.17/substratevm/src/com.oracle.svm.core.g1/src/com/oracle/svm/core/g1/G1RelatedMXBeans.java) and [Bazel needs notifications from a tenured collector](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/runtime/MemoryPressureListener.java#L53-L83). The [G1 preflight](G1Compatibility.java) checks this contract before the expensive client and PGO builds. On macOS ARM64 with EE .17 the probe compiled and ran, but found no tenured collector that emits memory pressure notifications. Keep Shenandoah for this release. There is no comparable G1 performance result.
 
 ### Local profiling and flamegraphs
 
@@ -220,6 +265,8 @@ tools/bench-build --paired --held-out dist/heldout.tar.gz --runs 60 \
   --native dist/bazel-native-opt --baseline-native dist/previous \
   --json dist/paired.json
 ```
+
+Use `tools/report-bench --paired dist/paired.json` for the client and daemon instruction counts. Repeat with the binary paths swapped and use `--reverse dist/reverse.json` to pool both orders. On macOS the report also separates work between commands from work during an RPC. For two native daemons, `--native-tlab-kib 8` changes one side and `--baseline-tlab-kib 8` swaps the override for a reverse run. Use `--trace-gc` in a separate pair to count logged Shenandoah events during each command. The [instruction report](results/instructions) includes raw samples and the exact matrix.
 
 Repeat with `--diagnose` and a new output file to compare both binaries with TruffleStar enabled and disabled. The [memory report](results/memory) explains how to interpret RSS, client milestones, command thread gaps and explicit timestamp waits. After each pair finishes timing, the diagnostic run requests a collection with `info used-heap-size-after-gc`. It then measures the effect of replacing the cached call targets. Keep these runs separate from timing baselines. The normal summary gives the median, maximum and last sampled command peak per phase in `server_mib`, `server_max_mib` and `server_last_mib`.
 

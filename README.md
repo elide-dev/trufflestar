@@ -11,13 +11,15 @@ bazel --nohome_rc test //... --config=local
 bazel --nohome_rc run --config=local //:trufflestar -- --package . examples/catalog
 ```
 
-The catalog prints four filegroups. See the [example and expected output](#run-standalone), [compatibility ledger](LEDGER.md) and [verification guide](tools/VERIFY.md). See [CodSpeed profiles](tools/codspeed) for validated workloads, flamegraphs and the dictionary optimization.
+The catalog prints four filegroups. See the [expected output](#run-standalone), [compatibility ledger](LEDGER.md) and [verification guide](tools/VERIFY.md). The [CodSpeed guide](tools/codspeed) covers workloads, flamegraphs and the dictionary optimization.
 
 ## Try it inside Bazel
 
 [Install Banda Preview 6](https://github.com/elide-dev/banda#install-preview-6) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmark results and reproduction steps](integration/native/results/release.md) cover first builds, repeated builds and edits.
 
-This checkout builds [**Preview 7 in development**](CHANGELOG.md). See the [daemon memory comparison](integration/native/results/memory) for the latest macOS ARM64 measurements. For published Preview 6 sources, use [the tagged revision](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6). Both use TruffleStar by default in native Bazel. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
+This checkout builds [**Preview 7 in development**](CHANGELOG.md). On the TruffleCEL edit benchmark on macOS ARM64, [median instructions fell 53% and median daemon RSS fell 48%](integration/native/results/instructions) against stock Bazel across 180 paired commands. See the [memory experiments](integration/native/results/memory) and [standalone TruffleStar profiles](integration/native/results/instructions/standalone.md).
+
+For published Preview 6 sources, use [the tagged revision](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6). Both previews use TruffleStar by default in native Bazel. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
 
 | Startup property | Scope |
 | --- | --- |
@@ -89,7 +91,7 @@ tools/check-jit bazel-bin/trufflestar_native_pgo
 
 For an unprofiled EE control, build `//:trufflestar_native_ee`. To measure all four launchers, including the JVM and CE, use the [CLI benchmark instructions](integration/native/results/release.md#standalone-cli). The benchmark includes process startup and checks each result.
 
-[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.16 release](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.16), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/23ef5824c8fed29d91145a3caf0f7aa77905685d). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
+[MODULE.bazel](MODULE.bazel) pins the [Elide GraalVM 25.7.0-elide.17 release](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17), the matching Maven artifacts and [GraalPython revision](https://github.com/elide-dev/graalpython/tree/23ef5824c8fed29d91145a3caf0f7aa77905685d). The optional `//:elide_jdk` (CE) and `//:elide_ee_jdk` (EE) targets select checksummed distributions for macOS arm64, Linux x86-64 or Linux arm64. The [Native Image rule](native.bzl) uses the individual runtime jars so GraalVM can read their module descriptors. It enables Truffle runtime compilation and builds in Shenandoah with the default SATB mode. Linking requires a local C toolchain. The standalone native CLI has been tested on macOS arm64.
 
 Both Native Images select the collector at image build time. The standalone CLI lets frequently called functions warm up. Native Bazel uses hotness thresholds in workspace mode. Exact-package mode asks Truffle to compile the selected BUILD file on its first call. See the [native guide](integration/native/README.md) for tracing, [EE, PGO and ThinLTO builds](integration/native/README.md#optimized-build) and the [static Linux x86-64 distribution with Elide musl](integration/native/README.md#static-linux-x86-64-distribution). The [Linux and macOS measurements](integration/native/results/README.md) compare cold and warm builds with stock Bazel.
 

@@ -20,6 +20,8 @@ The [harness](../../../../tools/bench_project.py) extracted the same pinned arch
 
 Server RSS is the per-command peak sampled about every 10 ms. Short spikes can be missed. Instructions cover both client and daemon, including concurrent GC work. Neither counter includes worker processes or compilers. The workstation was shared with other programs. Native Image compilation had finished before the comparisons. These results do not predict performance on other operating systems or larger projects.
 
+The [instruction report](../instructions) separates client and daemon medians, shows tails and measures the effect of smaller initial allocation buffers.
+
 ## Where the memory went
 
 Bazel creates many short-lived threads. Starting Shenandoah with a **32 KiB thread-local allocation buffer** reduced the growth in committed heap. Adaptive resizing stayed enabled, and the maximum heap remained 12 GiB. The Bemo command server now sizes its pooled Netty allocator for its two event loops. Each arena allocates in 256 KiB chunks. Remote cache, remote execution and build event clients retain their original channel settings.

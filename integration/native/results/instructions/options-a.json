@@ -1,0 +1,5134 @@
+{
+  "revision": "b2d861b04420fa6640a98fe9a3390358fb4d76a7",
+  "bazel": "9.4.0",
+  "native_version": "bazel 9.4.0-trufflestar.7",
+  "os": "Darwin",
+  "arch": "arm64",
+  "cpu": "Apple M5 Max",
+  "kernel": "25.6.0",
+  "sha256": {
+    "stock": "e5c965578ee480a1f1ada75f8679db1e32a1b1a6740a5c11100b8f9cbc803266",
+    "native": "d7889ffbcbb705eb393f809a780c558984232e58991c41db29bdb0f6fe9fccbe",
+    "baseline": "b5605eb5fd4a7da36a62c79bb347c2691bda34e1f2f642a4e5076b2d665d6171"
+  },
+  "observations": {
+    "default": {
+      "unchanged": [
+        {
+          "seconds": 0.02912325004581362,
+          "server": {
+            "pid": 4949,
+            "instructions": 243657065,
+            "instructions_at_exit": 3172241125,
+            "peak_rss_bytes": 257802240,
+            "rss_start_bytes": 256851968,
+            "rss_end_bytes": 257802240
+          },
+          "client": {
+            "pid": 5058,
+            "instructions": 80890571,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027510292013175786,
+          "server": {
+            "pid": 4949,
+            "instructions": 237980898,
+            "instructions_at_exit": 4421287286,
+            "peak_rss_bytes": 271941632,
+            "rss_start_bytes": 271843328,
+            "rss_end_bytes": 271859712
+          },
+          "client": {
+            "pid": 5228,
+            "instructions": 80556735,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03158354095648974,
+          "server": {
+            "pid": 4949,
+            "instructions": 650191540,
+            "instructions_at_exit": 5619032479,
+            "peak_rss_bytes": 273268736,
+            "rss_start_bytes": 271925248,
+            "rss_end_bytes": 273235968
+          },
+          "client": {
+            "pid": 5233,
+            "instructions": 80919609,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02649904100690037,
+          "server": {
+            "pid": 4949,
+            "instructions": 237863061,
+            "instructions_at_exit": 6409635795,
+            "peak_rss_bytes": 274874368,
+            "rss_start_bytes": 273317888,
+            "rss_end_bytes": 273367040
+          },
+          "client": {
+            "pid": 5242,
+            "instructions": 80963746,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026416167034767568,
+          "server": {
+            "pid": 4949,
+            "instructions": 237301755,
+            "instructions_at_exit": 7604758427,
+            "peak_rss_bytes": 274890752,
+            "rss_start_bytes": 274792448,
+            "rss_end_bytes": 274792448
+          },
+          "client": {
+            "pid": 5245,
+            "instructions": 80801262,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027757791918702424,
+          "server": {
+            "pid": 4949,
+            "instructions": 237769513,
+            "instructions_at_exit": 8791709022,
+            "peak_rss_bytes": 275185664,
+            "rss_start_bytes": 274939904,
+            "rss_end_bytes": 275136512
+          },
+          "client": {
+            "pid": 5310,
+            "instructions": 80215896,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030448167002759874,
+          "server": {
+            "pid": 4949,
+            "instructions": 638597030,
+            "instructions_at_exit": 9977583001,
+            "peak_rss_bytes": 276135936,
+            "rss_start_bytes": 275136512,
+            "rss_end_bytes": 276103168
+          },
+          "client": {
+            "pid": 5313,
+            "instructions": 80471352,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02655737509485334,
+          "server": {
+            "pid": 4949,
+            "instructions": 234835748,
+            "instructions_at_exit": 10759858157,
+            "peak_rss_bytes": 276185088,
+            "rss_start_bytes": 276103168,
+            "rss_end_bytes": 276103168
+          },
+          "client": {
+            "pid": 5322,
+            "instructions": 80080022,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026950833038426936,
+          "server": {
+            "pid": 4949,
+            "instructions": 238801682,
+            "instructions_at_exit": 11948101973,
+            "peak_rss_bytes": 276283392,
+            "rss_start_bytes": 276201472,
+            "rss_end_bytes": 276201472
+          },
+          "client": {
+            "pid": 5325,
+            "instructions": 80552929,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028276375029236078,
+          "server": {
+            "pid": 4949,
+            "instructions": 234681531,
+            "instructions_at_exit": 13128984096,
+            "peak_rss_bytes": 277774336,
+            "rss_start_bytes": 277086208,
+            "rss_end_bytes": 277086208
+          },
+          "client": {
+            "pid": 5444,
+            "instructions": 80609423,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03360470803454518,
+          "server": {
+            "pid": 4949,
+            "instructions": 642052274,
+            "instructions_at_exit": 14320102958,
+            "peak_rss_bytes": 279035904,
+            "rss_start_bytes": 277135360,
+            "rss_end_bytes": 277200896
+          },
+          "client": {
+            "pid": 5451,
+            "instructions": 80683887,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02646029193419963,
+          "server": {
+            "pid": 4949,
+            "instructions": 236146335,
+            "instructions_at_exit": 15104949970,
+            "peak_rss_bytes": 278675456,
+            "rss_start_bytes": 277200896,
+            "rss_end_bytes": 277200896
+          },
+          "client": {
+            "pid": 5464,
+            "instructions": 80569729,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.033610915997996926,
+          "server": {
+            "pid": 4949,
+            "instructions": 244954628,
+            "instructions_at_exit": 16297703361,
+            "peak_rss_bytes": 277692416,
+            "rss_start_bytes": 277315584,
+            "rss_end_bytes": 277315584
+          },
+          "client": {
+            "pid": 5468,
+            "instructions": 81409526,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03435862495098263,
+          "server": {
+            "pid": 4949,
+            "instructions": 240620515,
+            "instructions_at_exit": 17492578520,
+            "peak_rss_bytes": 279052288,
+            "rss_start_bytes": 277397504,
+            "rss_end_bytes": 277397504
+          },
+          "client": {
+            "pid": 5650,
+            "instructions": 83381483,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.035054416046477854,
+          "server": {
+            "pid": 4949,
+            "instructions": 642748114,
+            "instructions_at_exit": 18686254342,
+            "peak_rss_bytes": 277479424,
+            "rss_start_bytes": 277397504,
+            "rss_end_bytes": 277446656
+          },
+          "client": {
+            "pid": 5654,
+            "instructions": 84002216,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026331458007916808,
+          "server": {
+            "pid": 4949,
+            "instructions": 236473110,
+            "instructions_at_exit": 19490370383,
+            "peak_rss_bytes": 277528576,
+            "rss_start_bytes": 277446656,
+            "rss_end_bytes": 277446656
+          },
+          "client": {
+            "pid": 5719,
+            "instructions": 80466480,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02626108401454985,
+          "server": {
+            "pid": 4949,
+            "instructions": 240539791,
+            "instructions_at_exit": 20685603709,
+            "peak_rss_bytes": 277577728,
+            "rss_start_bytes": 277512192,
+            "rss_end_bytes": 277512192
+          },
+          "client": {
+            "pid": 5722,
+            "instructions": 80854628,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02754441706929356,
+          "server": {
+            "pid": 4949,
+            "instructions": 239979181,
+            "instructions_at_exit": 21872935992,
+            "peak_rss_bytes": 277807104,
+            "rss_start_bytes": 277528576,
+            "rss_end_bytes": 277528576
+          },
+          "client": {
+            "pid": 5731,
+            "instructions": 80475374,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03543837508186698,
+          "server": {
+            "pid": 4949,
+            "instructions": 643330518,
+            "instructions_at_exit": 23062308926,
+            "peak_rss_bytes": 280182784,
+            "rss_start_bytes": 277528576,
+            "rss_end_bytes": 277561344
+          },
+          "client": {
+            "pid": 5735,
+            "instructions": 81025137,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03258337499573827,
+          "server": {
+            "pid": 4949,
+            "instructions": 240387514,
+            "instructions_at_exit": 23916016589,
+            "peak_rss_bytes": 284540928,
+            "rss_start_bytes": 283721728,
+            "rss_end_bytes": 283738112
+          },
+          "client": {
+            "pid": 5790,
+            "instructions": 84293810,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030169541016221046,
+          "server": {
+            "pid": 4949,
+            "instructions": 239721920,
+            "instructions_at_exit": 25109106971,
+            "peak_rss_bytes": 285114368,
+            "rss_start_bytes": 283852800,
+            "rss_end_bytes": 283852800
+          },
+          "client": {
+            "pid": 5860,
+            "instructions": 81407565,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030642166966572404,
+          "server": {
+            "pid": 4949,
+            "instructions": 241780276,
+            "instructions_at_exit": 26303910267,
+            "peak_rss_bytes": 283934720,
+            "rss_start_bytes": 283901952,
+            "rss_end_bytes": 283901952
+          },
+          "client": {
+            "pid": 5878,
+            "instructions": 82264530,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.032086041988804936,
+          "server": {
+            "pid": 4949,
+            "instructions": 638870953,
+            "instructions_at_exit": 27495221170,
+            "peak_rss_bytes": 283951104,
+            "rss_start_bytes": 283901952,
+            "rss_end_bytes": 283918336
+          },
+          "client": {
+            "pid": 5881,
+            "instructions": 81481598,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02740262495353818,
+          "server": {
+            "pid": 4949,
+            "instructions": 238865042,
+            "instructions_at_exit": 28289273932,
+            "peak_rss_bytes": 283967488,
+            "rss_start_bytes": 283918336,
+            "rss_end_bytes": 283918336
+          },
+          "client": {
+            "pid": 6053,
+            "instructions": 80820052,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02571224991697818,
+          "server": {
+            "pid": 4949,
+            "instructions": 239074687,
+            "instructions_at_exit": 29473508698,
+            "peak_rss_bytes": 286621696,
+            "rss_start_bytes": 283967488,
+            "rss_end_bytes": 283967488
+          },
+          "client": {
+            "pid": 6066,
+            "instructions": 80554421,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029935041908174753,
+          "server": {
+            "pid": 4949,
+            "instructions": 241290491,
+            "instructions_at_exit": 30671120304,
+            "peak_rss_bytes": 284016640,
+            "rss_start_bytes": 283983872,
+            "rss_end_bytes": 283983872
+          },
+          "client": {
+            "pid": 6077,
+            "instructions": 81325921,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03205841698218137,
+          "server": {
+            "pid": 4949,
+            "instructions": 647355830,
+            "instructions_at_exit": 31868962588,
+            "peak_rss_bytes": 284065792,
+            "rss_start_bytes": 283983872,
+            "rss_end_bytes": 284033024
+          },
+          "client": {
+            "pid": 6083,
+            "instructions": 80518478,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027069250005297363,
+          "server": {
+            "pid": 4949,
+            "instructions": 236920188,
+            "instructions_at_exit": 32659817025,
+            "peak_rss_bytes": 285360128,
+            "rss_start_bytes": 284033024,
+            "rss_end_bytes": 284033024
+          },
+          "client": {
+            "pid": 6148,
+            "instructions": 80321912,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02960358397103846,
+          "server": {
+            "pid": 4949,
+            "instructions": 240585204,
+            "instructions_at_exit": 33854878517,
+            "peak_rss_bytes": 286130176,
+            "rss_start_bytes": 284180480,
+            "rss_end_bytes": 284180480
+          },
+          "client": {
+            "pid": 6153,
+            "instructions": 80902101,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027894166996702552,
+          "server": {
+            "pid": 4949,
+            "instructions": 239840141,
+            "instructions_at_exit": 35041675215,
+            "peak_rss_bytes": 285720576,
+            "rss_start_bytes": 284196864,
+            "rss_end_bytes": 284196864
+          },
+          "client": {
+            "pid": 6188,
+            "instructions": 80391559,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03219291695859283,
+          "server": {
+            "pid": 4949,
+            "instructions": 648623270,
+            "instructions_at_exit": 36237587068,
+            "peak_rss_bytes": 284590080,
+            "rss_start_bytes": 284196864,
+            "rss_end_bytes": 284557312
+          },
+          "client": {
+            "pid": 6191,
+            "instructions": 80776676,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.025904625072143972,
+          "server": {
+            "pid": 4949,
+            "instructions": 237806960,
+            "instructions_at_exit": 37021033215,
+            "peak_rss_bytes": 284639232,
+            "rss_start_bytes": 284557312,
+            "rss_end_bytes": 284557312
+          },
+          "client": {
+            "pid": 6304,
+            "instructions": 80834933,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026468166965059936,
+          "server": {
+            "pid": 4949,
+            "instructions": 242216118,
+            "instructions_at_exit": 38206212477,
+            "peak_rss_bytes": 286064640,
+            "rss_start_bytes": 284622848,
+            "rss_end_bytes": 284622848
+          },
+          "client": {
+            "pid": 6307,
+            "instructions": 80566126,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02659125009085983,
+          "server": {
+            "pid": 4949,
+            "instructions": 239766037,
+            "instructions_at_exit": 39387976867,
+            "peak_rss_bytes": 286818304,
+            "rss_start_bytes": 284704768,
+            "rss_end_bytes": 284721152
+          },
+          "client": {
+            "pid": 6316,
+            "instructions": 80468651,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03395087504759431,
+          "server": {
+            "pid": 4949,
+            "instructions": 638494763,
+            "instructions_at_exit": 40573313028,
+            "peak_rss_bytes": 285392896,
+            "rss_start_bytes": 284721152,
+            "rss_end_bytes": 284786688
+          },
+          "client": {
+            "pid": 6319,
+            "instructions": 80549722,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028770458069629967,
+          "server": {
+            "pid": 4949,
+            "instructions": 240395003,
+            "instructions_at_exit": 41360921700,
+            "peak_rss_bytes": 285130752,
+            "rss_start_bytes": 284786688,
+            "rss_end_bytes": 284786688
+          },
+          "client": {
+            "pid": 6492,
+            "instructions": 80730666,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026642707991413772,
+          "server": {
+            "pid": 4949,
+            "instructions": 242613032,
+            "instructions_at_exit": 42555877106,
+            "peak_rss_bytes": 284983296,
+            "rss_start_bytes": 284835840,
+            "rss_end_bytes": 284835840
+          },
+          "client": {
+            "pid": 6495,
+            "instructions": 80769532,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027428625035099685,
+          "server": {
+            "pid": 4949,
+            "instructions": 240912715,
+            "instructions_at_exit": 43751230494,
+            "peak_rss_bytes": 285032448,
+            "rss_start_bytes": 284868608,
+            "rss_end_bytes": 284868608
+          },
+          "client": {
+            "pid": 6565,
+            "instructions": 80754552,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030919083976186812,
+          "server": {
+            "pid": 4949,
+            "instructions": 639545263,
+            "instructions_at_exit": 44938115503,
+            "peak_rss_bytes": 286162944,
+            "rss_start_bytes": 284868608,
+            "rss_end_bytes": 284884992
+          },
+          "client": {
+            "pid": 6570,
+            "instructions": 80914362,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02736775006633252,
+          "server": {
+            "pid": 4949,
+            "instructions": 236528637,
+            "instructions_at_exit": 45723002112,
+            "peak_rss_bytes": 286605312,
+            "rss_start_bytes": 284884992,
+            "rss_end_bytes": 284884992
+          },
+          "client": {
+            "pid": 6581,
+            "instructions": 80690999,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        }
+      ],
+      "build_edit": [
+        {
+          "seconds": 0.03027954197023064,
+          "server": {
+            "pid": 4949,
+            "instructions": 269835706,
+            "instructions_at_exit": 3447216076,
+            "peak_rss_bytes": 258097152,
+            "rss_start_bytes": 257802240,
+            "rss_end_bytes": 258097152
+          },
+          "client": {
+            "pid": 5059,
+            "instructions": 80982732,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030971249914728105,
+          "server": {
+            "pid": 4949,
+            "instructions": 266658694,
+            "instructions_at_exit": 4692680243,
+            "peak_rss_bytes": 272941056,
+            "rss_start_bytes": 271859712,
+            "rss_end_bytes": 271859712
+          },
+          "client": {
+            "pid": 5231,
+            "instructions": 80952560,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030942749930545688,
+          "server": {
+            "pid": 4949,
+            "instructions": 267483573,
+            "instructions_at_exit": 5890842533,
+            "peak_rss_bytes": 274579456,
+            "rss_start_bytes": 273235968,
+            "rss_end_bytes": 273285120
+          },
+          "client": {
+            "pid": 5234,
+            "instructions": 81166128,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03414070897269994,
+          "server": {
+            "pid": 4949,
+            "instructions": 676237917,
+            "instructions_at_exit": 7090896170,
+            "peak_rss_bytes": 274792448,
+            "rss_start_bytes": 273367040,
+            "rss_end_bytes": 274776064
+          },
+          "client": {
+            "pid": 5243,
+            "instructions": 80486996,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03266995900776237,
+          "server": {
+            "pid": 4949,
+            "instructions": 506434894,
+            "instructions_at_exit": 8115922221,
+            "peak_rss_bytes": 274857984,
+            "rss_start_bytes": 274792448,
+            "rss_end_bytes": 274857984
+          },
+          "client": {
+            "pid": 5246,
+            "instructions": 81000730,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029264625045470893,
+          "server": {
+            "pid": 4949,
+            "instructions": 266984114,
+            "instructions_at_exit": 9063823251,
+            "peak_rss_bytes": 275578880,
+            "rss_start_bytes": 275136512,
+            "rss_end_bytes": 275136512
+          },
+          "client": {
+            "pid": 5311,
+            "instructions": 80418515,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02915049996227026,
+          "server": {
+            "pid": 4949,
+            "instructions": 269332736,
+            "instructions_at_exit": 10252438593,
+            "peak_rss_bytes": 277413888,
+            "rss_start_bytes": 276103168,
+            "rss_end_bytes": 276103168
+          },
+          "client": {
+            "pid": 5314,
+            "instructions": 80568889,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.034080208046361804,
+          "server": {
+            "pid": 4949,
+            "instructions": 671707315,
+            "instructions_at_exit": 11436697562,
+            "peak_rss_bytes": 277168128,
+            "rss_start_bytes": 276103168,
+            "rss_end_bytes": 276152320
+          },
+          "client": {
+            "pid": 5323,
+            "instructions": 80626124,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03161249996628612,
+          "server": {
+            "pid": 4949,
+            "instructions": 501207891,
+            "instructions_at_exit": 12454400986,
+            "peak_rss_bytes": 277577728,
+            "rss_start_bytes": 276201472,
+            "rss_end_bytes": 276201472
+          },
+          "client": {
+            "pid": 5326,
+            "instructions": 80528919,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03315091703552753,
+          "server": {
+            "pid": 4949,
+            "instructions": 266883488,
+            "instructions_at_exit": 13401485728,
+            "peak_rss_bytes": 277331968,
+            "rss_start_bytes": 277086208,
+            "rss_end_bytes": 277135360
+          },
+          "client": {
+            "pid": 5447,
+            "instructions": 80639182,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03031279204878956,
+          "server": {
+            "pid": 4949,
+            "instructions": 266184621,
+            "instructions_at_exit": 14590637666,
+            "peak_rss_bytes": 278528000,
+            "rss_start_bytes": 277200896,
+            "rss_end_bytes": 277200896
+          },
+          "client": {
+            "pid": 5452,
+            "instructions": 80654187,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.053458667011000216,
+          "server": {
+            "pid": 4949,
+            "instructions": 672116402,
+            "instructions_at_exit": 15782199419,
+            "peak_rss_bytes": 278134784,
+            "rss_start_bytes": 277200896,
+            "rss_end_bytes": 277315584
+          },
+          "client": {
+            "pid": 5465,
+            "instructions": 81128390,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03056162502616644,
+          "server": {
+            "pid": 4949,
+            "instructions": 268479235,
+            "instructions_at_exit": 16570878932,
+            "peak_rss_bytes": 279019520,
+            "rss_start_bytes": 277315584,
+            "rss_end_bytes": 277331968
+          },
+          "client": {
+            "pid": 5589,
+            "instructions": 83885421,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.034684291924349964,
+          "server": {
+            "pid": 4949,
+            "instructions": 271671842,
+            "instructions_at_exit": 17769685513,
+            "peak_rss_bytes": 278085632,
+            "rss_start_bytes": 277397504,
+            "rss_end_bytes": 277397504
+          },
+          "client": {
+            "pid": 5652,
+            "instructions": 81436282,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02988391707185656,
+          "server": {
+            "pid": 4949,
+            "instructions": 266926988,
+            "instructions_at_exit": 18957204101,
+            "peak_rss_bytes": 277544960,
+            "rss_start_bytes": 277446656,
+            "rss_end_bytes": 277446656
+          },
+          "client": {
+            "pid": 5655,
+            "instructions": 80783861,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.033736790996044874,
+          "server": {
+            "pid": 4949,
+            "instructions": 676398729,
+            "instructions_at_exit": 20171872253,
+            "peak_rss_bytes": 277626880,
+            "rss_start_bytes": 277446656,
+            "rss_end_bytes": 277512192
+          },
+          "client": {
+            "pid": 5720,
+            "instructions": 80632751,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030686834012158215,
+          "server": {
+            "pid": 4949,
+            "instructions": 266417685,
+            "instructions_at_exit": 20956751226,
+            "peak_rss_bytes": 277708800,
+            "rss_start_bytes": 277512192,
+            "rss_end_bytes": 277512192
+          },
+          "client": {
+            "pid": 5723,
+            "instructions": 80853173,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029717041994445026,
+          "server": {
+            "pid": 4949,
+            "instructions": 267268613,
+            "instructions_at_exit": 22144550699,
+            "peak_rss_bytes": 279560192,
+            "rss_start_bytes": 277528576,
+            "rss_end_bytes": 277528576
+          },
+          "client": {
+            "pid": 5732,
+            "instructions": 80629160,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029495500028133392,
+          "server": {
+            "pid": 4949,
+            "instructions": 263678066,
+            "instructions_at_exit": 23330822055,
+            "peak_rss_bytes": 277594112,
+            "rss_start_bytes": 277561344,
+            "rss_end_bytes": 277561344
+          },
+          "client": {
+            "pid": 5742,
+            "instructions": 80817752,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03721529198810458,
+          "server": {
+            "pid": 4949,
+            "instructions": 674786094,
+            "instructions_at_exit": 24595559701,
+            "peak_rss_bytes": 284803072,
+            "rss_start_bytes": 283738112,
+            "rss_end_bytes": 283852800
+          },
+          "client": {
+            "pid": 5791,
+            "instructions": 81097230,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029482915997505188,
+          "server": {
+            "pid": 4949,
+            "instructions": 266577514,
+            "instructions_at_exit": 25380405156,
+            "peak_rss_bytes": 285835264,
+            "rss_start_bytes": 283852800,
+            "rss_end_bytes": 283852800
+          },
+          "client": {
+            "pid": 5862,
+            "instructions": 81065325,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.031451291986741126,
+          "server": {
+            "pid": 4949,
+            "instructions": 272957764,
+            "instructions_at_exit": 26581187127,
+            "peak_rss_bytes": 285343744,
+            "rss_start_bytes": 283901952,
+            "rss_end_bytes": 283901952
+          },
+          "client": {
+            "pid": 5879,
+            "instructions": 80710825,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.032039834070019424,
+          "server": {
+            "pid": 4949,
+            "instructions": 269817961,
+            "instructions_at_exit": 27769754701,
+            "peak_rss_bytes": 284721152,
+            "rss_start_bytes": 283918336,
+            "rss_end_bytes": 283918336
+          },
+          "client": {
+            "pid": 5882,
+            "instructions": 80850333,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03793654195033014,
+          "server": {
+            "pid": 4949,
+            "instructions": 667268540,
+            "instructions_at_exit": 28960915287,
+            "peak_rss_bytes": 286523392,
+            "rss_start_bytes": 283918336,
+            "rss_end_bytes": 283967488
+          },
+          "client": {
+            "pid": 6060,
+            "instructions": 80314182,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028646416030824184,
+          "server": {
+            "pid": 4949,
+            "instructions": 268829933,
+            "instructions_at_exit": 29747144689,
+            "peak_rss_bytes": 284426240,
+            "rss_start_bytes": 283967488,
+            "rss_end_bytes": 283967488
+          },
+          "client": {
+            "pid": 6067,
+            "instructions": 80355512,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03437966690398753,
+          "server": {
+            "pid": 4949,
+            "instructions": 272040902,
+            "instructions_at_exit": 30946712800,
+            "peak_rss_bytes": 284016640,
+            "rss_start_bytes": 283983872,
+            "rss_end_bytes": 283983872
+          },
+          "client": {
+            "pid": 6078,
+            "instructions": 81306463,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03169987490400672,
+          "server": {
+            "pid": 4949,
+            "instructions": 270736906,
+            "instructions_at_exit": 32144395867,
+            "peak_rss_bytes": 284065792,
+            "rss_start_bytes": 284033024,
+            "rss_end_bytes": 284033024
+          },
+          "client": {
+            "pid": 6139,
+            "instructions": 80738550,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.034269999945536256,
+          "server": {
+            "pid": 4949,
+            "instructions": 670083831,
+            "instructions_at_exit": 33335444040,
+            "peak_rss_bytes": 284196864,
+            "rss_start_bytes": 284033024,
+            "rss_end_bytes": 284180480
+          },
+          "client": {
+            "pid": 6149,
+            "instructions": 80540027,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03375166701152921,
+          "server": {
+            "pid": 4949,
+            "instructions": 500845779,
+            "instructions_at_exit": 34361225738,
+            "peak_rss_bytes": 284327936,
+            "rss_start_bytes": 284180480,
+            "rss_end_bytes": 284180480
+          },
+          "client": {
+            "pid": 6154,
+            "instructions": 81386737,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03072549996431917,
+          "server": {
+            "pid": 4949,
+            "instructions": 271379150,
+            "instructions_at_exit": 35317379173,
+            "peak_rss_bytes": 285343744,
+            "rss_start_bytes": 284196864,
+            "rss_end_bytes": 284196864
+          },
+          "client": {
+            "pid": 6189,
+            "instructions": 80910442,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03171495895367116,
+          "server": {
+            "pid": 4949,
+            "instructions": 268758238,
+            "instructions_at_exit": 36507924064,
+            "peak_rss_bytes": 284688384,
+            "rss_start_bytes": 284557312,
+            "rss_end_bytes": 284557312
+          },
+          "client": {
+            "pid": 6226,
+            "instructions": 81056133,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03204916696995497,
+          "server": {
+            "pid": 4949,
+            "instructions": 667828416,
+            "instructions_at_exit": 37693648167,
+            "peak_rss_bytes": 285032448,
+            "rss_start_bytes": 284557312,
+            "rss_end_bytes": 284622848
+          },
+          "client": {
+            "pid": 6305,
+            "instructions": 80576743,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03196745808236301,
+          "server": {
+            "pid": 4949,
+            "instructions": 525179934,
+            "instructions_at_exit": 38736087601,
+            "peak_rss_bytes": 285081600,
+            "rss_start_bytes": 284622848,
+            "rss_end_bytes": 284704768
+          },
+          "client": {
+            "pid": 6308,
+            "instructions": 80804341,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029342208988964558,
+          "server": {
+            "pid": 4949,
+            "instructions": 271232790,
+            "instructions_at_exit": 39664337162,
+            "peak_rss_bytes": 286064640,
+            "rss_start_bytes": 284721152,
+            "rss_end_bytes": 284721152
+          },
+          "client": {
+            "pid": 6317,
+            "instructions": 80628432,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029071375029161572,
+          "server": {
+            "pid": 4949,
+            "instructions": 263497313,
+            "instructions_at_exit": 40841872429,
+            "peak_rss_bytes": 285851648,
+            "rss_start_bytes": 284786688,
+            "rss_end_bytes": 284786688
+          },
+          "client": {
+            "pid": 6438,
+            "instructions": 80494726,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03845183295197785,
+          "server": {
+            "pid": 4949,
+            "instructions": 677313561,
+            "instructions_at_exit": 42043286366,
+            "peak_rss_bytes": 286326784,
+            "rss_start_bytes": 284786688,
+            "rss_end_bytes": 284835840
+          },
+          "client": {
+            "pid": 6493,
+            "instructions": 81306145,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03004470805171877,
+          "server": {
+            "pid": 4949,
+            "instructions": 268596814,
+            "instructions_at_exit": 42828775900,
+            "peak_rss_bytes": 286146560,
+            "rss_start_bytes": 284835840,
+            "rss_end_bytes": 284835840
+          },
+          "client": {
+            "pid": 6496,
+            "instructions": 80975494,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030293583986349404,
+          "server": {
+            "pid": 4949,
+            "instructions": 271163157,
+            "instructions_at_exit": 44026823389,
+            "peak_rss_bytes": 285966336,
+            "rss_start_bytes": 284868608,
+            "rss_end_bytes": 284868608
+          },
+          "client": {
+            "pid": 6567,
+            "instructions": 80715711,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028217374929226935,
+          "server": {
+            "pid": 4949,
+            "instructions": 263794301,
+            "instructions_at_exit": 45206612864,
+            "peak_rss_bytes": 287358976,
+            "rss_start_bytes": 284884992,
+            "rss_end_bytes": 284884992
+          },
+          "client": {
+            "pid": 6571,
+            "instructions": 80511578,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.038473583990707994,
+          "server": {
+            "pid": 4949,
+            "instructions": 673466235,
+            "instructions_at_exit": 46401600491,
+            "peak_rss_bytes": 285065216,
+            "rss_start_bytes": 284884992,
+            "rss_end_bytes": 285065216
+          },
+          "client": {
+            "pid": 6583,
+            "instructions": 80929168,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        }
+      ],
+      "module_edit": [
+        {
+          "seconds": 0.03689295903313905,
+          "server": {
+            "pid": 4949,
+            "instructions": 724335772,
+            "instructions_at_exit": 4176667167,
+            "peak_rss_bytes": 271908864,
+            "rss_start_bytes": 258097152,
+            "rss_end_bytes": 271843328
+          },
+          "client": {
+            "pid": 5060,
+            "instructions": 80641484,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03135591605678201,
+          "server": {
+            "pid": 4949,
+            "instructions": 268931080,
+            "instructions_at_exit": 4966045763,
+            "peak_rss_bytes": 273793024,
+            "rss_start_bytes": 271859712,
+            "rss_end_bytes": 271925248
+          },
+          "client": {
+            "pid": 5232,
+            "instructions": 80738357,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030632916023023427,
+          "server": {
+            "pid": 4949,
+            "instructions": 266506345,
+            "instructions_at_exit": 6162080628,
+            "peak_rss_bytes": 273334272,
+            "rss_start_bytes": 273285120,
+            "rss_end_bytes": 273317888
+          },
+          "client": {
+            "pid": 5235,
+            "instructions": 80645351,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030006209039129317,
+          "server": {
+            "pid": 4949,
+            "instructions": 268314711,
+            "instructions_at_exit": 7364321088,
+            "peak_rss_bytes": 275349504,
+            "rss_start_bytes": 274776064,
+            "rss_end_bytes": 274792448
+          },
+          "client": {
+            "pid": 5244,
+            "instructions": 80704347,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03027641703374684,
+          "server": {
+            "pid": 4949,
+            "instructions": 422180875,
+            "instructions_at_exit": 8545431576,
+            "peak_rss_bytes": 276742144,
+            "rss_start_bytes": 274874368,
+            "rss_end_bytes": 274923520
+          },
+          "client": {
+            "pid": 5303,
+            "instructions": 80633549,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02898675005417317,
+          "server": {
+            "pid": 4949,
+            "instructions": 267394768,
+            "instructions_at_exit": 9335473794,
+            "peak_rss_bytes": 275234816,
+            "rss_start_bytes": 275136512,
+            "rss_end_bytes": 275136512
+          },
+          "client": {
+            "pid": 5312,
+            "instructions": 80296296,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029633249971084297,
+          "server": {
+            "pid": 4949,
+            "instructions": 263589794,
+            "instructions_at_exit": 10518064693,
+            "peak_rss_bytes": 277348352,
+            "rss_start_bytes": 276103168,
+            "rss_end_bytes": 276103168
+          },
+          "client": {
+            "pid": 5315,
+            "instructions": 80220568,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02933016698807478,
+          "server": {
+            "pid": 4949,
+            "instructions": 264781593,
+            "instructions_at_exit": 11705794781,
+            "peak_rss_bytes": 276529152,
+            "rss_start_bytes": 276152320,
+            "rss_end_bytes": 276201472
+          },
+          "client": {
+            "pid": 5324,
+            "instructions": 80541091,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030114916968159378,
+          "server": {
+            "pid": 4949,
+            "instructions": 412921647,
+            "instructions_at_exit": 12892157918,
+            "peak_rss_bytes": 278347776,
+            "rss_start_bytes": 276840448,
+            "rss_end_bytes": 277086208
+          },
+          "client": {
+            "pid": 5327,
+            "instructions": 80230232,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.035435124998912215,
+          "server": {
+            "pid": 4949,
+            "instructions": 268561873,
+            "instructions_at_exit": 13674878018,
+            "peak_rss_bytes": 277168128,
+            "rss_start_bytes": 277135360,
+            "rss_end_bytes": 277135360
+          },
+          "client": {
+            "pid": 5450,
+            "instructions": 80422591,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028441041940823197,
+          "server": {
+            "pid": 4949,
+            "instructions": 264465907,
+            "instructions_at_exit": 14859130524,
+            "peak_rss_bytes": 278544384,
+            "rss_start_bytes": 277200896,
+            "rss_end_bytes": 277200896
+          },
+          "client": {
+            "pid": 5453,
+            "instructions": 80142385,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029770499910227954,
+          "server": {
+            "pid": 4949,
+            "instructions": 262687851,
+            "instructions_at_exit": 16049612987,
+            "peak_rss_bytes": 277594112,
+            "rss_start_bytes": 277315584,
+            "rss_end_bytes": 277315584
+          },
+          "client": {
+            "pid": 5467,
+            "instructions": 80620325,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.034319625003263354,
+          "server": {
+            "pid": 4949,
+            "instructions": 667501172,
+            "instructions_at_exit": 17243157266,
+            "peak_rss_bytes": 277430272,
+            "rss_start_bytes": 277331968,
+            "rss_end_bytes": 277397504
+          },
+          "client": {
+            "pid": 5590,
+            "instructions": 80619126,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029319000081159174,
+          "server": {
+            "pid": 4949,
+            "instructions": 266356773,
+            "instructions_at_exit": 18040344171,
+            "peak_rss_bytes": 278003712,
+            "rss_start_bytes": 277397504,
+            "rss_end_bytes": 277397504
+          },
+          "client": {
+            "pid": 5653,
+            "instructions": 80756202,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.06629820901434869,
+          "server": {
+            "pid": 4949,
+            "instructions": 286834852,
+            "instructions_at_exit": 19249479579,
+            "peak_rss_bytes": 280002560,
+            "rss_start_bytes": 277446656,
+            "rss_end_bytes": 277446656
+          },
+          "client": {
+            "pid": 5656,
+            "instructions": 82220288,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028438083012588322,
+          "server": {
+            "pid": 4949,
+            "instructions": 265209844,
+            "instructions_at_exit": 20441898989,
+            "peak_rss_bytes": 278822912,
+            "rss_start_bytes": 277512192,
+            "rss_end_bytes": 277512192
+          },
+          "client": {
+            "pid": 5721,
+            "instructions": 80674152,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.033268416998907924,
+          "server": {
+            "pid": 4949,
+            "instructions": 666939277,
+            "instructions_at_exit": 21626862913,
+            "peak_rss_bytes": 277807104,
+            "rss_start_bytes": 277512192,
+            "rss_end_bytes": 277528576
+          },
+          "client": {
+            "pid": 5724,
+            "instructions": 81007397,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02928420901298523,
+          "server": {
+            "pid": 4949,
+            "instructions": 266185270,
+            "instructions_at_exit": 22415449816,
+            "peak_rss_bytes": 279576576,
+            "rss_start_bytes": 277528576,
+            "rss_end_bytes": 277528576
+          },
+          "client": {
+            "pid": 5733,
+            "instructions": 81123228,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.0306565830251202,
+          "server": {
+            "pid": 4949,
+            "instructions": 331787831,
+            "instructions_at_exit": 23666900560,
+            "peak_rss_bytes": 283721728,
+            "rss_start_bytes": 277561344,
+            "rss_end_bytes": 283721728
+          },
+          "client": {
+            "pid": 5743,
+            "instructions": 80841874,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030596832977607846,
+          "server": {
+            "pid": 4949,
+            "instructions": 268645657,
+            "instructions_at_exit": 24866252150,
+            "peak_rss_bytes": 285704192,
+            "rss_start_bytes": 283852800,
+            "rss_end_bytes": 283852800
+          },
+          "client": {
+            "pid": 5858,
+            "instructions": 80298553,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03615012497175485,
+          "server": {
+            "pid": 4949,
+            "instructions": 669086764,
+            "instructions_at_exit": 26053426299,
+            "peak_rss_bytes": 283934720,
+            "rss_start_bytes": 283852800,
+            "rss_end_bytes": 283901952
+          },
+          "client": {
+            "pid": 5863,
+            "instructions": 81067953,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.032143292017281055,
+          "server": {
+            "pid": 4949,
+            "instructions": 271791219,
+            "instructions_at_exit": 26853750059,
+            "peak_rss_bytes": 284377088,
+            "rss_start_bytes": 283901952,
+            "rss_end_bytes": 283901952
+          },
+          "client": {
+            "pid": 5880,
+            "instructions": 81273483,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03108741599135101,
+          "server": {
+            "pid": 4949,
+            "instructions": 268779888,
+            "instructions_at_exit": 28041394967,
+            "peak_rss_bytes": 285360128,
+            "rss_start_bytes": 283918336,
+            "rss_end_bytes": 283918336
+          },
+          "client": {
+            "pid": 5883,
+            "instructions": 80716174,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028233958990313113,
+          "server": {
+            "pid": 4949,
+            "instructions": 266080580,
+            "instructions_at_exit": 29231297446,
+            "peak_rss_bytes": 286752768,
+            "rss_start_bytes": 283967488,
+            "rss_end_bytes": 283967488
+          },
+          "client": {
+            "pid": 6063,
+            "instructions": 80573824,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03379704197868705,
+          "server": {
+            "pid": 4949,
+            "instructions": 669845503,
+            "instructions_at_exit": 30421737493,
+            "peak_rss_bytes": 284540928,
+            "rss_start_bytes": 283967488,
+            "rss_end_bytes": 284000256
+          },
+          "client": {
+            "pid": 6069,
+            "instructions": 80851170,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029146334039978683,
+          "server": {
+            "pid": 4949,
+            "instructions": 267343088,
+            "instructions_at_exit": 31217984915,
+            "peak_rss_bytes": 286228480,
+            "rss_start_bytes": 283983872,
+            "rss_end_bytes": 283983872
+          },
+          "client": {
+            "pid": 6082,
+            "instructions": 80457317,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03278933302499354,
+          "server": {
+            "pid": 4949,
+            "instructions": 272015265,
+            "instructions_at_exit": 32419527849,
+            "peak_rss_bytes": 284213248,
+            "rss_start_bytes": 284033024,
+            "rss_end_bytes": 284033024
+          },
+          "client": {
+            "pid": 6140,
+            "instructions": 81140573,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02880208392161876,
+          "server": {
+            "pid": 4949,
+            "instructions": 271730948,
+            "instructions_at_exit": 33611521381,
+            "peak_rss_bytes": 286670848,
+            "rss_start_bytes": 284180480,
+            "rss_end_bytes": 284180480
+          },
+          "client": {
+            "pid": 6151,
+            "instructions": 80766468,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029736583004705608,
+          "server": {
+            "pid": 4949,
+            "instructions": 431834969,
+            "instructions_at_exit": 34796084763,
+            "peak_rss_bytes": 285900800,
+            "rss_start_bytes": 284180480,
+            "rss_end_bytes": 284196864
+          },
+          "client": {
+            "pid": 6155,
+            "instructions": 80374841,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029718667035922408,
+          "server": {
+            "pid": 4949,
+            "instructions": 267654732,
+            "instructions_at_exit": 35585097849,
+            "peak_rss_bytes": 286343168,
+            "rss_start_bytes": 284196864,
+            "rss_end_bytes": 284196864
+          },
+          "client": {
+            "pid": 6190,
+            "instructions": 80925677,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030456333071924746,
+          "server": {
+            "pid": 4949,
+            "instructions": 265974898,
+            "instructions_at_exit": 36776681684,
+            "peak_rss_bytes": 285196288,
+            "rss_start_bytes": 284557312,
+            "rss_end_bytes": 284557312
+          },
+          "client": {
+            "pid": 6229,
+            "instructions": 80949048,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02820245805196464,
+          "server": {
+            "pid": 4949,
+            "instructions": 262380357,
+            "instructions_at_exit": 37960833884,
+            "peak_rss_bytes": 286867456,
+            "rss_start_bytes": 284622848,
+            "rss_end_bytes": 284622848
+          },
+          "client": {
+            "pid": 6306,
+            "instructions": 81252606,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029659499996341765,
+          "server": {
+            "pid": 4949,
+            "instructions": 383817801,
+            "instructions_at_exit": 39141308783,
+            "peak_rss_bytes": 284753920,
+            "rss_start_bytes": 284704768,
+            "rss_end_bytes": 284704768
+          },
+          "client": {
+            "pid": 6309,
+            "instructions": 80862963,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02764037507586181,
+          "server": {
+            "pid": 4949,
+            "instructions": 265803369,
+            "instructions_at_exit": 39931308067,
+            "peak_rss_bytes": 286769152,
+            "rss_start_bytes": 284721152,
+            "rss_end_bytes": 284721152
+          },
+          "client": {
+            "pid": 6318,
+            "instructions": 80314333,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028071791981346905,
+          "server": {
+            "pid": 4949,
+            "instructions": 268063101,
+            "instructions_at_exit": 41114621958,
+            "peak_rss_bytes": 285818880,
+            "rss_start_bytes": 284786688,
+            "rss_end_bytes": 284786688
+          },
+          "client": {
+            "pid": 6439,
+            "instructions": 80541070,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030366042046807706,
+          "server": {
+            "pid": 4949,
+            "instructions": 266435693,
+            "instructions_at_exit": 42309736423,
+            "peak_rss_bytes": 284868608,
+            "rss_start_bytes": 284835840,
+            "rss_end_bytes": 284835840
+          },
+          "client": {
+            "pid": 6494,
+            "instructions": 80660790,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.033896541921421885,
+          "server": {
+            "pid": 4949,
+            "instructions": 666555475,
+            "instructions_at_exit": 43500386267,
+            "peak_rss_bytes": 286965760,
+            "rss_start_bytes": 284835840,
+            "rss_end_bytes": 284868608
+          },
+          "client": {
+            "pid": 6499,
+            "instructions": 80462850,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030654124915599823,
+          "server": {
+            "pid": 4949,
+            "instructions": 266481713,
+            "instructions_at_exit": 44295330267,
+            "peak_rss_bytes": 284901376,
+            "rss_start_bytes": 284868608,
+            "rss_end_bytes": 284868608
+          },
+          "client": {
+            "pid": 6569,
+            "instructions": 81016401,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029429208021610975,
+          "server": {
+            "pid": 4949,
+            "instructions": 268169331,
+            "instructions_at_exit": 45479495448,
+            "peak_rss_bytes": 285114368,
+            "rss_start_bytes": 284884992,
+            "rss_end_bytes": 284884992
+          },
+          "client": {
+            "pid": 6572,
+            "instructions": 80723967,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.031214917078614235,
+          "server": {
+            "pid": 4949,
+            "instructions": 267907316,
+            "instructions_at_exit": 46673124614,
+            "peak_rss_bytes": 286392320,
+            "rss_start_bytes": 285065216,
+            "rss_end_bytes": 285065216
+          },
+          "client": {
+            "pid": 6590,
+            "instructions": 80487696,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        }
+      ]
+    },
+    "baseline": {
+      "unchanged": [
+        {
+          "seconds": 0.028857333003543317,
+          "server": {
+            "pid": 5054,
+            "instructions": 249877077,
+            "instructions_at_exit": 3194598816,
+            "peak_rss_bytes": 257687552,
+            "rss_start_bytes": 256737280,
+            "rss_end_bytes": 257687552
+          },
+          "client": {
+            "pid": 5061,
+            "instructions": 81122677,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027551791979931295,
+          "server": {
+            "pid": 5054,
+            "instructions": 239352724,
+            "instructions_at_exit": 4464495157,
+            "peak_rss_bytes": 272728064,
+            "rss_start_bytes": 271990784,
+            "rss_end_bytes": 272646144
+          },
+          "client": {
+            "pid": 5183,
+            "instructions": 80846034,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.031033957959152758,
+          "server": {
+            "pid": 5054,
+            "instructions": 667928926,
+            "instructions_at_exit": 5702660134,
+            "peak_rss_bytes": 274251776,
+            "rss_start_bytes": 272662528,
+            "rss_end_bytes": 274251776
+          },
+          "client": {
+            "pid": 5236,
+            "instructions": 80097153,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02782750001642853,
+          "server": {
+            "pid": 5054,
+            "instructions": 245253829,
+            "instructions_at_exit": 6506272787,
+            "peak_rss_bytes": 274628608,
+            "rss_start_bytes": 274317312,
+            "rss_end_bytes": 274333696
+          },
+          "client": {
+            "pid": 5239,
+            "instructions": 80454492,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02742433303501457,
+          "server": {
+            "pid": 5054,
+            "instructions": 245185702,
+            "instructions_at_exit": 7731311711,
+            "peak_rss_bytes": 277004288,
+            "rss_start_bytes": 275251200,
+            "rss_end_bytes": 275251200
+          },
+          "client": {
+            "pid": 5304,
+            "instructions": 81164377,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026244916953146458,
+          "server": {
+            "pid": 5054,
+            "instructions": 244607218,
+            "instructions_at_exit": 8949268294,
+            "peak_rss_bytes": 277790720,
+            "rss_start_bytes": 275513344,
+            "rss_end_bytes": 275529728
+          },
+          "client": {
+            "pid": 5307,
+            "instructions": 80453039,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027289166930131614,
+          "server": {
+            "pid": 5054,
+            "instructions": 243019840,
+            "instructions_at_exit": 10161785699,
+            "peak_rss_bytes": 275988480,
+            "rss_start_bytes": 275824640,
+            "rss_end_bytes": 275857408
+          },
+          "client": {
+            "pid": 5316,
+            "instructions": 79855468,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026175750070251524,
+          "server": {
+            "pid": 5054,
+            "instructions": 244392964,
+            "instructions_at_exit": 10961695805,
+            "peak_rss_bytes": 278216704,
+            "rss_start_bytes": 275857408,
+            "rss_end_bytes": 275857408
+          },
+          "client": {
+            "pid": 5319,
+            "instructions": 80518787,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.032240667031146586,
+          "server": {
+            "pid": 5054,
+            "instructions": 251496827,
+            "instructions_at_exit": 12181915889,
+            "peak_rss_bytes": 277053440,
+            "rss_start_bytes": 276512768,
+            "rss_end_bytes": 276512768
+          },
+          "client": {
+            "pid": 5329,
+            "instructions": 80009768,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.039170124917291105,
+          "server": {
+            "pid": 5054,
+            "instructions": 252042296,
+            "instructions_at_exit": 13399377733,
+            "peak_rss_bytes": 279887872,
+            "rss_start_bytes": 276578304,
+            "rss_end_bytes": 276578304
+          },
+          "client": {
+            "pid": 5374,
+            "instructions": 81625156,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026567541994154453,
+          "server": {
+            "pid": 5054,
+            "instructions": 243578756,
+            "instructions_at_exit": 14600157225,
+            "peak_rss_bytes": 277004288,
+            "rss_start_bytes": 276611072,
+            "rss_end_bytes": 276627456
+          },
+          "client": {
+            "pid": 5454,
+            "instructions": 80055526,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.0259551249910146,
+          "server": {
+            "pid": 5054,
+            "instructions": 243295506,
+            "instructions_at_exit": 15400192567,
+            "peak_rss_bytes": 278052864,
+            "rss_start_bytes": 276627456,
+            "rss_end_bytes": 276627456
+          },
+          "client": {
+            "pid": 5457,
+            "instructions": 80241564,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02874658303335309,
+          "server": {
+            "pid": 5054,
+            "instructions": 245193506,
+            "instructions_at_exit": 16616251653,
+            "peak_rss_bytes": 277479424,
+            "rss_start_bytes": 276758528,
+            "rss_end_bytes": 276774912
+          },
+          "client": {
+            "pid": 5633,
+            "instructions": 80429880,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026572874980047345,
+          "server": {
+            "pid": 5054,
+            "instructions": 244106337,
+            "instructions_at_exit": 17822836016,
+            "peak_rss_bytes": 277037056,
+            "rss_start_bytes": 276807680,
+            "rss_end_bytes": 276807680
+          },
+          "client": {
+            "pid": 5638,
+            "instructions": 80732965,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03650441602803767,
+          "server": {
+            "pid": 5054,
+            "instructions": 248715662,
+            "instructions_at_exit": 19042919893,
+            "peak_rss_bytes": 279347200,
+            "rss_start_bytes": 277037056,
+            "rss_end_bytes": 277053440
+          },
+          "client": {
+            "pid": 5657,
+            "instructions": 85027046,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02806525002233684,
+          "server": {
+            "pid": 5054,
+            "instructions": 246350229,
+            "instructions_at_exit": 19848532537,
+            "peak_rss_bytes": 277086208,
+            "rss_start_bytes": 277053440,
+            "rss_end_bytes": 277053440
+          },
+          "client": {
+            "pid": 5660,
+            "instructions": 80790201,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026711457991041243,
+          "server": {
+            "pid": 5054,
+            "instructions": 244405839,
+            "instructions_at_exit": 21063196135,
+            "peak_rss_bytes": 278134784,
+            "rss_start_bytes": 277151744,
+            "rss_end_bytes": 277151744
+          },
+          "client": {
+            "pid": 5725,
+            "instructions": 80531273,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02616325009148568,
+          "server": {
+            "pid": 5054,
+            "instructions": 242621378,
+            "instructions_at_exit": 22262488326,
+            "peak_rss_bytes": 277200896,
+            "rss_start_bytes": 277168128,
+            "rss_end_bytes": 277168128
+          },
+          "client": {
+            "pid": 5728,
+            "instructions": 80276466,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03429674997460097,
+          "server": {
+            "pid": 5054,
+            "instructions": 660255412,
+            "instructions_at_exit": 23487286007,
+            "peak_rss_bytes": 277381120,
+            "rss_start_bytes": 277168128,
+            "rss_end_bytes": 277348352
+          },
+          "client": {
+            "pid": 5744,
+            "instructions": 80593543,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030457832966931164,
+          "server": {
+            "pid": 5054,
+            "instructions": 329315831,
+            "instructions_at_exit": 24391067742,
+            "peak_rss_bytes": 283410432,
+            "rss_start_bytes": 279527424,
+            "rss_end_bytes": 283377664
+          },
+          "client": {
+            "pid": 5753,
+            "instructions": 81519331,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.040069833979941905,
+          "server": {
+            "pid": 5054,
+            "instructions": 252963549,
+            "instructions_at_exit": 25606084720,
+            "peak_rss_bytes": 283443200,
+            "rss_start_bytes": 283410432,
+            "rss_end_bytes": 283410432
+          },
+          "client": {
+            "pid": 5865,
+            "instructions": 81591277,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029039583052508533,
+          "server": {
+            "pid": 5054,
+            "instructions": 248647588,
+            "instructions_at_exit": 26813289712,
+            "peak_rss_bytes": 285392896,
+            "rss_start_bytes": 283541504,
+            "rss_end_bytes": 283541504
+          },
+          "client": {
+            "pid": 5870,
+            "instructions": 80453942,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029041374917142093,
+          "server": {
+            "pid": 5054,
+            "instructions": 245381358,
+            "instructions_at_exit": 28025791119,
+            "peak_rss_bytes": 283918336,
+            "rss_start_bytes": 283557888,
+            "rss_end_bytes": 283590656
+          },
+          "client": {
+            "pid": 5884,
+            "instructions": 80775696,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026640666997991502,
+          "server": {
+            "pid": 5054,
+            "instructions": 246171862,
+            "instructions_at_exit": 28833720484,
+            "peak_rss_bytes": 284688384,
+            "rss_start_bytes": 283590656,
+            "rss_end_bytes": 283590656
+          },
+          "client": {
+            "pid": 6008,
+            "instructions": 80837406,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02686300000641495,
+          "server": {
+            "pid": 5054,
+            "instructions": 247111671,
+            "instructions_at_exit": 30043893368,
+            "peak_rss_bytes": 285343744,
+            "rss_start_bytes": 283721728,
+            "rss_end_bytes": 283721728
+          },
+          "client": {
+            "pid": 6070,
+            "instructions": 81313633,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02739870804361999,
+          "server": {
+            "pid": 5054,
+            "instructions": 244303448,
+            "instructions_at_exit": 31240671822,
+            "peak_rss_bytes": 285507584,
+            "rss_start_bytes": 283705344,
+            "rss_end_bytes": 283705344
+          },
+          "client": {
+            "pid": 6074,
+            "instructions": 80681674,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.04654804104939103,
+          "server": {
+            "pid": 5054,
+            "instructions": 258892872,
+            "instructions_at_exit": 32460151452,
+            "peak_rss_bytes": 286064640,
+            "rss_start_bytes": 283770880,
+            "rss_end_bytes": 283787264
+          },
+          "client": {
+            "pid": 6141,
+            "instructions": 81891531,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02630987495649606,
+          "server": {
+            "pid": 5054,
+            "instructions": 244834924,
+            "instructions_at_exit": 33265452000,
+            "peak_rss_bytes": 286326784,
+            "rss_start_bytes": 283787264,
+            "rss_end_bytes": 283787264
+          },
+          "client": {
+            "pid": 6145,
+            "instructions": 80435849,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03405654092784971,
+          "server": {
+            "pid": 5054,
+            "instructions": 246064285,
+            "instructions_at_exit": 34474897973,
+            "peak_rss_bytes": 283901952,
+            "rss_start_bytes": 283820032,
+            "rss_end_bytes": 283820032
+          },
+          "client": {
+            "pid": 6156,
+            "instructions": 80204802,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02958425006363541,
+          "server": {
+            "pid": 5054,
+            "instructions": 247445061,
+            "instructions_at_exit": 35681414994,
+            "peak_rss_bytes": 284573696,
+            "rss_start_bytes": 284065792,
+            "rss_end_bytes": 284065792
+          },
+          "client": {
+            "pid": 6185,
+            "instructions": 80579137,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03174845804460347,
+          "server": {
+            "pid": 5054,
+            "instructions": 650760379,
+            "instructions_at_exit": 36895294463,
+            "peak_rss_bytes": 284409856,
+            "rss_start_bytes": 284065792,
+            "rss_end_bytes": 284131328
+          },
+          "client": {
+            "pid": 6230,
+            "instructions": 80611183,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.025608500000089407,
+          "server": {
+            "pid": 5054,
+            "instructions": 247703650,
+            "instructions_at_exit": 37703623230,
+            "peak_rss_bytes": 286670848,
+            "rss_start_bytes": 284131328,
+            "rss_end_bytes": 284131328
+          },
+          "client": {
+            "pid": 6301,
+            "instructions": 80292960,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02713345899246633,
+          "server": {
+            "pid": 5054,
+            "instructions": 242403370,
+            "instructions_at_exit": 38909726767,
+            "peak_rss_bytes": 284327936,
+            "rss_start_bytes": 284180480,
+            "rss_end_bytes": 284180480
+          },
+          "client": {
+            "pid": 6310,
+            "instructions": 80383650,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026164041948504746,
+          "server": {
+            "pid": 5054,
+            "instructions": 243657547,
+            "instructions_at_exit": 40102553895,
+            "peak_rss_bytes": 285310976,
+            "rss_start_bytes": 284246016,
+            "rss_end_bytes": 284246016
+          },
+          "client": {
+            "pid": 6313,
+            "instructions": 80622430,
+            "peak_rss_bytes": 15040512,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03203258302528411,
+          "server": {
+            "pid": 5054,
+            "instructions": 646762762,
+            "instructions_at_exit": 41316622980,
+            "peak_rss_bytes": 285622272,
+            "rss_start_bytes": 284246016,
+            "rss_end_bytes": 284295168
+          },
+          "client": {
+            "pid": 6440,
+            "instructions": 80742239,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.026545666973106563,
+          "server": {
+            "pid": 5054,
+            "instructions": 246534368,
+            "instructions_at_exit": 42123206976,
+            "peak_rss_bytes": 285065216,
+            "rss_start_bytes": 284295168,
+            "rss_end_bytes": 284295168
+          },
+          "client": {
+            "pid": 6489,
+            "instructions": 80883079,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027849416015669703,
+          "server": {
+            "pid": 5054,
+            "instructions": 250667293,
+            "instructions_at_exit": 43343592046,
+            "peak_rss_bytes": 286261248,
+            "rss_start_bytes": 284377088,
+            "rss_end_bytes": 284377088
+          },
+          "client": {
+            "pid": 6500,
+            "instructions": 81287521,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03137966594658792,
+          "server": {
+            "pid": 5054,
+            "instructions": 251830287,
+            "instructions_at_exit": 44549945806,
+            "peak_rss_bytes": 284426240,
+            "rss_start_bytes": 284393472,
+            "rss_end_bytes": 284393472
+          },
+          "client": {
+            "pid": 6505,
+            "instructions": 84750583,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.033106875023804605,
+          "server": {
+            "pid": 5054,
+            "instructions": 638349798,
+            "instructions_at_exit": 45749751193,
+            "peak_rss_bytes": 285196288,
+            "rss_start_bytes": 284393472,
+            "rss_end_bytes": 284442624
+          },
+          "client": {
+            "pid": 6573,
+            "instructions": 80306039,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.027524749981239438,
+          "server": {
+            "pid": 5054,
+            "instructions": 248307912,
+            "instructions_at_exit": 46559218001,
+            "peak_rss_bytes": 285179904,
+            "rss_start_bytes": 284442624,
+            "rss_end_bytes": 284442624
+          },
+          "client": {
+            "pid": 6576,
+            "instructions": 80486892,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        }
+      ],
+      "build_edit": [
+        {
+          "seconds": 0.028985042008571327,
+          "server": {
+            "pid": 5054,
+            "instructions": 273943956,
+            "instructions_at_exit": 3473710792,
+            "peak_rss_bytes": 258490368,
+            "rss_start_bytes": 257687552,
+            "rss_end_bytes": 257802240
+          },
+          "client": {
+            "pid": 5062,
+            "instructions": 80595335,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03228745795786381,
+          "server": {
+            "pid": 5054,
+            "instructions": 277321635,
+            "instructions_at_exit": 4746952046,
+            "peak_rss_bytes": 273809408,
+            "rss_start_bytes": 272646144,
+            "rss_end_bytes": 272646144
+          },
+          "client": {
+            "pid": 5184,
+            "instructions": 80701827,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029784625046886504,
+          "server": {
+            "pid": 5054,
+            "instructions": 269874835,
+            "instructions_at_exit": 5977305402,
+            "peak_rss_bytes": 276086784,
+            "rss_start_bytes": 274251776,
+            "rss_end_bytes": 274317312
+          },
+          "client": {
+            "pid": 5237,
+            "instructions": 80199614,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03339908306952566,
+          "server": {
+            "pid": 5054,
+            "instructions": 688880047,
+            "instructions_at_exit": 7199615777,
+            "peak_rss_bytes": 276611072,
+            "rss_start_bytes": 274333696,
+            "rss_end_bytes": 275218432
+          },
+          "client": {
+            "pid": 5240,
+            "instructions": 80411812,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02970495808403939,
+          "server": {
+            "pid": 5054,
+            "instructions": 268988560,
+            "instructions_at_exit": 8005070255,
+            "peak_rss_bytes": 275742720,
+            "rss_start_bytes": 275251200,
+            "rss_end_bytes": 275251200
+          },
+          "client": {
+            "pid": 5305,
+            "instructions": 84151620,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028409958933480084,
+          "server": {
+            "pid": 5054,
+            "instructions": 274957741,
+            "instructions_at_exit": 9228950748,
+            "peak_rss_bytes": 278315008,
+            "rss_start_bytes": 275529728,
+            "rss_end_bytes": 275529728
+          },
+          "client": {
+            "pid": 5308,
+            "instructions": 80813789,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02933220798149705,
+          "server": {
+            "pid": 5054,
+            "instructions": 267817823,
+            "instructions_at_exit": 10434784524,
+            "peak_rss_bytes": 277250048,
+            "rss_start_bytes": 275857408,
+            "rss_end_bytes": 275857408
+          },
+          "client": {
+            "pid": 5317,
+            "instructions": 80446282,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03350045799743384,
+          "server": {
+            "pid": 5054,
+            "instructions": 676600862,
+            "instructions_at_exit": 11643348462,
+            "peak_rss_bytes": 276512768,
+            "rss_start_bytes": 275857408,
+            "rss_end_bytes": 276480000
+          },
+          "client": {
+            "pid": 5320,
+            "instructions": 80865541,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.04415437497664243,
+          "server": {
+            "pid": 5054,
+            "instructions": 628551859,
+            "instructions_at_exit": 12812449223,
+            "peak_rss_bytes": 278102016,
+            "rss_start_bytes": 276512768,
+            "rss_end_bytes": 276561920
+          },
+          "client": {
+            "pid": 5368,
+            "instructions": 81312410,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03303941700141877,
+          "server": {
+            "pid": 5054,
+            "instructions": 271030149,
+            "instructions_at_exit": 13672854403,
+            "peak_rss_bytes": 276709376,
+            "rss_start_bytes": 276578304,
+            "rss_end_bytes": 276578304
+          },
+          "client": {
+            "pid": 5442,
+            "instructions": 80681456,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028144917101599276,
+          "server": {
+            "pid": 5054,
+            "instructions": 270704985,
+            "instructions_at_exit": 14876335809,
+            "peak_rss_bytes": 277168128,
+            "rss_start_bytes": 276627456,
+            "rss_end_bytes": 276627456
+          },
+          "client": {
+            "pid": 5455,
+            "instructions": 80471007,
+            "peak_rss_bytes": 14876672,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03453991701826453,
+          "server": {
+            "pid": 5054,
+            "instructions": 678269874,
+            "instructions_at_exit": 16083487647,
+            "peak_rss_bytes": 278593536,
+            "rss_start_bytes": 276627456,
+            "rss_end_bytes": 276742144
+          },
+          "client": {
+            "pid": 5458,
+            "instructions": 80455742,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030817292048595846,
+          "server": {
+            "pid": 5054,
+            "instructions": 274839284,
+            "instructions_at_exit": 16896275116,
+            "peak_rss_bytes": 277643264,
+            "rss_start_bytes": 276774912,
+            "rss_end_bytes": 276774912
+          },
+          "client": {
+            "pid": 5636,
+            "instructions": 80799730,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03760670800693333,
+          "server": {
+            "pid": 5054,
+            "instructions": 280600097,
+            "instructions_at_exit": 18108180677,
+            "peak_rss_bytes": 278609920,
+            "rss_start_bytes": 276807680,
+            "rss_end_bytes": 276807680
+          },
+          "client": {
+            "pid": 5641,
+            "instructions": 81314870,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03036970808170736,
+          "server": {
+            "pid": 5054,
+            "instructions": 275576615,
+            "instructions_at_exit": 19323272385,
+            "peak_rss_bytes": 277397504,
+            "rss_start_bytes": 277053440,
+            "rss_end_bytes": 277053440
+          },
+          "client": {
+            "pid": 5658,
+            "instructions": 81139334,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03266812500078231,
+          "server": {
+            "pid": 5054,
+            "instructions": 678114276,
+            "instructions_at_exit": 20531745228,
+            "peak_rss_bytes": 277266432,
+            "rss_start_bytes": 277053440,
+            "rss_end_bytes": 277151744
+          },
+          "client": {
+            "pid": 5717,
+            "instructions": 80711028,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.032974750036373734,
+          "server": {
+            "pid": 5054,
+            "instructions": 558186885,
+            "instructions_at_exit": 21626439388,
+            "peak_rss_bytes": 279003136,
+            "rss_start_bytes": 277151744,
+            "rss_end_bytes": 277151744
+          },
+          "client": {
+            "pid": 5726,
+            "instructions": 80694331,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028908666921779513,
+          "server": {
+            "pid": 5054,
+            "instructions": 272944275,
+            "instructions_at_exit": 22540657401,
+            "peak_rss_bytes": 279494656,
+            "rss_start_bytes": 277168128,
+            "rss_end_bytes": 277168128
+          },
+          "client": {
+            "pid": 5729,
+            "instructions": 80575935,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.032080332981422544,
+          "server": {
+            "pid": 5054,
+            "instructions": 272694254,
+            "instructions_at_exit": 23760474483,
+            "peak_rss_bytes": 278659072,
+            "rss_start_bytes": 277348352,
+            "rss_end_bytes": 277348352
+          },
+          "client": {
+            "pid": 5746,
+            "instructions": 80558345,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03879841696470976,
+          "server": {
+            "pid": 5054,
+            "instructions": 666951948,
+            "instructions_at_exit": 25059738161,
+            "peak_rss_bytes": 283951104,
+            "rss_start_bytes": 283377664,
+            "rss_end_bytes": 283410432
+          },
+          "client": {
+            "pid": 5754,
+            "instructions": 85004651,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03359916596673429,
+          "server": {
+            "pid": 5054,
+            "instructions": 276960994,
+            "instructions_at_exit": 25883059946,
+            "peak_rss_bytes": 283443200,
+            "rss_start_bytes": 283410432,
+            "rss_end_bytes": 283410432
+          },
+          "client": {
+            "pid": 5867,
+            "instructions": 87052467,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03244958305731416,
+          "server": {
+            "pid": 5054,
+            "instructions": 275110245,
+            "instructions_at_exit": 27093151224,
+            "peak_rss_bytes": 283639808,
+            "rss_start_bytes": 283541504,
+            "rss_end_bytes": 283541504
+          },
+          "client": {
+            "pid": 5876,
+            "instructions": 80978386,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030146499979309738,
+          "server": {
+            "pid": 5054,
+            "instructions": 271940429,
+            "instructions_at_exit": 28302467382,
+            "peak_rss_bytes": 284426240,
+            "rss_start_bytes": 283590656,
+            "rss_end_bytes": 283590656
+          },
+          "client": {
+            "pid": 5886,
+            "instructions": 81051043,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.033445041975937784,
+          "server": {
+            "pid": 5054,
+            "instructions": 673163273,
+            "instructions_at_exit": 29512010085,
+            "peak_rss_bytes": 285229056,
+            "rss_start_bytes": 283590656,
+            "rss_end_bytes": 283705344
+          },
+          "client": {
+            "pid": 6009,
+            "instructions": 80722649,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03205529099795967,
+          "server": {
+            "pid": 5054,
+            "instructions": 549416043,
+            "instructions_at_exit": 30594931841,
+            "peak_rss_bytes": 283967488,
+            "rss_start_bytes": 283721728,
+            "rss_end_bytes": 283705344
+          },
+          "client": {
+            "pid": 6071,
+            "instructions": 81232804,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.040260415989905596,
+          "server": {
+            "pid": 5054,
+            "instructions": 281830837,
+            "instructions_at_exit": 31526854843,
+            "peak_rss_bytes": 284639232,
+            "rss_start_bytes": 283705344,
+            "rss_end_bytes": 283705344
+          },
+          "client": {
+            "pid": 6075,
+            "instructions": 80981776,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.031801417004317045,
+          "server": {
+            "pid": 5054,
+            "instructions": 275060700,
+            "instructions_at_exit": 32738877274,
+            "peak_rss_bytes": 283852800,
+            "rss_start_bytes": 283787264,
+            "rss_end_bytes": 283787264
+          },
+          "client": {
+            "pid": 6142,
+            "instructions": 81234464,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.035721708089113235,
+          "server": {
+            "pid": 5054,
+            "instructions": 676385388,
+            "instructions_at_exit": 33946995603,
+            "peak_rss_bytes": 284508160,
+            "rss_start_bytes": 283787264,
+            "rss_end_bytes": 283820032
+          },
+          "client": {
+            "pid": 6146,
+            "instructions": 80855882,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03694933303631842,
+          "server": {
+            "pid": 5054,
+            "instructions": 504943815,
+            "instructions_at_exit": 34983509712,
+            "peak_rss_bytes": 284393472,
+            "rss_start_bytes": 283820032,
+            "rss_end_bytes": 283852800
+          },
+          "client": {
+            "pid": 6159,
+            "instructions": 80696668,
+            "peak_rss_bytes": 15073280,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.031779457931406796,
+          "server": {
+            "pid": 5054,
+            "instructions": 274646293,
+            "instructions_at_exit": 35959608798,
+            "peak_rss_bytes": 285114368,
+            "rss_start_bytes": 284065792,
+            "rss_end_bytes": 284065792
+          },
+          "client": {
+            "pid": 6186,
+            "instructions": 80652838,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.031644416972994804,
+          "server": {
+            "pid": 5054,
+            "instructions": 276994438,
+            "instructions_at_exit": 37177867870,
+            "peak_rss_bytes": 285409280,
+            "rss_start_bytes": 284131328,
+            "rss_end_bytes": 284131328
+          },
+          "client": {
+            "pid": 6231,
+            "instructions": 80573700,
+            "peak_rss_bytes": 14860288,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03390058293007314,
+          "server": {
+            "pid": 5054,
+            "instructions": 674087383,
+            "instructions_at_exit": 38383235800,
+            "peak_rss_bytes": 284803072,
+            "rss_start_bytes": 284131328,
+            "rss_end_bytes": 284180480
+          },
+          "client": {
+            "pid": 6302,
+            "instructions": 80767548,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.031100707943551242,
+          "server": {
+            "pid": 5054,
+            "instructions": 513497434,
+            "instructions_at_exit": 39428377912,
+            "peak_rss_bytes": 284639232,
+            "rss_start_bytes": 284180480,
+            "rss_end_bytes": 284213248
+          },
+          "client": {
+            "pid": 6311,
+            "instructions": 80246877,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02911799994762987,
+          "server": {
+            "pid": 5054,
+            "instructions": 275589553,
+            "instructions_at_exit": 40382919359,
+            "peak_rss_bytes": 284852224,
+            "rss_start_bytes": 284246016,
+            "rss_end_bytes": 284246016
+          },
+          "client": {
+            "pid": 6314,
+            "instructions": 80830962,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030740707996301353,
+          "server": {
+            "pid": 5054,
+            "instructions": 278125834,
+            "instructions_at_exit": 41599561051,
+            "peak_rss_bytes": 286064640,
+            "rss_start_bytes": 284295168,
+            "rss_end_bytes": 284295168
+          },
+          "client": {
+            "pid": 6486,
+            "instructions": 80817059,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.038005457958206534,
+          "server": {
+            "pid": 5054,
+            "instructions": 683559653,
+            "instructions_at_exit": 42811515019,
+            "peak_rss_bytes": 284409856,
+            "rss_start_bytes": 284295168,
+            "rss_end_bytes": 284377088
+          },
+          "client": {
+            "pid": 6490,
+            "instructions": 81014738,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03269029199145734,
+          "server": {
+            "pid": 5054,
+            "instructions": 403398095,
+            "instructions_at_exit": 43747005516,
+            "peak_rss_bytes": 284409856,
+            "rss_start_bytes": 284377088,
+            "rss_end_bytes": 284393472
+          },
+          "client": {
+            "pid": 6503,
+            "instructions": 80781300,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.0307699159020558,
+          "server": {
+            "pid": 5054,
+            "instructions": 275173006,
+            "instructions_at_exit": 44825118812,
+            "peak_rss_bytes": 285818880,
+            "rss_start_bytes": 284393472,
+            "rss_end_bytes": 284393472
+          },
+          "client": {
+            "pid": 6506,
+            "instructions": 81408378,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028914958937093616,
+          "server": {
+            "pid": 5054,
+            "instructions": 271536800,
+            "instructions_at_exit": 46026477498,
+            "peak_rss_bytes": 286556160,
+            "rss_start_bytes": 284442624,
+            "rss_end_bytes": 284442624
+          },
+          "client": {
+            "pid": 6574,
+            "instructions": 80495337,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03364537504967302,
+          "server": {
+            "pid": 5054,
+            "instructions": 663837743,
+            "instructions_at_exit": 47227097268,
+            "peak_rss_bytes": 284524544,
+            "rss_start_bytes": 284442624,
+            "rss_end_bytes": 284491776
+          },
+          "client": {
+            "pid": 6579,
+            "instructions": 80682917,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        }
+      ],
+      "module_edit": [
+        {
+          "seconds": 0.03642804198898375,
+          "server": {
+            "pid": 5054,
+            "instructions": 742741298,
+            "instructions_at_exit": 4221099623,
+            "peak_rss_bytes": 272269312,
+            "rss_start_bytes": 257802240,
+            "rss_end_bytes": 271990784
+          },
+          "client": {
+            "pid": 5182,
+            "instructions": 84177184,
+            "peak_rss_bytes": 15056896,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03045087493956089,
+          "server": {
+            "pid": 5054,
+            "instructions": 275522920,
+            "instructions_at_exit": 5026862320,
+            "peak_rss_bytes": 273678336,
+            "rss_start_bytes": 272646144,
+            "rss_end_bytes": 272662528
+          },
+          "client": {
+            "pid": 5227,
+            "instructions": 80029340,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03229174995794892,
+          "server": {
+            "pid": 5054,
+            "instructions": 275831032,
+            "instructions_at_exit": 6257851085,
+            "peak_rss_bytes": 275693568,
+            "rss_start_bytes": 274317312,
+            "rss_end_bytes": 274317312
+          },
+          "client": {
+            "pid": 5238,
+            "instructions": 81118229,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02891883405391127,
+          "server": {
+            "pid": 5054,
+            "instructions": 274635452,
+            "instructions_at_exit": 7479014990,
+            "peak_rss_bytes": 276054016,
+            "rss_start_bytes": 275218432,
+            "rss_end_bytes": 275251200
+          },
+          "client": {
+            "pid": 5241,
+            "instructions": 81170098,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03343575005419552,
+          "server": {
+            "pid": 5054,
+            "instructions": 691967197,
+            "instructions_at_exit": 8701425228,
+            "peak_rss_bytes": 275546112,
+            "rss_start_bytes": 275251200,
+            "rss_end_bytes": 275513344
+          },
+          "client": {
+            "pid": 5306,
+            "instructions": 80611434,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03258641704451293,
+          "server": {
+            "pid": 5054,
+            "instructions": 534012226,
+            "instructions_at_exit": 9768023160,
+            "peak_rss_bytes": 277299200,
+            "rss_start_bytes": 275529728,
+            "rss_end_bytes": 275841024
+          },
+          "client": {
+            "pid": 5309,
+            "instructions": 80258640,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02912158297840506,
+          "server": {
+            "pid": 5054,
+            "instructions": 274224566,
+            "instructions_at_exit": 10713739095,
+            "peak_rss_bytes": 276103168,
+            "rss_start_bytes": 275857408,
+            "rss_end_bytes": 275857408
+          },
+          "client": {
+            "pid": 5318,
+            "instructions": 80511890,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029742958955466747,
+          "server": {
+            "pid": 5054,
+            "instructions": 274606578,
+            "instructions_at_exit": 11922282653,
+            "peak_rss_bytes": 276889600,
+            "rss_start_bytes": 276480000,
+            "rss_end_bytes": 276512768
+          },
+          "client": {
+            "pid": 5321,
+            "instructions": 80524189,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.04404037503991276,
+          "server": {
+            "pid": 5054,
+            "instructions": 324034047,
+            "instructions_at_exit": 13143398078,
+            "peak_rss_bytes": 279461888,
+            "rss_start_bytes": 276561920,
+            "rss_end_bytes": 276578304
+          },
+          "client": {
+            "pid": 5371,
+            "instructions": 82135517,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.033287125057540834,
+          "server": {
+            "pid": 5054,
+            "instructions": 366635183,
+            "instructions_at_exit": 14042660282,
+            "peak_rss_bytes": 276709376,
+            "rss_start_bytes": 276578304,
+            "rss_end_bytes": 276594688
+          },
+          "client": {
+            "pid": 5443,
+            "instructions": 80658300,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02971712499856949,
+          "server": {
+            "pid": 5054,
+            "instructions": 272644753,
+            "instructions_at_exit": 15153728815,
+            "peak_rss_bytes": 278167552,
+            "rss_start_bytes": 276627456,
+            "rss_end_bytes": 276627456
+          },
+          "client": {
+            "pid": 5456,
+            "instructions": 81775962,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03084333403967321,
+          "server": {
+            "pid": 5054,
+            "instructions": 274704162,
+            "instructions_at_exit": 16362546247,
+            "peak_rss_bytes": 277217280,
+            "rss_start_bytes": 276742144,
+            "rss_end_bytes": 276758528
+          },
+          "client": {
+            "pid": 5462,
+            "instructions": 80928790,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03669674997217953,
+          "server": {
+            "pid": 5054,
+            "instructions": 674157036,
+            "instructions_at_exit": 17575185298,
+            "peak_rss_bytes": 278872064,
+            "rss_start_bytes": 276774912,
+            "rss_end_bytes": 276807680
+          },
+          "client": {
+            "pid": 5637,
+            "instructions": 81030511,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.036268208059482276,
+          "server": {
+            "pid": 5054,
+            "instructions": 515670089,
+            "instructions_at_exit": 18627812323,
+            "peak_rss_bytes": 277790720,
+            "rss_start_bytes": 276807680,
+            "rss_end_bytes": 276938752
+          },
+          "client": {
+            "pid": 5648,
+            "instructions": 81355271,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029489084030501544,
+          "server": {
+            "pid": 5054,
+            "instructions": 272504451,
+            "instructions_at_exit": 19598950664,
+            "peak_rss_bytes": 277118976,
+            "rss_start_bytes": 277053440,
+            "rss_end_bytes": 277053440
+          },
+          "client": {
+            "pid": 5659,
+            "instructions": 81236161,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02834091696422547,
+          "server": {
+            "pid": 5054,
+            "instructions": 273704058,
+            "instructions_at_exit": 20810199703,
+            "peak_rss_bytes": 279822336,
+            "rss_start_bytes": 277151744,
+            "rss_end_bytes": 277151744
+          },
+          "client": {
+            "pid": 5718,
+            "instructions": 80672352,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029919708031229675,
+          "server": {
+            "pid": 5054,
+            "instructions": 386295322,
+            "instructions_at_exit": 22015610506,
+            "peak_rss_bytes": 277266432,
+            "rss_start_bytes": 277151744,
+            "rss_end_bytes": 277168128
+          },
+          "client": {
+            "pid": 5727,
+            "instructions": 80347562,
+            "peak_rss_bytes": 14909440,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028453791979700327,
+          "server": {
+            "pid": 5054,
+            "instructions": 272990343,
+            "instructions_at_exit": 22818413029,
+            "peak_rss_bytes": 278118400,
+            "rss_start_bytes": 277168128,
+            "rss_end_bytes": 277168128
+          },
+          "client": {
+            "pid": 5730,
+            "instructions": 80307651,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03082679200451821,
+          "server": {
+            "pid": 5054,
+            "instructions": 291116113,
+            "instructions_at_exit": 24057051959,
+            "peak_rss_bytes": 279461888,
+            "rss_start_bytes": 277348352,
+            "rss_end_bytes": 279461888
+          },
+          "client": {
+            "pid": 5752,
+            "instructions": 80765151,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.039219999918714166,
+          "server": {
+            "pid": 5054,
+            "instructions": 284420481,
+            "instructions_at_exit": 25350602619,
+            "peak_rss_bytes": 284327936,
+            "rss_start_bytes": 283410432,
+            "rss_end_bytes": 283410432
+          },
+          "client": {
+            "pid": 5788,
+            "instructions": 82451565,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.0379393749171868,
+          "server": {
+            "pid": 5054,
+            "instructions": 673617879,
+            "instructions_at_exit": 26560701009,
+            "peak_rss_bytes": 283656192,
+            "rss_start_bytes": 283410432,
+            "rss_end_bytes": 283541504
+          },
+          "client": {
+            "pid": 5868,
+            "instructions": 81448094,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03843554202467203,
+          "server": {
+            "pid": 5054,
+            "instructions": 516677325,
+            "instructions_at_exit": 27614164116,
+            "peak_rss_bytes": 284278784,
+            "rss_start_bytes": 283541504,
+            "rss_end_bytes": 283557888
+          },
+          "client": {
+            "pid": 5877,
+            "instructions": 80998742,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029776417068205774,
+          "server": {
+            "pid": 5054,
+            "instructions": 278404921,
+            "instructions_at_exit": 28584076807,
+            "peak_rss_bytes": 283623424,
+            "rss_start_bytes": 283590656,
+            "rss_end_bytes": 283590656
+          },
+          "client": {
+            "pid": 6007,
+            "instructions": 81272167,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029327207943424582,
+          "server": {
+            "pid": 5054,
+            "instructions": 273095032,
+            "instructions_at_exit": 29789773080,
+            "peak_rss_bytes": 284688384,
+            "rss_start_bytes": 283705344,
+            "rss_end_bytes": 283721728
+          },
+          "client": {
+            "pid": 6052,
+            "instructions": 80844857,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03469633299391717,
+          "server": {
+            "pid": 5054,
+            "instructions": 378129525,
+            "instructions_at_exit": 30992508848,
+            "peak_rss_bytes": 284393472,
+            "rss_start_bytes": 283705344,
+            "rss_end_bytes": 283705344
+          },
+          "client": {
+            "pid": 6072,
+            "instructions": 81256232,
+            "peak_rss_bytes": 15024128,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03479316702578217,
+          "server": {
+            "pid": 5054,
+            "instructions": 471596638,
+            "instructions_at_exit": 31998514838,
+            "peak_rss_bytes": 283787264,
+            "rss_start_bytes": 283705344,
+            "rss_end_bytes": 283787264
+          },
+          "client": {
+            "pid": 6076,
+            "instructions": 85021832,
+            "peak_rss_bytes": 15056896,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02874083397909999,
+          "server": {
+            "pid": 5054,
+            "instructions": 273839145,
+            "instructions_at_exit": 33017464439,
+            "peak_rss_bytes": 285769728,
+            "rss_start_bytes": 283787264,
+            "rss_end_bytes": 283787264
+          },
+          "client": {
+            "pid": 6144,
+            "instructions": 80833578,
+            "peak_rss_bytes": 15040512,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029394625104032457,
+          "server": {
+            "pid": 5054,
+            "instructions": 274321690,
+            "instructions_at_exit": 34222577746,
+            "peak_rss_bytes": 285409280,
+            "rss_start_bytes": 283820032,
+            "rss_end_bytes": 283820032
+          },
+          "client": {
+            "pid": 6147,
+            "instructions": 80746549,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.036421290948055685,
+          "server": {
+            "pid": 5054,
+            "instructions": 444158666,
+            "instructions_at_exit": 35433196680,
+            "peak_rss_bytes": 284065792,
+            "rss_start_bytes": 283836416,
+            "rss_end_bytes": 284065792
+          },
+          "client": {
+            "pid": 6168,
+            "instructions": 82198387,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02928337501361966,
+          "server": {
+            "pid": 5054,
+            "instructions": 274665633,
+            "instructions_at_exit": 36238930130,
+            "peak_rss_bytes": 285409280,
+            "rss_start_bytes": 284065792,
+            "rss_end_bytes": 284065792
+          },
+          "client": {
+            "pid": 6187,
+            "instructions": 80738011,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.0284197909059003,
+          "server": {
+            "pid": 5054,
+            "instructions": 270295751,
+            "instructions_at_exit": 37452819404,
+            "peak_rss_bytes": 285458432,
+            "rss_start_bytes": 284131328,
+            "rss_end_bytes": 284131328
+          },
+          "client": {
+            "pid": 6300,
+            "instructions": 80750006,
+            "peak_rss_bytes": 14893056,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028506416943855584,
+          "server": {
+            "pid": 5054,
+            "instructions": 271606140,
+            "instructions_at_exit": 38659504759,
+            "peak_rss_bytes": 284688384,
+            "rss_start_bytes": 284180480,
+            "rss_end_bytes": 284180480
+          },
+          "client": {
+            "pid": 6303,
+            "instructions": 80774270,
+            "peak_rss_bytes": 14942208,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.029421000042930245,
+          "server": {
+            "pid": 5054,
+            "instructions": 421138749,
+            "instructions_at_exit": 39856451467,
+            "peak_rss_bytes": 284262400,
+            "rss_start_bytes": 284213248,
+            "rss_end_bytes": 284246016
+          },
+          "client": {
+            "pid": 6312,
+            "instructions": 80534536,
+            "peak_rss_bytes": 14958592,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.028270040987990797,
+          "server": {
+            "pid": 5054,
+            "instructions": 273723491,
+            "instructions_at_exit": 40661364225,
+            "peak_rss_bytes": 285212672,
+            "rss_start_bytes": 284246016,
+            "rss_end_bytes": 284246016
+          },
+          "client": {
+            "pid": 6315,
+            "instructions": 80651546,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03033595799934119,
+          "server": {
+            "pid": 5054,
+            "instructions": 271592817,
+            "instructions_at_exit": 41873507587,
+            "peak_rss_bytes": 285294592,
+            "rss_start_bytes": 284295168,
+            "rss_end_bytes": 284295168
+          },
+          "client": {
+            "pid": 6487,
+            "instructions": 80998437,
+            "peak_rss_bytes": 14925824,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03428904199972749,
+          "server": {
+            "pid": 5054,
+            "instructions": 273697340,
+            "instructions_at_exit": 43085212359,
+            "peak_rss_bytes": 284409856,
+            "rss_start_bytes": 284377088,
+            "rss_end_bytes": 284377088
+          },
+          "client": {
+            "pid": 6491,
+            "instructions": 85133595,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.03855083300732076,
+          "server": {
+            "pid": 5054,
+            "instructions": 532641754,
+            "instructions_at_exit": 44297737118,
+            "peak_rss_bytes": 287473664,
+            "rss_start_bytes": 284393472,
+            "rss_end_bytes": 284393472
+          },
+          "client": {
+            "pid": 6504,
+            "instructions": 85755941,
+            "peak_rss_bytes": 15040512,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.030623208032920957,
+          "server": {
+            "pid": 5054,
+            "instructions": 273382375,
+            "instructions_at_exit": 45104052640,
+            "peak_rss_bytes": 284426240,
+            "rss_start_bytes": 284393472,
+            "rss_end_bytes": 284393472
+          },
+          "client": {
+            "pid": 6509,
+            "instructions": 81831836,
+            "peak_rss_bytes": 14991360,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02840862493030727,
+          "server": {
+            "pid": 5054,
+            "instructions": 276509701,
+            "instructions_at_exit": 46307708370,
+            "peak_rss_bytes": 285261824,
+            "rss_start_bytes": 284442624,
+            "rss_end_bytes": 284442624
+          },
+          "client": {
+            "pid": 6575,
+            "instructions": 80411377,
+            "peak_rss_bytes": 14974976,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        },
+        {
+          "seconds": 0.02780499996151775,
+          "server": {
+            "pid": 5054,
+            "instructions": 270604705,
+            "instructions_at_exit": 47502844882,
+            "peak_rss_bytes": 285507584,
+            "rss_start_bytes": 284491776,
+            "rss_end_bytes": 284491776
+          },
+          "client": {
+            "pid": 6580,
+            "instructions": 80610035,
+            "peak_rss_bytes": 15007744,
+            "rss_start_bytes": null,
+            "rss_end_bytes": null
+          },
+          "instruction_source": "proc_pid_rusage.v4",
+          "rss_sample_ms": 10,
+          "notes": []
+        }
+      ]
+    }
+  },
+  "summary": {
+    "default": {
+      "unchanged": {
+        "p50_ms": 28.085271012969315,
+        "p95_ms": 34.35862495098263,
+        "max_ms": 35.43837508186698,
+        "instructions": 321440862.0,
+        "server_mib": 270.7890625,
+        "server_max_mib": 273.53125,
+        "server_last_mib": 273.328125
+      },
+      "build_edit": {
+        "p50_ms": 31.531895976513624,
+        "p95_ms": 38.45183295197785,
+        "max_ms": 53.458667011000216,
+        "instructions": 351870045.0,
+        "server_mib": 270.8828125,
+        "server_max_mib": 274.046875,
+        "server_last_mib": 271.859375
+      },
+      "module_edit": {
+        "p50_ms": 30.195667000953108,
+        "p95_ms": 36.15012497175485,
+        "max_ms": 66.29820901434869,
+        "instructions": 348918754.0,
+        "server_mib": 270.9140625,
+        "server_max_mib": 273.671875,
+        "server_last_mib": 273.125
+      }
+    },
+    "baseline": {
+      "unchanged": {
+        "p50_ms": 27.838458016049117,
+        "p95_ms": 39.170124917291105,
+        "max_ms": 46.54804104939103,
+        "instructions": 327278938.5,
+        "server_mib": 270.296875,
+        "server_max_mib": 273.390625,
+        "server_last_mib": 271.96875
+      },
+      "build_edit": {
+        "p50_ms": 32.183895469643176,
+        "p95_ms": 38.79841696470976,
+        "max_ms": 44.15437497664243,
+        "instructions": 358483177.5,
+        "server_mib": 270.40625,
+        "server_max_mib": 273.28125,
+        "server_last_mib": 271.34375
+      },
+      "module_edit": {
+        "p50_ms": 30.39341646945104,
+        "p95_ms": 38.55083300732076,
+        "max_ms": 44.04037503991276,
+        "instructions": 356935169.5,
+        "server_mib": 270.5,
+        "server_max_mib": 274.15625,
+        "server_last_mib": 272.28125
+      }
+    }
+  },
+  "baseline_version": "bazel 9.4.0-trufflestar.7",
+  "schedule": "alternating cycles, default first on odd cycles"
+}

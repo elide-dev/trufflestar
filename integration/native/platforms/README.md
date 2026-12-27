@@ -12,6 +12,12 @@ A cross-compiled client alone cannot qualify a host. Run the packaged executable
 
 These are distribution targets for Banda. TruffleStar's standalone CLI is a development tool. [Elide .17 SDKs](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) determine which Native Image builds can run on each host. The [Cosmo experiment](../../../tools/banda/cosmo) packages the three available macOS and Linux glibc applications. It does not change a Linux server into a Darwin or Windows executable. A six-host bundle requires each native payload and a successful test on each host. The builder rejects an incomplete manifest with `--require-all`.
 
+## macOS ARM64
+
+The published Preview 6 server declares macOS 26 as its minimum. For the [Preview 7 candidate on Elide .17](../results/instructions/stock17.json), the launcher, embedded server, profiler library and helper tools all declare macOS 11.0 for ARM64 in `LC_BUILD_VERSION`. The package tests ran on macOS 26.6.2. Run the same tests on older systems before claiming support there. A deployment target alone cannot establish that every required API is available.
+
+To inspect a package, run `otool -arch arm64 -l` on the launcher, then extract its ZIP payload and inspect `bazel-server` and the helpers separately. Check both architectures of any universal helper before including it in another distribution.
+
 ## Linux arm64
 
 Dispatch from trusted main using a fresh glibc build.
