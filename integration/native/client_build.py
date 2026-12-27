@@ -82,6 +82,9 @@ def _llvm_flags(toolchain, mac, arm, static_musl=False):
             # Match Bazel's macOS .bazelrc. Its pinned gRPC CFStream target
             # includes trace headers through a transitive dependency.
             "--features=-layering_check",
+            # Host generators build Abseil too. Their exec configuration
+            # does not inherit target features with recent rules_cc.
+            "--host_features=-layering_check",
             # Include SDKSettings.json in the inferred system include roots.
             f"--repo_env=BAZEL_CXXOPTS=-std=c++17:-isystem{sdk}",
             f"--repo_env=BAZEL_COPTS=-isysroot{sdk}",

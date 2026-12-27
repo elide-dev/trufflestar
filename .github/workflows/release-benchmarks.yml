@@ -1,0 +1,53 @@
+name: Benchmark published Banda releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Run the released binaries on the selected native host
+        type: choice
+        options: [macos-arm64, linux-amd64, both]
+        default: macos-arm64
+      tag:
+        description: Published TruffleStar tag with a reviewed checksum pin on main
+        type: string
+        default: v9.4.0-trufflestar.7
+      baseline:
+        description: Earlier release built on the same Bazel version
+        type: string
+        default: v9.4.0-trufflestar.6
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    if: >-
+      github.repository == 'elide-dev/trufflestar' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ inputs.host == 'both' && fromJSON('["macos-arm64","linux-amd64"]') || fromJSON(format('["{0}"]', inputs.host)) }}
+    runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-arm64-cipool' || fromJSON('{"group":"Components hardware benchmarks","labels":"linux-amd64-hwbench"}') }}
+    concurrency: banda-published-${{ matrix.platform }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify downloads and run first, unchanged and incremental builds
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
+          python3 tools/banda/benchmark_release.py "$RUNNER_TEMP/replay" --tag "$TAG" --baseline "$BASELINE"
+          tools/report-bench "$RUNNER_TEMP/replay/build.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: published-${{ matrix.platform }}
+          path: ${{ runner.temp }}/replay/*.json
+          if-no-files-found: error
+          retention-days: 90

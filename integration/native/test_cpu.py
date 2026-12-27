@@ -15,6 +15,19 @@ BUILD = runpy.run_path(str(Path(__file__).with_name("build-bazel")))
 
 
 class CpuTest(unittest.TestCase):
+    def test_darwin_client_and_host_generators_share_header_policy(self):
+        with (
+            patch.object(platform, "system", return_value="Darwin"),
+            patch.object(platform, "machine", return_value="arm64"),
+            patch.object(subprocess, "check_output", return_value="/SDK"),
+            patch.object(
+                client_build.shutil, "which", side_effect=lambda tool, path: tool
+            ),
+        ):
+            flags = client_build._optimized_flags(Path("/llvm"))
+            self.assertIn("--features=-layering_check", flags)
+            self.assertIn("--host_features=-layering_check", flags)
+
     def test_haswell_with_guarded_acceleration(self):
         with (
             patch.object(platform, "system", return_value="Linux"),
