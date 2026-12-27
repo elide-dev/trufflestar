@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Verify one-shot JDK and AWS-LC SHA-256 and prepare local CodSpeed cases."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import platform
+import shlex
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+CASES = [
+    ("64 B", 64, 250_000),
+    ("4 KiB", 4096, 16_384),
+    ("1 MiB", 1 << 20, 64),
+    ("16 MiB", 16 << 20, 4),
+]
+
+
+def build(work, binary, toolchain, jdk):
+    from provider_probe import build_probe
+    import elide_llvm
+
+    target = elide_llvm.triple()
+    if target != "arm64-apple-darwin" or platform.machine() != "arm64":
+        sys.exit("This probe build targets Apple Silicon")
+    manifest = json.loads(
+        (toolchain / "share/elide-toolchain/manifest.json").read_text()
+    )
+    archive = toolchain / "sysroot" / target / "usr/lib/libcrypto.a"
+    if (
+        manifest.get("components", {}).get("aws-lc", {}).get("version") != "5.19.0"
+        or not archive.is_file()
+    ):
+        sys.exit("Expected Elide LLVM with the AWS-LC 5.19.0 static library")
+
+    build_probe(
+        work,
+        binary,
+        toolchain,
+        jdk,
+        HERE / "DigestProbe.java",
+        optimization="-O3",
+        link=[
+            "-H:-DeleteLocalSymbols",
+            "-H:-StripDebugInfo",
+            "-H:+PreserveFramePointer",
+            f"-H:NativeLinkerOption={archive}",
+        ],
+    )
+
+
+def verify(binary):
+    sizes = [0, 1, 3, 55, 56, 63, 64, 65, 256, 4096, 65537, 1 << 20, 16 << 20]
+    output = subprocess.check_output([binary, "check", *map(str, sizes)], text=True)
+    rows = output.splitlines()
+    if len(rows) != len(sizes):
+        sys.exit("Expected one SHA-256 result pair per input")
+    for size, row in zip(sizes, rows):
+        data = bytes(range(256)) * (size // 256) + bytes(range(size % 256))
+        expected = hashlib.sha256(data).hexdigest()
+        if row != f"{size} {expected} {expected}":
+            sys.exit(f"SHA-256 mismatch at {size} bytes, got {row}")
+
+    # Also exercise the benchmark loop, which varies one byte on each pass.
+    expected = sum(
+        hashlib.sha256(bytes([i]) + bytes(range(1, 64))).digest()[i] for i in range(3)
+    )
+    for method in ("jdk", "aws"):
+        result = subprocess.check_output([binary, method, "64", "3"], text=True)
+        if int(result) != expected:
+            sys.exit(f"SHA-256 loop mismatch for {method}")
+    print(f"Verified JDK and AWS-LC against hashlib at {len(sizes)} sizes")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--toolchain", type=Path, help="Elide LLVM distribution root")
+    mode.add_argument("--binary", type=Path, help="reuse an existing digest-probe")
+    parser.add_argument(
+        "--jdk", type=Path, help="extracted Elide EE JDK for --toolchain"
+    )
+    parser.add_argument(
+        "--output", required=True, type=Path, help="new local directory"
+    )
+    args = parser.parse_args()
+    if bool(args.toolchain) != bool(args.jdk):
+        parser.error("use --toolchain and --jdk together")
+    if args.output.exists() or args.output.is_symlink():
+        parser.error("use a new --output directory")
+    output = args.output.resolve()
+    output.mkdir(parents=True)
+
+    if args.binary:
+        binary = args.binary.resolve(strict=True)
+    else:
+        binary = output / "digest-probe"
+        with tempfile.TemporaryDirectory(prefix="banda-sha256-") as tmp:
+            build(
+                Path(tmp).resolve(),
+                binary,
+                args.toolchain.resolve(),
+                args.jdk.resolve(),
+            )
+
+    verify(binary)
+    config = output / "codspeed.yml"
+    data = {
+        "options": {"warmup-time": "1s", "min-time": "4s", "max-time": "8s"},
+        "benchmarks": [
+            {
+                "name": f"SHA-256 / {label} x {count} / {name}",
+                "exec": shlex.join([str(binary), method, str(size), str(count)]),
+            }
+            for label, size, count in CASES
+            for method, name in (("jdk", "JDK"), ("aws", "AWS-LC"))
+        ],
+    }
+    config.write_text(json.dumps(data, indent=2) + "\n")
+    print(f"Wrote validated SHA-256 cases to {config}")
+
+
+if __name__ == "__main__":
+    main()

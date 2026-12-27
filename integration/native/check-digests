@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Check SHA-256 and BLAKE3 input and output digests in offline Bazel execution logs."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+
+
+def vectors(large):
+    # Reference digests from b3sum 1.5.4. No external hash utility needed to run.
+    yield b"", "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+    yield b"abc", "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+    block = bytes(range(256)) * 256
+    yield (
+        block + b"\xff",
+        "b49cba199d399ddb6be38ead4a83c9bf2f99a77855cfb7935fa92dcfd0100359",
+    )
+    if large:
+        yield (
+            block * 1024,
+            "cec122882700dc1af4f1780374bee7523294347a734d4586ba57e79a5f33511c",
+        )
+
+
+def check(binary, root, large=False):
+    workspace = root / "workspace"
+    workspace.mkdir()
+    (workspace / "MODULE.bazel").write_text('module(name = "digest_probe")\n')
+    tools = root / "tools"
+    tools.mkdir()
+    (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
+    policy = root / "offline"
+    policy.write_text("block *\n")
+    (workspace / "BUILD.bazel").write_text(
+        'load(":probe.bzl", "probe")\n'
+        'platform(name = "platform")\n'
+        'probe(name = "probe", src = "input", out = "result")\n'
+    )
+    (workspace / "probe.bzl").write_text(
+        """\
+def _copy(ctx):
+    ctx.actions.run(
+        executable = "/bin/cp",
+        arguments = [ctx.file.src.path, ctx.outputs.out.path],
+        inputs = [ctx.file.src],
+        outputs = [ctx.outputs.out],
+        mnemonic = "DigestProbe",
+    )
+
+probe = rule(implementation = _copy, attrs = {
+    "src": attr.label(allow_single_file = True),
+    "out": attr.output(),
+})
+"""
+    )
+
+    cases = []
+    for function in ("SHA256", "BLAKE3"):
+        log = root / f"{function}.json"
+        # A fresh batch server lets CodSpeed sample the hashing code itself.
+        # Disable action and file digest caches even on repeated identical builds.
+        command = [
+            str(binary),
+            "--ignore_all_rc_files",
+            f"--output_user_root={root / 'user'}",
+            f"--output_base={root / function}",
+            "--batch",
+            f"--digest_function={function}",
+            "build",
+            "--disk_cache=",
+            "--lockfile_mode=off",
+            "--repository_disable_download",
+            f"--downloader_config={policy}",
+            f"--override_repository=bazel_tools={tools}",
+            "--incompatible_autoload_externally=",
+            "--host_platform=//:platform",
+            "--platforms=//:platform",
+            "--noshow_progress",
+            "--nouse_action_cache",
+            "--cache_computed_file_digests=0",
+            "--spawn_strategy=local",
+            f"--execution_log_json_file={log}",
+            "//:probe",
+        ]
+        for data, blake3 in vectors(large):
+            (workspace / "input").write_bytes(data)
+            log.unlink(missing_ok=True)
+            result = subprocess.run(
+                command, cwd=workspace, capture_output=True, text=True, timeout=120
+            )
+            if result.returncode:
+                raise SystemExit(result.stderr + result.stdout)
+            spawn = json.loads(log.read_text())
+            if spawn["mnemonic"] != "DigestProbe" or spawn["runner"] != "local":
+                raise SystemExit(f"Expected a local copy action in {log}")
+            expected = (
+                hashlib.sha256(data).hexdigest() if function == "SHA256" else blake3
+            )
+            for side in ("inputs", "actualOutputs"):
+                (item,) = spawn[side]
+                digest = item["digest"]
+                if (
+                    digest["hashFunctionName"].replace("-", "") != function
+                    or int(digest["sizeBytes"]) != len(data)
+                    or digest["hash"] != expected
+                ):
+                    raise SystemExit(
+                        f"{side} expected {function} {len(data)} bytes {expected}, got {digest}"
+                    )
+        print(f"Verified {function} input and output digests")
+        cases.append(
+            {
+                "name": f"Banda / batch copy 64 MiB / {function}",
+                "exec": shlex.join(command),
+            }
+        )
+
+    if large:
+        config = root / "codspeed.yml"
+        config.write_text(
+            json.dumps(
+                {
+                    "options": {
+                        "working-directory": str(workspace),
+                        "warmup-time": "1s",
+                        "min-time": "4s",
+                        "max-time": "8s",
+                    },
+                    "benchmarks": cases,
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+        print(f"Wrote validated 64 MiB batch copy cases to {config}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument(
+        "--config-dir",
+        type=Path,
+        help="also validate a 64 MiB input and retain CodSpeed cases in a new directory",
+    )
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
+    if args.config_dir:
+        args.config_dir.mkdir(parents=True)
+        check(binary, args.config_dir.resolve(), large=True)
+    else:
+        with tempfile.TemporaryDirectory(prefix="banda-digests-") as tmp:
+            check(binary, Path(tmp).resolve())

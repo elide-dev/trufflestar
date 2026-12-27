@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Check Netty's JDK and Bemo TLS clients, then optionally profile both on loopback."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import runpy
+import shlex
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+from threading import Event
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+SETTINGS = bytes.fromhex("000000 04 00 00000000")
+PREFACE = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n" + SETTINGS
+CIPHER = "TLS_AES_128_GCM_SHA256"
+PROVIDERS = ("jdk", "bemo")
+
+
+def build(work, binary, toolchain, jdk):
+    from provider_probe import build_probe
+
+    modules = {
+        "bemo-api",
+        "bemo-netty",
+        "bemo-native-image",
+        "netty-common",
+        "netty-buffer",
+        "netty-codec-base",
+        "netty-handler",
+        "netty-transport",
+        "netty-resolver",
+        "netty-transport-native-unix-common",
+    }
+    build_probe(
+        work,
+        binary,
+        toolchain,
+        jdk,
+        HERE / "Probe.java",
+        modules=modules,
+        heap=4,
+        options=[
+            "--enable-native-access=ALL-UNNAMED",
+            "--initialize-at-build-time=io.netty.util.internal.shaded.org.jctools",
+            "--initialize-at-run-time=io.netty.util.concurrent.AbstractScheduledEventExecutor,io.netty.internal.tcnative,io.netty.handler.ssl",
+            "-Dio.netty.handler.ssl.noOpenSsl=true",
+            "-J--sun-misc-unsafe-memory-access=allow",
+            "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
+            "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED",
+            "--add-opens=java.base/java.nio=ALL-UNNAMED",
+            "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        ],
+    )
+
+
+def serve(listener, context, stop, seen):
+    while not stop.is_set():
+        try:
+            conn, _ = listener.accept()
+        except socket.timeout:
+            continue
+        with conn:
+            conn.settimeout(8)
+            try:
+                peer = context.wrap_socket(conn, server_side=True)
+            except ssl.SSLError:
+                seen.append("rejected")
+                continue
+            with peer:
+                if peer.selected_alpn_protocol() != "h2" or peer.version() != "TLSv1.3":
+                    raise RuntimeError("Incorrect ALPN or protocol")
+                if peer.session_reused or peer.cipher()[0] != CIPHER:
+                    raise RuntimeError("Resumed or unexpected TLS session")
+                with peer.makefile("rb") as reader:
+                    if reader.read(len(PREFACE)) != PREFACE:
+                        raise RuntimeError("Incorrect HTTP/2 client preface")
+                    seen.append("ok")
+                    peer.sendall(SETTINGS)
+                    if reader.read(1):
+                        raise RuntimeError("Unexpected payload after initial SETTINGS")
+
+
+def profile(work, output, binary, order):
+    providers = PROVIDERS if order == "forward" else reversed(PROVIDERS)
+    config = work / "codspeed.yml"
+    config.write_text(
+        json.dumps(
+            {
+                "options": {
+                    "working-directory": str(work),
+                    "warmup-time": "1s",
+                    "min-time": "5s",
+                    "max-time": "8s",
+                },
+                "benchmarks": [
+                    {
+                        "name": f"Banda / TLS 1.3 h2 handshake / {provider}",
+                        "exec": shlex.join([str(binary), provider, "96"]),
+                    }
+                    for provider in providers
+                ],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    subprocess.run(
+        [
+            "codspeed",
+            "run",
+            "--mode",
+            "walltime",
+            "--config",
+            config,
+            "--enable-profiler",
+            "--skip-upload",
+            "--profile-folder",
+            output / f"{order}-profile",
+        ],
+        check=True,
+    )
+
+
+def exercise(work, output, binary, order):
+    certificates = runpy.run_path(str(HERE.parent / "check-tls"))["certificates"]
+    for name in ("cert", "other"):
+        (work / name).mkdir()
+        certificates(work / name)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    context.set_alpn_protocols(["h2"])
+    context.num_tickets = 0
+    context.load_cert_chain(work / "cert/server.pem", work / "cert/server.key")
+    with (
+        socket.create_server(("127.0.0.1", 0)) as listener,
+        ThreadPoolExecutor(1) as worker,
+    ):
+        (work / "port").write_text(str(listener.getsockname()[1]))
+        listener.settimeout(0.2)
+        stop = Event()
+        seen = []
+        server = worker.submit(serve, listener, context, stop, seen)
+        try:
+            for provider in PROVIDERS:
+                seen.clear()
+                subprocess.run(
+                    [binary, provider, "0"], cwd=work, check=True, timeout=35
+                )
+                if seen != ["ok", "rejected", "rejected"]:
+                    raise RuntimeError(
+                        f"Unexpected {provider} certificate results: {seen}"
+                    )
+            print(
+                "Verified both providers with h2, a wrong hostname and an unrelated CA.",
+                flush=True,
+            )
+            if order:
+                for run in ("forward", "reverse") if order == "both" else (order,):
+                    seen.clear()
+                    profile(work, output, binary, run)
+                    if not seen or any(status != "ok" for status in seen):
+                        raise RuntimeError("Unexpected peer results during profiling")
+        finally:
+            stop.set()
+            server.result(timeout=10)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--toolchain", type=Path, help="Elide LLVM distribution root")
+    mode.add_argument("--binary", type=Path, help="reuse a previously built tls-probe")
+    parser.add_argument("--jdk", type=Path, help="reuse an extracted Elide EE JDK")
+    parser.add_argument(
+        "--output", required=True, type=Path, help="new local directory"
+    )
+    parser.add_argument(
+        "--profile",
+        choices=("forward", "reverse", "both"),
+        help="run CodSpeed locally after checks",
+    )
+    args = parser.parse_args()
+    if args.jdk and not args.toolchain:
+        parser.error("--jdk requires --toolchain")
+    if args.output.exists() or args.output.is_symlink():
+        parser.error("use a new --output directory for each run")
+    output = args.output.resolve()
+    output.mkdir(mode=0o700, parents=True)
+    if args.binary:
+        binary = args.binary.resolve(strict=True)
+    else:
+        binary = output / "tls-probe"
+        with tempfile.TemporaryDirectory(prefix="banda-tls-build-") as tmp:
+            jdk = args.jdk.resolve() if args.jdk else None
+            build(Path(tmp).resolve(), binary, args.toolchain.resolve(), jdk)
+    with tempfile.TemporaryDirectory(prefix="banda-tls-peer-") as tmp:
+        exercise(Path(tmp).resolve(), output, binary, args.profile)
+
+
+if __name__ == "__main__":
+    main()

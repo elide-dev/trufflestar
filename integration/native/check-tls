@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Check the packaged gRPC client against disposable loopback TLS peers.
+
+Requires Python with ALPN and OpenSSL's command line. The service denies the
+first Build Event Service RPC with a known application error. Seeing it in Banda proves
+both directions of the gRPC exchange worked. No action runs on the listener.
+"""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
+import socket
+import ssl
+import subprocess
+import tempfile
+
+
+DENIED = "banda-loopback-denied"
+# Successful TLS reaches our deliberate PERMISSION_DENIED (exit 45).
+# A transport failure fails BES with exit 38 and must match its own diagnostic.
+EXPECTED = {
+    "trusted": ("rpc", "PERMISSION_DENIED"),
+    "mutual": ("rpc", "PERMISSION_DENIED"),
+    "untrusted": ("rejected", "certification path|unknown issuer|unknown ca"),
+    "wrong-host": ("rejected", "no name matching|subject alternative|not valid for"),
+    "no-client": ("rejected", "certificate_required|bad_certificate|handshake_failure"),
+    "no-h2": ("no-h2", "ALPN"),
+}
+PREFACE = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+
+
+def certificates(root):
+    def openssl(*args):
+        result = subprocess.run(
+            ["openssl", *args], cwd=root, capture_output=True, text=True, timeout=30
+        )
+        if result.returncode:
+            raise SystemExit(result.stderr)
+
+    for serial, (name, extensions) in enumerate(
+        [
+            ("root", "basicConstraints=critical,CA:TRUE"),
+            ("server", "extendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1"),
+            ("client", "extendedKeyUsage=clientAuth"),
+        ],
+        start=1,
+    ):
+        openssl(
+            "req",
+            "-new",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-subj",
+            f"/CN={name}",
+            "-keyout",
+            f"{name}.key",
+            "-out",
+            "request.pem",
+        )
+        (root / "extensions").write_text(extensions + "\n")
+        signer = (
+            ["-signkey", "root.key"]
+            if name == "root"
+            else ["-CA", "root.pem", "-CAkey", "root.key"]
+        )
+        openssl(
+            "x509",
+            "-req",
+            "-in",
+            "request.pem",
+            "-days",
+            "1",
+            "-set_serial",
+            str(serial),
+            "-extfile",
+            "extensions",
+            *signer,
+            "-out",
+            f"{name}.pem",
+        )
+
+
+def deny_rpc(peer):
+    # Fixed HTTP/2 SETTINGS, then a single gRPC trailers-only response. Ignore
+    # compressed request headers and never log client metadata or payloads.
+    peer.sendall(bytes.fromhex("000000 04 00 00000000"))
+    with peer.makefile("rb") as reader:
+        if reader.read(len(PREFACE)) != PREFACE:
+            raise RuntimeError("Missing HTTP/2 client preface")
+        for _ in range(16):
+            header = reader.read(9)
+            if len(header) != 9:
+                raise RuntimeError("Missing request frame")
+            size = int.from_bytes(header[:3], "big")
+            if size > 16384 or len(reader.read(size)) != size:
+                raise RuntimeError("Invalid HTTP/2 frame size")
+            if header[3:5] == b"\x04\x00":  # SETTINGS
+                peer.sendall(bytes.fromhex("000000 04 01 00000000"))
+            if header[3] == 1:  # HEADERS
+                # HPACK :status 200 and literal fields without indexing.
+                trailers = (
+                    b"\x88\x00\x0ccontent-type\x10application/grpc"
+                    b"\x00\x0bgrpc-status\x017"
+                    b"\x00\x0cgrpc-message" + bytes([len(DENIED)]) + DENIED.encode()
+                )
+                peer.sendall(
+                    len(trailers).to_bytes(3, "big")
+                    + b"\x01\x05"
+                    + header[5:]
+                    + trailers
+                )
+                return
+        raise RuntimeError("Missing RPC request headers")
+
+
+def accept(listener, context):
+    with listener.accept()[0] as conn:
+        conn.settimeout(10)
+        try:
+            peer = context.wrap_socket(conn, server_side=True)
+        except ssl.SSLError as error:
+            return "rejected", error.reason
+        with peer:
+            if peer.selected_alpn_protocol() != "h2":
+                if peer.recv(1):
+                    raise RuntimeError("Client sent data without h2")
+                return "no-h2", None
+            deny_rpc(peer)
+            return "rpc", bool(peer.getpeercert())
+
+
+def check(binary, root, case):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(root / "server.pem", root / "server.key")
+    context.set_alpn_protocols(["http/1.1" if case == "no-h2" else "h2"])
+    flags = []
+    if case != "untrusted":
+        flags.append(f"--tls_certificate={root / 'root.pem'}")
+    if case == "wrong-host":
+        flags.append("--tls_authority_override=wrong.invalid")
+    if case in ("mutual", "no-client"):
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.load_verify_locations(root / "root.pem")
+    if case == "mutual":
+        flags.extend(
+            [
+                f"--tls_client_certificate={root / 'client.pem'}",
+                f"--tls_client_key={root / 'client.key'}",
+            ]
+        )
+    with (
+        socket.create_server(("127.0.0.1", 0)) as listener,
+        ThreadPoolExecutor(1) as worker,
+    ):
+        listener.settimeout(15)
+        observed = worker.submit(accept, listener, context)
+        endpoint = f"grpcs://127.0.0.1:{listener.getsockname()[1]}"
+        result = subprocess.run(
+            [
+                binary,
+                "--batch",
+                "--ignore_all_rc_files",
+                f"--output_user_root={root / 'cache'}",
+                f"--output_base={root / case}",
+                "query",
+                "--repository_disable_download",
+                "--lockfile_mode=off",
+                f"--downloader_config={root / 'offline'}",
+                f"--override_repository=bazel_tools={root / 'tools'}",
+                "--incompatible_autoload_externally=",
+                "--noshow_progress",
+                "--build_event_upload_max_retries=0",
+                "--bes_timeout=6s",
+                "--bes_upload_mode=wait_for_upload_complete",
+                f"--bes_backend={endpoint}",
+                *flags,
+                "//:probe",
+            ],
+            cwd=root / "workspace",
+            text=True,
+            capture_output=True,
+            timeout=40,
+            env=dict(os.environ, JAVA_HOME=str(root / "missing-jdk")),
+        )
+        status, detail = observed.result()
+    expected, diagnostic = EXPECTED[case]
+    if (
+        status != expected
+        or result.stdout.strip() != "//:probe"
+        or result.returncode != (45 if expected == "rpc" else 38)
+        or not re.search(diagnostic, result.stderr, re.IGNORECASE)
+        or (DENIED in result.stderr) != (expected == "rpc")
+        or (status == "rpc" and detail != (case == "mutual"))
+    ):
+        raise SystemExit(
+            f"Unexpected {case} result ({status}, {detail}, exit {result.returncode})\n"
+            + result.stderr[-1600:]
+        )
+    print(f"Verified {case} ({status})", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    binary = parser.parse_args().binary.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix="banda-tls-") as tmp:
+        root = Path(tmp).resolve()
+        workspace = root / "workspace"
+        workspace.mkdir()
+        (workspace / "MODULE.bazel").write_text('module(name="tls_probe")\n')
+        (workspace / "BUILD.bazel").write_text('filegroup(name="probe")\n')
+        (root / "offline").write_text("block *\n")
+        (root / "tools").mkdir()
+        (root / "tools/MODULE.bazel").write_text('module(name="bazel_tools")\n')
+        certificates(root)
+        for case in EXPECTED:
+            check(binary, root, case)

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Prepare an isolated CodSpeed comparison of JDK and Bemo gzip on five Bazel traces."""
+
+import argparse
+import gzip
+import json
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import zlib
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+
+def build(work, binary, toolchain, jdk):
+    from provider_probe import build_probe
+
+    build_probe(
+        work,
+        binary,
+        toolchain,
+        jdk,
+        HERE / "Probe.java",
+        modules=("bemo-api", "bemo-native-image"),
+        threads=3,
+        options=["--enable-native-access=ALL-UNNAMED"],
+    )
+
+
+def stage(source, path):
+    # Validate the staged copy without changing the input bytes or event order.
+    try:
+        shutil.copyfile(source, path)
+        with gzip.open(path, "rb") as stream:
+            data = stream.read(262145)
+        if len(data) > 262144:
+            sys.exit(f"{source} exceeds 256 KiB uncompressed")
+        trace = json.loads(data)
+    except (OSError, EOFError, ValueError, zlib.error) as error:
+        sys.exit(f"Invalid gzip JSON trace {source}: {error}")
+    if not isinstance(trace, dict) or not isinstance(trace.get("traceEvents"), list):
+        sys.exit(f"{source} has no Bazel traceEvents array")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--toolchain", type=Path, help="Elide LLVM distribution root")
+    mode.add_argument("--binary", type=Path, help="reuse a previously built gzip-probe")
+    parser.add_argument("--jdk", type=Path, help="reuse an extracted Elide EE JDK")
+    parser.add_argument(
+        "--output", required=True, type=Path, help="new local directory"
+    )
+    parser.add_argument("traces", nargs=5, type=Path, metavar="TRACE.json.gz")
+    args = parser.parse_args()
+    if args.jdk and not args.toolchain:
+        parser.error("--jdk requires --toolchain")
+    if args.output.exists() or args.output.is_symlink():
+        parser.error("use a new --output directory for each corpus")
+    output = args.output.resolve()
+    output.mkdir(mode=0o700, parents=True)
+    for i, source in enumerate(args.traces):
+        stage(source, output / f"input-{i}.gz")
+
+    if args.binary:
+        binary = args.binary.resolve(strict=True)
+    else:
+        binary = output / "gzip-probe"
+        with tempfile.TemporaryDirectory(prefix="banda-gzip-") as tmp:
+            jdk = args.jdk.resolve() if args.jdk else None
+            build(Path(tmp).resolve(), binary, args.toolchain.resolve(), jdk)
+    subprocess.run([binary, "check", "1"], cwd=output, check=True)
+    config = output / "codspeed.yml"
+    config.write_text(
+        json.dumps(
+            {
+                "options": {
+                    "working-directory": str(output),
+                    "warmup-time": "1s",
+                    "min-time": "3s",
+                    "max-time": "5s",
+                },
+                "benchmarks": [
+                    {
+                        "name": f"Banda / trace gzip / {mode}",
+                        "exec": shlex.join([str(binary), mode, "100"]),
+                    }
+                    for mode in ("jdk6", "bemo6", "jdk1", "bemo1")
+                ],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    print(f"Wrote validated local gzip cases to {config}")
+
+
+if __name__ == "__main__":
+    main()
