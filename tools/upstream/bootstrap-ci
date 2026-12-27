@@ -123,7 +123,9 @@ def main():
         parser.error(f"Expected a native {host} host")
     work = args.work.resolve()
     mac = host == "darwin-arm64"
-    jdk = work / "jdk/Contents/Home" if mac else work / "jdk"
+    # The macOS archive starts with ./jdk-25.0.2.jdk. Keep the bundle intact
+    # because bsdtar and GNU tar count the leading ./ differently.
+    jdk = work / "jdk/jdk-25.0.2.jdk/Contents/Home" if mac else work / "jdk"
     isolate(work, jdk, mac)
     binaries = work / "bin"
     stock, banda = binaries / "bazel", binaries / "bazel-native"
@@ -144,7 +146,12 @@ def main():
             binary.chmod(0o755)
         verify_file(stock, PINS[BOOTSTRAP]["sha256"][host], "stock Bazel")
 
-    unpack(f"{JDK}/openjdk-25.0.2_{java}_bin.tar.gz", java_sha, work / "jdk", strip=1)
+    unpack(
+        f"{JDK}/openjdk-25.0.2_{java}_bin.tar.gz",
+        java_sha,
+        work / "jdk",
+        strip=0 if mac else 1,
+    )
     os.environ["JAVA_HOME"] = str(jdk)
     unpack(f"{RUNNER}/codspeed-runner-{triple}.tar.gz", codspeed_sha, work)
     shutil.copy2(work / f"codspeed-runner-{triple}/codspeed", binaries / "codspeed")
