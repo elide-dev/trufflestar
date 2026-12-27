@@ -2,6 +2,10 @@
 # Bazelisk sets BAZEL_REAL. Opt authenticated worktrees into BuildBuddy without
 # putting a key in process arguments or contacting BES from a fresh checkout.
 set -euo pipefail
+if [[ $# == 1 && $1 == --version ]]; then
+  # The client recognizes this probe only when it is the sole argument.
+  exec "$BAZEL_REAL" "$@"
+fi
 for arg in "$@"; do
   case "$arg" in
     --) break ;;

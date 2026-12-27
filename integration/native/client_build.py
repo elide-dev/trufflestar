@@ -127,6 +127,7 @@ def compile_client(
     fork,
     label,
     *,
+    bazel="bazel",
     optimize=False,
     toolchain=None,
     static_musl=False,
@@ -159,7 +160,7 @@ def compile_client(
         targets.extend(_MUSL_HELPERS.values())
     subprocess.run(
         [
-            "bazel",
+            bazel,
             "--batch",
             f"--output_base={work}/client-out",
             "build",

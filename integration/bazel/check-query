@@ -10,6 +10,11 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
+
+from stock import stock_bazel
+from version import VERSION
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
@@ -19,6 +24,7 @@ def output(*args):
 
 
 def compile_overlay(base, bazel_source):
+    bazel = stock_bazel(ROOT)
     lib = Path("src/main/java/com/google/devtools/build/lib")
     for name in (
         "packages/BUILD",
@@ -40,7 +46,7 @@ def compile_overlay(base, bazel_source):
 
     subprocess.run(
         [
-            "bazel",
+            bazel,
             "build",
             "--config=host",
             "//:trufflestar",
@@ -49,9 +55,9 @@ def compile_overlay(base, bazel_source):
         cwd=ROOT,
         check=True,
     )
-    install = Path(output("bazel", "info", "install_base"))
+    install = Path(output(bazel, "info", "install_base"))
     server = install / "A-server.jar"
-    binary = Path(output("bazel", "info", "--config=host", "bazel-bin")) / "trufflestar"
+    binary = Path(output(bazel, "info", "--config=host", "bazel-bin")) / "trufflestar"
     java = Path(output(binary, "--print_javabin"))
     deploy = str(binary) + "_deploy.jar"
     classes = base / "classes"
@@ -156,13 +162,7 @@ def check(base, options):
     else:
         shutil.copytree(ROOT / "examples", workspace / "examples")
         (workspace / "MODULE.bazel").write_text('module(name = "bridge_test")\n')
-        (workspace / ".bazelversion").write_text(
-            (
-                os.environ.get("BANDA_QUALIFY_BAZEL")
-                or (ROOT / ".bazelversion").read_text().strip()
-            )
-            + "\n"
-        )
+        (workspace / ".bazelversion").write_text(VERSION + "\n")
         packages = options.packages or ["//examples/package"]
         if (
             not options.packages
@@ -200,9 +200,13 @@ def check(base, options):
     if options.bazel_packages:
         query.append("--lockfile_mode=off")
 
+    if options.compare_stock or not options.binary:
+        stock = stock_bazel(workspace, options.binary)
+    binary = options.binary.resolve() if options.binary else stock
+
     def run(args, selected=None, expect_error=None):
         command = [
-            options.binary.resolve() if options.binary else "bazel",
+            binary,
             "--batch",
             "--ignore_all_rc_files",
             f"--output_base={base}/output",
@@ -258,7 +262,7 @@ def check(base, options):
         stock_base = base / ("output" if options.bazel_packages else "stock")
         reference = subprocess.check_output(
             [
-                "bazel",
+                stock,
                 "--batch",
                 "--ignore_all_rc_files",
                 f"--output_base={stock_base}",
@@ -338,7 +342,9 @@ if __name__ == "__main__":
         "--binary", type=Path, help="test a patched Bazel executable directly"
     )
     parser.add_argument(
-        "--compare-stock", action="store_true", help="also compare with Bazel on PATH"
+        "--compare-stock",
+        action="store_true",
+        help="compare with BANDA_STOCK_BAZEL or bazel on PATH",
     )
     parser.add_argument(
         "--shenandoah",
@@ -358,7 +364,7 @@ if __name__ == "__main__":
             parser.error(
                 "--bazel-packages requires the Bazel source tree and is query-only"
             )
-        os.environ["USE_BAZEL_VERSION"] = (ROOT / ".bazelversion").read_text().strip()
+        os.environ["USE_BAZEL_VERSION"] = VERSION
         options.compare_stock = True
     elif options.binary and options.source:
         options.packages.insert(0, str(options.source))

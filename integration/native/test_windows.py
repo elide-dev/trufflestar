@@ -89,7 +89,9 @@ class WindowsTest(unittest.TestCase):
             ) as query,
             patch.object(windows, "sdk", return_value=self.work / "sdk"),
         ):
-            _, _, jars = BUILD["dependencies"](self.work)
+            _, _, jars = BUILD["dependencies"](self.work, bazel="stock-bazel.exe")
+        self.assertEqual(run.call_args.args[0][0], "stock-bazel.exe")
+        self.assertEqual(query.call_args.args[0][0], "stock-bazel.exe")
         self.assertIn("//:trufflestar", run.call_args.args[0])
         self.assertIn("--workspace_status_command=", run.call_args.args[0])
         self.assertIn("cquery", query.call_args.args[0])

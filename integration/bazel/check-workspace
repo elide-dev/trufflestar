@@ -11,8 +11,14 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
+
+from stock import stock_bazel
+from version import VERSION
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / "module-fixtures"
@@ -267,14 +273,15 @@ def exercise(base, workspace, registry, mode, launcher):
         run("shutdown")
 
 
-def compare_project(base, launcher, root, packages=None):
+def compare_project(base, launcher, root, native, packages=None):
     """Run one combined query so multiple selected packages share a server."""
     target = " + ".join(p + ":all" for p in packages) if packages else "//..."
     expected = None
+    stock = stock_bazel(root, native)
     with tempfile.TemporaryDirectory(dir=base) as temp:
         for selected in (False, True):
             cmd = [
-                *(launcher if selected else ["bazel"]),
+                *(launcher if selected else [stock]),
                 "--batch",
                 "--ignore_all_rc_files",
                 f"--output_base={temp}/out",
@@ -355,22 +362,21 @@ def main():
         help="trusted Bazel checkout for the combined 24-package query",
     )
     options = parser.parse_args()
-    os.environ["USE_BAZEL_VERSION"] = os.environ.get("BANDA_QUALIFY_BAZEL") or (
-        (HERE.parents[1] / ".bazelversion").read_text().strip()
-    )
+    os.environ["USE_BAZEL_VERSION"] = VERSION
     with tempfile.TemporaryDirectory(prefix="ts-workspace-") as temp:
         base = Path(temp)
+        workspace, registry = prepare(base)
+        stock = stock_bazel(workspace, options.binary)
         if options.source:
             overlay = base / "overlay"
             overlay.mkdir()
             jdk = runpy.run_path(HERE / "check-query")["compile_overlay"](
                 overlay, options.source.resolve()
             )
-            launcher = ["bazel", "--server_javabase=" + str(jdk)]
+            launcher = [stock, "--server_javabase=" + str(jdk)]
         else:
             launcher = [str(options.binary.resolve())]
-        workspace, registry = prepare(base)
-        expected = exercise(base, workspace, registry, "stock", ["bazel"])
+        expected = exercise(base, workspace, registry, "stock", [stock])
         for mode in ("disabled", "bzl", "workspace"):
             actual = exercise(base, workspace, registry, mode, launcher)
             for name, value in expected.items():
@@ -380,10 +386,12 @@ def main():
                     )
         print("Matched stock modules, graphs, actions, artifacts, edits and failures")
         for project in options.project:
-            compare_project(base, launcher, project.resolve())
+            compare_project(base, launcher, project.resolve(), options.binary)
         if options.bazel_corpus:
             packages = runpy.run_path(HERE / "check-query")["BAZEL_PACKAGES"]
-            compare_project(base, launcher, options.bazel_corpus.resolve(), packages)
+            compare_project(
+                base, launcher, options.bazel_corpus.resolve(), options.binary, packages
+            )
 
 
 if __name__ == "__main__":

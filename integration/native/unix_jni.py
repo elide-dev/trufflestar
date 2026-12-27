@@ -45,7 +45,7 @@ def write_symbols(archive: Path, toolchain: Path) -> set[str]:
     return symbols
 
 
-def build_jni(work, fork, jdk, toolchain, *, musl=False):
+def build_jni(work, fork, jdk, toolchain, *, musl=False, bazel="bazel"):
     """Compile the upstream Unix bindings and all their native dependencies."""
     mac = platform.system() == "Darwin"
     # Keep ThinLTO inputs on the same compiler, CPU and SDK as the client.
@@ -66,7 +66,7 @@ def build_jni(work, fork, jdk, toolchain, *, musl=False):
     base = work / ("jni-out" if musl else "client-out")
     subprocess.run(
         [
-            "bazel",
+            bazel,
             "--batch",
             f"--output_base={base}",
             "build",

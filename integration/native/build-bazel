@@ -22,6 +22,7 @@ import windows
 from client_build import compile_client, musl_helpers
 from metadata import supplement
 from protobuf import generate_run_response_plan
+from stock import stock_bazel
 from unix_jni import build_jni
 from unix_zstd import build_zstd
 from version import BOOTSTRAP, LABEL, PINS, VERSION, verify_file
@@ -38,7 +39,7 @@ EXE = ".exe" if WINDOWS else ""
 TUNE_SKYFRAME_AND_CACHE = VERSION == "9.4.0"
 
 
-def bootstrap_command():
+def bootstrap_command(bazel="bazel"):
     if VERSION != BOOTSTRAP:
         path = os.environ.get("BANDA_BOOTSTRAP_BAZEL")
         if not path or not Path(path).is_absolute():
@@ -50,7 +51,7 @@ def bootstrap_command():
             sys.exit(f"Expected Bazel {BOOTSTRAP} to build TruffleStar")
         return [path]
     # Avoid leaving a server resident alongside the Windows image builder.
-    return ["bazel", "--batch"] if WINDOWS else ["bazel"]
+    return [bazel, "--batch"] if WINDOWS else [bazel]
 
 
 def run(*cmd, cwd=ROOT):
@@ -115,7 +116,7 @@ def extract(archive, fork, *, bemo=False, strict=False):
                 shutil.copyfile(HERE / command / name, fork / "src/main/cpp" / name)
 
 
-def target_install(work):
+def target_install(work, bazel="bazel"):
     # A different major may reject the bootstrap workspace's rc and module.
     # Ask the selected stock release for its own server in an empty workspace.
     workspace = work / "stock"
@@ -124,7 +125,7 @@ def target_install(work):
     (workspace / "WORKSPACE").touch()
     path = subprocess.check_output(
         [
-            "bazel",
+            bazel,
             "--batch",
             "--ignore_all_rc_files",
             f"--output_base={work}/stock-out",
@@ -137,8 +138,9 @@ def target_install(work):
     return Path(path.strip())
 
 
-def dependencies(work, ee=False):
-    bootstrap = bootstrap_command()
+def dependencies(work, ee=False, *, bazel=None):
+    bazel = bazel or stock_bazel(ROOT)
+    bootstrap = bootstrap_command(bazel)
 
     def bazel_path(command, *args):
         result = subprocess.check_output(
@@ -153,13 +155,13 @@ def dependencies(work, ee=False):
     install = (
         bazel_path("info", "install_base")
         if VERSION == BOOTSTRAP
-        else target_install(work)
+        else target_install(work, bazel)
     )
     if (install / "build-label.txt").read_text().strip() != VERSION:
         sys.exit(f"Expected Bazel {VERSION} to supply the server classes")
     execution_root = bazel_path("info", "execution_root")
     if WINDOWS:
-        jars = windows.runtime_jars(ROOT, execution_root)
+        jars = windows.runtime_jars(ROOT, execution_root, bazel=bootstrap[0])
         jdk = windows.sdk(work, ee)
     else:
         archive = execution_root / bazel_path("cquery", target, "--output=files")
@@ -185,7 +187,7 @@ def dependencies(work, ee=False):
     return install, jdk, jars
 
 
-def train(work, jdk):
+def train(work, jdk, *, bazel):
     # Trace only in a disposable workspace with known inputs. This also records
     # platform-specific JNI accesses that static class scanning cannot infer.
     fixture = work / "training"
@@ -198,7 +200,7 @@ def train(work, jdk):
     config = work / "config"
     targets = ["//examples/catalog:all", "//examples/package:all", "//generated:all"]
     startup = [
-        "bazel",
+        bazel,
         "--ignore_all_rc_files",
         f"--server_javabase={jdk}",
         f"--output_base={work}/training-output",
@@ -840,6 +842,9 @@ def main():
         elide_llvm.validate(toolchain, musl=args.static_musl)
     ee = args.ee or args.pgo
     os.environ["USE_BAZEL_VERSION"] = VERSION
+    # A user's normal bazel may itself be Banda, with no A-server.jar or
+    # JVM agent support. Use one verified stock launcher for the whole build.
+    bazel = stock_bazel(ROOT)
     with tempfile.TemporaryDirectory(prefix="trufflestar-native-") as tmp:
         work = Path(tmp)
         fork = work / "fork"
@@ -866,10 +871,10 @@ def main():
             and VERSION == "9.4.0"
             and sys.platform in ("darwin", "linux")
         )
-        install, jdk, jars = dependencies(work, ee=ee)
+        install, jdk, jars = dependencies(work, ee=ee, bazel=bazel)
         if args.experimental_g1:
             check_g1(work, fork, jdk)
-        config = train(work, jdk)
+        config = train(work, jdk, bazel=bazel)
         supplement(
             install / "A-server.jar",
             config / "reachability-metadata.json",
@@ -882,6 +887,7 @@ def main():
             work,
             fork,
             LABEL,
+            bazel=bazel,
             optimize=args.optimize_client,
             toolchain=toolchain,
             static_musl=args.static_musl,
@@ -896,7 +902,11 @@ def main():
         if toolchain and not args.static_musl:
             link.extend(elide_llvm.image_flags(toolchain))
         if static_jni:
-            link.extend(build_jni(work, fork, jdk, toolchain, musl=args.static_musl))
+            link.extend(
+                build_jni(
+                    work, fork, jdk, toolchain, musl=args.static_musl, bazel=bazel
+                )
+            )
             link.extend(build_zstd(work, fork, jdk, toolchain, musl=args.static_musl))
             link += [
                 "-Dio.netty.transport.noNative=true",

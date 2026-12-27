@@ -3,9 +3,16 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from stock import stock_bazel
+from version import VERSION
 
 HERE = Path(__file__).resolve().parent
 
@@ -128,7 +135,7 @@ def check(binary, base):
 
 probe_test = rule(implementation=_impl, test=True)
 """)
-    expected = exercise(base, work, "stock", "bazel")
+    expected = exercise(base, work, "stock", stock_bazel(work, binary))
     for mode in ("disabled", "workspace"):
         actual = exercise(base, work, mode, binary)
         for key in expected:
@@ -142,5 +149,6 @@ probe_test = rule(implementation=_impl, test=True)
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    os.environ["USE_BAZEL_VERSION"] = VERSION
     with tempfile.TemporaryDirectory(prefix="ts-commands-") as temp:
         check(parser.parse_args().binary.resolve(), Path(temp))

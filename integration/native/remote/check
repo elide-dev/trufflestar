@@ -8,12 +8,17 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from stock import stock_bazel
+from version import VERSION
+
 HERE = Path(__file__).resolve().parent
-VERSION = (HERE.parents[2] / ".bazelversion").read_text().strip()
 LIFECYCLE = [
     "BUILD_ENQUEUED",
     "INVOCATION_ATTEMPT_STARTED",
@@ -278,8 +283,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="ts-rpc-") as tmp:
         base = Path(tmp)
         (base / "MODULE.bazel").touch()
+        stock = stock_bazel(base, args.binary)
         install = subprocess.check_output(
-            [*client("bazel", base / "info"), "info", "install_base"],
+            [*client(stock, base / "info"), "info", "install_base"],
             cwd=base,
             text=True,
             timeout=90,
@@ -290,7 +296,7 @@ def main():
             check=True,
         )
         cp = f"{base}{os.pathsep}{jar}"
-        expected = exercise(base / "stock", cp, "bazel")
+        expected = exercise(base / "stock", cp, stock)
         actual = exercise(base / "native", cp, args.binary.resolve())
         if actual != expected:
             raise RuntimeError(f"RPC outcomes differ: {actual} vs {expected}")

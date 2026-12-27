@@ -8,6 +8,8 @@ import re
 import subprocess
 import tempfile
 
+from stock import stock_bazel
+
 
 PROJECTS = [
     ("trufflecel", "b2d861b04420fa6640a98fe9a3390358fb4d76a7", ["//..."]),
@@ -44,7 +46,7 @@ def prepare(source, rev, work):
 def execute(args, work, mode, command, *targets):
     native = mode == "native"
     flags = [
-        args.binary if native else "bazel",
+        args.binary if native else args.stock,
         "--batch",
         f"--output_base={work.parent / mode}",
     ]
@@ -151,6 +153,7 @@ def main():
         ) as scratch:
             work = Path(scratch).resolve() / name
             prepare(getattr(args, name).resolve(), rev, work)
+            args.stock = stock_bazel(work, args.binary, project=True)
             checks = [("query", ["//..."])]
             if args.analyze_tests:
                 checks.append(("build", ["//..."]))

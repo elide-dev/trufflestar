@@ -41,7 +41,7 @@ def sdk(work, ee):
     return homes[0]
 
 
-def runtime_jars(root, execution_root):
+def runtime_jars(root, execution_root, *, bazel="bazel"):
     # Windows normally has a runfiles manifest instead of a tree of symlinks.
     # Read the configured runtime closure after building the Java binary.
     expression = (
@@ -50,7 +50,7 @@ def runtime_jars(root, execution_root):
     )
     paths = subprocess.check_output(
         [
-            "bazel",
+            bazel,
             "--batch",
             "cquery",
             "--config=local",

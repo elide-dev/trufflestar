@@ -15,9 +15,12 @@ import sys
 import tempfile
 from zipfile import BadZipFile, ZipFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from stock import stock_bazel
+from version import VERSION
+
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-VERSION = (ROOT / ".bazelversion").read_text().strip()
 LANGUAGES = ("java", "rust", "go", "swift", "android")
 IMAGE_METADATA = re.compile(
     r"Missing(?:Reflection|JNI|Resource|Serialization|Proxy)RegistrationError"
@@ -372,7 +375,7 @@ def check(native, stock, selection, base):
             print(f"{language} setup [{ex.phase}]: {ex}", file=sys.stderr, flush=True)
             continue
         for mode, binary in (
-            ("stock", stock),
+            ("stock", stock_bazel(work, native, executable=stock)),
             ("native", native),
             ("workspace", native),
         ):
@@ -396,7 +399,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("native", type=Path, help="path to the native Bazel executable")
     parser.add_argument(
-        "--stock", default="bazel", help="stock Bazel or Bazelisk on PATH"
+        "--stock",
+        help="stock Bazel or Bazelisk (default: BANDA_STOCK_BAZEL or bazel on PATH)",
     )
     parser.add_argument("--only", action="append", choices=LANGUAGES)
     args = parser.parse_args()
