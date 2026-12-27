@@ -218,6 +218,7 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         "-d",
         classes,
         HERE / "NativeBazel.java",
+        HERE / "Target_com_google_devtools_build_lib_util_DetailedExitCode.java",
         generate_run_response_plan(work, jdk, classpath),
         HERE / "RunResponseCodec.java",
         lib / "server/GrpcServerImpl.java",
@@ -240,14 +241,19 @@ def compile_server(work, fork, install, jdk, jars, config, flags, *, rpc_jars=()
         "-d",
         tests,
         HERE / "RunResponseCodecTest.java",
+        HERE / "DetailedExitCodeTest.java",
     )
-    run(
-        jdk / ("bin/java" + EXE),
-        "--sun-misc-unsafe-memory-access=allow",
-        "-cp",
-        str(tests) + os.pathsep + classpath,
+    for test in (
         "com.google.devtools.build.lib.server.RunResponseCodecTest",
-    )
+        "dev.trufflestar.bazel.DetailedExitCodeTest",
+    ):
+        run(
+            jdk / ("bin/java" + EXE),
+            "--sun-misc-unsafe-memory-access=allow",
+            "-cp",
+            str(tests) + os.pathsep + classpath,
+            test,
+        )
     with ZipFile(server) as jar:
         data = jar.read("build-data.properties").decode("latin-1")
     (classes / "build-data.properties").write_text(
