@@ -71,12 +71,17 @@ def extract(archive, fork, *, bemo=False, strict=False):
             else []
         ),
         *(
-            [HERE / "filesystem.patch", HERE / "disk-cache.patch"]
+            [
+                HERE / "filesystem.patch",
+                HERE / "disk-cache.patch",
+                HERE / "action_cache.patch",
+            ]
             if TUNE_SKYFRAME_AND_CACHE
             else []
         ),
         *([] if WINDOWS else [HERE / "symlinks.patch"]),
         HERE / "client.patch",
+        *([HERE / "launcher.patch"] if VERSION == "9.4.0" else []),
         *([HERE / "bemo.patch"] if bemo else []),
         *([HERE / "gzip/profiler.patch"] if bemo and VERSION == "9.4.0" else []),
     ):
@@ -279,6 +284,7 @@ def compile_server(
             [
                 lib / "remote/disk/DiskCacheClient.java",
                 lib / "buildtool/BuildRequestOptions.java",
+                lib / "util/PersistentMap.java",
             ]
         )
     if not WINDOWS:
@@ -333,6 +339,7 @@ def compile_server(
     tests = work / "server-tests"
     checks = {
         "NettySettingsTest.java": "dev.trufflestar.bazel.NettySettingsTest",
+        "../bazel/ResolvedLiteralTest.java": "net.starlark.java.eval.ResolvedLiteralTest",
         "RunResponseCodecTest.java": "com.google.devtools.build.lib.server.RunResponseCodecTest",
         "DetailedExitCodeTest.java": "dev.trufflestar.bazel.DetailedExitCodeTest",
     }
@@ -341,6 +348,9 @@ def compile_server(
             "com.google.devtools.build.lib.profiler.TraceGzipTest"
         )
     if TUNE_SKYFRAME_AND_CACHE:
+        checks["ActionCacheJournalTest.java"] = (
+            "com.google.devtools.build.lib.util.ActionCacheJournalTest"
+        )
         checks["FilesystemThreadsTest.java"] = (
             "dev.trufflestar.bazel.FilesystemThreadsTest"
         )
@@ -358,12 +368,11 @@ def compile_server(
     )
     java = [jdk / ("bin/java" + EXE), "--sun-misc-unsafe-memory-access=allow", "-cp"]
     if TUNE_SKYFRAME_AND_CACHE:
-        run(
-            *java,
-            str(tests) + os.pathsep + str(server),
-            checks["disk_cache/DiskCacheTreeTest.java"],
-            "stock",
-        )
+        for source in (
+            "disk_cache/DiskCacheTreeTest.java",
+            "ActionCacheJournalTest.java",
+        ):
+            run(*java, str(tests) + os.pathsep + str(server), checks[source], "stock")
     run(
         *java,
         str(tests) + os.pathsep + classpath,

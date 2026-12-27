@@ -1,0 +1,50 @@
+--- a/src/main/java/com/google/devtools/build/lib/util/PersistentMap.java
++++ b/src/main/java/com/google/devtools/build/lib/util/PersistentMap.java
+@@ -80,6 +80,11 @@
+   @Nullable
+   private String deferredIOFailure = null;
+
++  // An append can fail after draining the queue, and clear() bypasses it entirely.
++  // After either failure retain the original write path until a full save succeeds.
++  @GuardedBy("this")
++  private boolean journalMayBeIncomplete;
++
+   /**
+    * 'loaded' is true when the in-memory representation is at least as recent as the on-disk
+    * representation.
+@@ -185,6 +190,11 @@
+
+   /** Flushes the in-memory journal to disk. */
+   public synchronized void flushJournal() {
++    // A header alone can trigger compaction of a small action cache. Leave existing journals
++    // in place for shouldKeepJournal() to inspect. A later enqueue is for the next flush.
++    if (!journalMayBeIncomplete && journal.isEmpty()) {
++      return;
++    }
+     // Append to a preexisting journal file, which may have been left around after the last save()
+     // because shouldKeepJournal() was true.
+     try (var journalOut = codec.createWriter(journalFile, version, /* overwrite= */ false)) {
+@@ -193,6 +203,7 @@
+       journal.drainTo(keys);
+       writeEntries(journalOut, keys);
+     } catch (IOException e) {
++      journalMayBeIncomplete = true;
+       this.deferredIOFailure = e.getMessage() + " during journal append";
+     }
+   }
+@@ -242,6 +253,7 @@
+       // We must do a full save because we're bypassing the journal.
+       save(/* fullSave= */ true);
+     } catch (IOException e) {
++      journalMayBeIncomplete = true;
+       this.deferredIOFailure = e.getMessage() + " during map clear";
+     }
+   }
+@@ -287,6 +299,7 @@
+       }
+       clearJournal();
+       journalFile.delete();
++      journalMayBeIncomplete = false;
+     }
+     return journalSize() + cacheSize();
+   }

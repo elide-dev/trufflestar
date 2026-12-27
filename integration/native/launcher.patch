@@ -1,0 +1,35 @@
+--- a/src/main/cpp/blaze.cc
++++ b/src/main/cpp/blaze.cc
+@@ -832,8 +832,12 @@
+   auto last_message_time = start_time;
+   while (std::chrono::system_clock::now() < try_until_time) {
+     const auto attempt_time = std::chrono::system_clock::now();
+-    const auto next_attempt_time =
+-        attempt_time + std::chrono::milliseconds(100);
++    // Native servers often publish server_info.rawproto between the first
++    // two polls. Keep the original cadence for a slow start or a debugger.
++    const auto retry = attempt_time - start_time < std::chrono::milliseconds(400)
++                           ? std::chrono::milliseconds(10)
++                           : std::chrono::milliseconds(100);
++    const auto next_attempt_time = attempt_time + retry;
+
+     if (server->Connect()) {
+       return;
+--- a/src/main/cpp/blaze_util.cc
++++ b/src/main/cpp/blaze_util.cc
+@@ -244,7 +244,14 @@
+     //   BAZEL_LOG of first redirecting all messages to an inmemory string, and
+     //   then writing that string to stderr. We could use a absl::LogSink to
+     //   achieve this.
+-    absl::InitializeLog();
++    // Initializing the sink resolves the local time zone even for a silent
++    // client. Suppress messages at their source instead. gRPC can override
++    // the minimum at startup, so keep the initialized sink for diagnostics.
++    if (ExistsEnv("GRPC_VERBOSITY") || ExistsEnv("GRPC_TRACE")) {
++      absl::InitializeLog();
++    } else {
++      absl::SetMinLogLevel(absl::LogSeverityAtLeast::kInfinity);
++    }
+     absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfinity);
+   }
+ }

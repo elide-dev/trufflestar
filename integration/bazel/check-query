@@ -67,9 +67,22 @@ def compile_overlay(base, bazel_source):
             classes,
             HERE / "BazelBuildEvaluator.java",
             HERE / "TruffleEvaluator.java",
+            HERE / "ResolvedLiteralTest.java",
             base / evaluator / "Eval.java",
             base / lib / "packages/PackageFactory.java",
             base / lib / "skyframe/PackageFunction.java",
+        ],
+        check=True,
+    )
+    classpath = f"{classes}:{server}:{deploy}"
+    subprocess.run(
+        [
+            java,
+            "--enable-native-access=ALL-UNNAMED",
+            "--sun-misc-unsafe-memory-access=allow",
+            "-cp",
+            classpath,
+            "net.starlark.java.eval.ResolvedLiteralTest",
         ],
         check=True,
     )
@@ -83,7 +96,6 @@ def compile_overlay(base, bazel_source):
         if part.name != "bin":
             (jdk / part.name).symlink_to(part)
     wrapper = jdk / "bin/java"
-    classpath = f"{classes}:{server}:{deploy}"
     wrapper.write_text(f"""#!/usr/bin/env python3
 import os, sys
 args = sys.argv[1:]

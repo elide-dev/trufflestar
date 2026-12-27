@@ -331,7 +331,7 @@ final class TruffleEvaluator extends ResolvedProgram {
               ? localSlot(loop.getVars())
               : localSlot(syntax);
       literal = literalValue(syntax);
-      inputs = lowerInputs(syntax);
+      inputs = literal == null ? lowerInputs(syntax) : NO_INPUTS;
     }
 
     // Build each child array once. Lowering runs on a target cache miss.
@@ -411,7 +411,27 @@ final class TruffleEvaluator extends ResolvedProgram {
         if (value instanceof Long l) return StarlarkInt.of(l);
         return StarlarkInt.of((BigInteger) value);
       }
+      // Common BUILD attributes such as srcs and deps need no child nodes for
+      // individual strings. Never retain a guest list or its backing array.
+      if (syntax instanceof ListExpression list && !list.getElements().isEmpty()) {
+        var elements = list.getElements();
+        for (var item : elements) if (!(item instanceof StringLiteral)) return null;
+        Object[] strings = new Object[elements.size()];
+        for (int i = 0; i < strings.length; i++)
+          strings[i] = ((StringLiteral) elements.get(i)).getValue();
+        return strings;
+      }
       return null;
+    }
+
+    @TruffleBoundary
+    private Object stringSequence(Frame fr, Object[] strings) throws EvalException {
+      // Preserve the exact step that trips the limit. Like individual literal
+      // reads, these steps do not introduce any extra interruption points.
+      for (int i = 0; i < strings.length; i++) count(fr);
+      return ((ListExpression) syntax).isTuple()
+          ? Tuple.wrap(strings.clone())
+          : StarlarkList.wrap(fr.thread.mutability(), strings.clone());
     }
 
     private Object bound(Frame fr, int index) throws EvalException, InterruptedException {
@@ -542,6 +562,7 @@ final class TruffleEvaluator extends ResolvedProgram {
         Object value = local >= 0 ? fr.locals[local] : literal;
         if (value == null) return atomic(fr);
         count(fr);
+        if (literal instanceof Object[] strings) return stringSequence(fr, strings);
         return value;
       }
       count(fr);
