@@ -1,4 +1,6 @@
-# Banda Preview 7 candidate and TruffleStar CLI benchmarks
+# Banda development builds and TruffleStar CLI benchmarks
+
+For the published binaries, see [Preview 7 compared with Preview 6 and stock Bazel](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.7/benchmarks/preview-7). The tables below cover an earlier build.
 
 See the [daemon memory comparison](memory) for the latest candidate and the [evaluator and launcher measurements](evaluator.md) for CodSpeed profiles. These samples predate the CodSpeed optimizations, TruffleData 0.29.0 and Bemo 0.7.0. The original report is in [the earlier candidate tree](https://github.com/elide-dev/trufflestar/tree/d27f5f4/integration/native/results). See the [profiling guide](../../../tools/codspeed) for separate development measurements.
 

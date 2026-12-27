@@ -32,7 +32,7 @@ The [profile summary](launcher.json) records the old client as `base`, the polli
 
 ## Rebuilding TruffleCEL
 
-The initial [Banda image at `22080f8`](../../README.md#optimized-build) includes the [launcher](../../launcher.patch), [clean journal flush](../../action_cache.patch) and [resolved string lists](../../../bazel/TruffleEvaluator.java). BUILD lists and tuples of string literals use one node with a private template. Each evaluation gets fresh storage and charges the same steps. [Parity tests](../../../bazel/ResolvedLiteralTest.java) compare execution with stock at every step limit, including mutation between calls.
+The initial [Banda image at `22080f8`](../../README.md#optimized-build) includes the [launcher](../../launcher.patch), [clean journal flush](../../action_cache.patch) and [resolved string lists](../../../bazel/TruffleEvaluator.java). BUILD lists and tuples of string literals use one node with a private template. Each evaluation gets fresh storage and charges the same steps. [Parity tests](../../../bazel/ResolvedProgramTest.java) compare execution with stock at every step limit, including mutation between calls.
 
 Both images used Bazel 9.4.0, Elide GraalVM 25.7.0-elide.17 EE, Shenandoah, virtual threads, static JNI, Elide LLVM 2026.12.5 with ThinLTO, Bemo and TruffleData 0.30.0. We reused the existing C++ training profile for the level 3 server build. The compiler reported 15.61% profile applicability and 99.57% relevance. The held-out TruffleCEL target was outside training.
 

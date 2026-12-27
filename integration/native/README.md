@@ -153,7 +153,7 @@ tools/bench-rpc dist/bazel-native dist/bazel-native --grpc-baseline --json dist/
 
 The tape represents both integer `-0` and floating-point `-0.0` as negative zero. Banda sends these documents back through Bazel's decoder to preserve their types. Duplicate keys, malformed inputs and unsupported encodings or sizes also use Bazel's decoder to preserve defaults and diagnostics. Build with `--no-json-cells` to compare direct TruffleData calls.
 
-**JSON encoding.** The [Bazel overlay](json/starlark.patch) copies strings without escapes or surrogates in one append. Bazel handles escaping, deterministic key ordering and custom values. TruffleData 0.29's `writeCompact` operates on an existing JSON document. It cannot serialize an arbitrary mutable Starlark value. See the [isolated profiles](../../tools/codspeed#isolated-json-benchmark) for separate parsing, decoding and encoding measurements. These paths run inside Banda. The standalone library has no matching native data boundary.
+**JSON encoding.** The [Bazel overlay](json/starlark.patch) copies strings without escapes or surrogates in one append. Bazel handles escaping, deterministic key ordering and custom values. TruffleData 0.30.0's `writeCompact` operates on an existing JSON document. It cannot serialize an arbitrary mutable Starlark value. See the [isolated profiles](../../tools/codspeed#isolated-json-benchmark) for separate parsing, decoding and encoding measurements. These paths run inside Banda. The standalone library has no matching native data boundary.
 
 Use any of these runtime controls separately. They select the stock channel on the packaged Netty version, the generated protobuf marshaller and the Bazel JSON decoder, respectively.
 

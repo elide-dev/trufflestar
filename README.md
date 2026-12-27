@@ -15,7 +15,7 @@ The catalog prints four filegroups. See the [expected output](#run-standalone), 
 
 ## Use TruffleStar in an editor
 
-The [VS Code extension](editors/vscode) bundles a language server and standalone debugger for Java 25+. Open a BUILD file and click **TruffleStar → Check Workspace**. Follow `load()` aliases to their declarations, complete labels and run individual targets from the Testing view. Use **Debug Current File** for the local evaluator or [Debug Build with Banda](editors/vscode#debug-a-banda-build) for real package loading and analysis. The extension recognizes [Banda](https://github.com/elide-dev/banda) installed as `bazel` and supports build diagnostics, MCP and [Tern dashboards](integration/native/tern).
+Download [TruffleStar 0.1.0 for VS Code](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.7/trufflestar-0.1.0.vsix) and run `code --install-extension trufflestar-0.1.0.vsix`. The [extension](editors/vscode) bundles a language server and standalone debugger for Java 25+. Open a BUILD file and click **TruffleStar → Check Workspace**. Follow `load()` aliases to their declarations, complete labels and run individual targets from the Testing view. Use **Debug Current File** for the local evaluator or [Debug Build with Banda](editors/vscode#debug-a-banda-build) for real package loading and analysis. The extension recognizes [Banda](https://github.com/elide-dev/banda) installed as `bazel` and supports build diagnostics, MCP and [Tern dashboards](integration/native/tern).
 
 ### Use the language server directly
 
@@ -32,17 +32,17 @@ The [LSP 3.17](https://microsoft.github.io/language-server-protocol/specificatio
 
 ## Try it inside Bazel
 
-[Install Banda Preview 6](https://github.com/elide-dev/banda#install-preview-6) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmark results and reproduction steps](integration/native/results/release.md) cover first builds, repeated builds and edits.
+[Install Banda Preview 7](https://github.com/elide-dev/banda#install-preview-7) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmarks and reproduction steps](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.7/benchmarks/preview-7) compare the published binaries with stock Bazel and Preview 6 on first builds, repeated builds and edits.
 
-Banda normally runs as `bazel`, including through Bazelisk or mise. This checkout builds [**Preview 7 in development**](CHANGELOG.md). When `bazel --version` reports `bazel 9.4.0-trufflestar.7`, you can use [`bazel mcp`](integration/native/mcp) and automatic [Tern dashboards](integration/native/tern). The `banda` executable name works too.
+Banda normally runs as `bazel`, including through Bazelisk or mise. When `bazel --version` reports `bazel 9.4.0-trufflestar.7`, you can use [`bazel mcp`](integration/native/mcp) and automatic [Tern dashboards](integration/native/tern). The `banda` executable name works too.
 
 If your usual `bazel` is Banda, [set `BANDA_STOCK_BAZEL`](integration/native/README.md#build-and-run) when building the native distribution or running parity checks.
 
-On a small TruffleCEL target on macOS ARM64, [median elapsed time fell 56%, instructions fell 64% and daemon RSS fell 54%](integration/native/results/instructions/launcher.md#latest-trufflecel-comparison) against stock Bazel across 180 paired commands. See the [memory experiments](integration/native/results/memory) and [standalone TruffleStar profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar).
+In a development build on a small TruffleCEL target on macOS ARM64, [median elapsed time fell 56%, instructions fell 64% and daemon RSS fell 54%](integration/native/results/instructions/launcher.md#latest-trufflecel-comparison) against stock Bazel across 180 paired commands. See the [memory experiments](integration/native/results/memory) and [standalone TruffleStar profiles](integration/native/results/instructions/launcher.md#standalone-trufflestar).
 
 The [upstream Java and Kotlin suite](tools/upstream) compares stock Bazel, Banda and Banda with Elide on Flogger, Dagger, TruffleCEL, Guice and Closure Compiler. The [macOS results](integration/native/results/upstream) include first builds, incremental edits, unchanged rebuilds and peak RSS for the server and its workers. The [worker comparison](integration/native/results/upstream/workers.md) holds Banda and Elide fixed and changes compiler settings and setup.
 
-For published Preview 6 sources, use [the tagged revision](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6). Both previews use TruffleStar by default in native Bazel. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
+[Preview 7](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.7) uses TruffleStar by default in native Bazel. See the [release notes](CHANGELOG.md) for changes since Preview 6. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
 
 | Startup property | Scope |
 | --- | --- |

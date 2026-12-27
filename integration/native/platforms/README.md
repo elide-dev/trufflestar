@@ -6,8 +6,8 @@ A cross-compiled client alone cannot qualify a host. Run the packaged executable
 
 | Host | AMD64 | ARM64 |
 | --- | --- | --- |
-| macOS | No native SDK in the pinned Elide release | Preview 6 published and tested on Apple silicon |
-| Linux | Preview 6 glibc and static musl, Haswell floor | Preview 6 glibc |
+| macOS | No native SDK in the pinned Elide release | Preview 7 tested on Apple silicon with macOS 26 |
+| Linux | Preview 7 glibc and static musl, Haswell floor | Preview 7 glibc |
 | Windows | Experimental MSVC build path, pending native verification | No native SDK in the pinned Elide release |
 
 These are distribution targets for Banda. TruffleStar's standalone CLI is a development tool. [Elide .17 SDKs](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) determine which Native Image builds can run on each host. The [Cosmo experiment](../../../tools/banda/cosmo) packages the three available macOS and Linux glibc applications. It does not change a Linux server into a Darwin or Windows executable. A six-host bundle requires each native payload and a successful test on each host. The builder rejects an incomplete manifest with `--require-all`.

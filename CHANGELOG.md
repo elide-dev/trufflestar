@@ -1,8 +1,11 @@
 # Release notes
 
-## Bazel 9.4.0 Preview 7 candidate
+## Bazel 9.4.0 Preview 7
 
-This candidate is under evaluation. [Preview 6](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6) remains the published version.
+[Install Banda](https://github.com/elide-dev/banda#install-preview-7) · [Download the VS Code extension](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.7/trufflestar-0.1.0.vsix) · [Compare the release binaries](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.7/benchmarks/preview-7)
+
+- TruffleStar now runs selected resolved Starlark bodies directly. [Workspace tests](integration/bazel/check-workspace) exercise the backend with Bazel’s interpreter unavailable. Bazel still supplies parsing, name resolution, call binding and host operations.
+- The standalone evaluator supports sets, `print`, `struct`, `depset`, closures and nested functions. Experimental type syntax is opt-in and does not enforce types. The [feature checks](integration/bazel/check-features) compare the standalone package host, Banda and upstream Bazel.
 
 - Added a [VS Code extension](editors/vscode) with a bundled language server, a Truffle statement debugger, inline BUILD actions and optional Banda, Bazel and Tern integration. Banda automatically displays [build and query dashboards](integration/native/tern) in interactive Tern panes with the Bazel plugin.
 - Skipped unnecessary private index writes in [compact range comprehensions](integration/native/results/instructions/launcher.md#skipping-intermediate-index-writes). The standalone loop retired 31% fewer instructions in 60 paired runs on Apple silicon.
