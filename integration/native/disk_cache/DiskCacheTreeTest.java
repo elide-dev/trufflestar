@@ -191,11 +191,16 @@ public final class DiskCacheTreeTest {
   public static void main(String[] args) throws Exception {
     boolean stock = args.length == 1 && args[0].equals("stock");
     System.clearProperty("trufflestar.diskCache.deduplicate");
-    hit(!stock);
-    missing(true, !stock);
-    missing(false, !stock);
+    hit(false);
+    missing(true, false);
+    missing(false, false);
     errors();
     if (!stock) {
+      System.setProperty("trufflestar.diskCache.deduplicate", "true");
+      hit(true);
+      missing(true, true);
+      missing(false, true);
+      errors();
       System.setProperty("trufflestar.diskCache.deduplicate", "false");
       hit(false);
     }

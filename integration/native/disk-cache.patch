@@ -50,7 +50,7 @@
 +      Digest[] refreshed =
 +          (tree.getChildrenCount() != 0 || tree.getRoot().getFilesCount() > 1)
 +                  && Boolean.parseBoolean(
-+                      System.getProperty("trufflestar.diskCache.deduplicate", "true"))
++                      System.getProperty("trufflestar.diskCache.deduplicate", "false"))
 +              ? new Digest[256]
 +              : null;
 +      allPresent &= refreshOutputDirectory(tree.getRoot(), stopAtFirstMissing, refreshed);

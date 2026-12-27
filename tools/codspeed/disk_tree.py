@@ -78,7 +78,7 @@ def disk_tree(args, work, startup, profile):
     cases = []
     trees = []
     with ExitStack() as daemons:
-        for mode in ("default", "disabled"):
+        for mode in ("enabled", "disabled"):
             root = work / mode
             workspace = root / "workspace"
             workspace.mkdir(parents=True)
@@ -92,10 +92,10 @@ def disk_tree(args, work, startup, profile):
             )
             output = root / "output"
             start = [*common, f"--output_base={output}", "--max_idle_secs=600"]
-            if mode == "disabled":
-                start.append(
-                    "--host_jvm_args=-Dtrufflestar.diskCache.deduplicate=false"
-                )
+            enabled = "true" if mode == "enabled" else "false"
+            start.append(
+                f"--host_jvm_args=-Dtrufflestar.diskCache.deduplicate={enabled}"
+            )
             daemons.callback(
                 subprocess.run,
                 [*start, "shutdown"],
