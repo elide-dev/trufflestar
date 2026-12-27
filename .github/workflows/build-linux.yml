@@ -134,6 +134,10 @@ jobs:
           integration/native/build-bazel --bazel-archive "$RUNNER_TEMP/bazel.tar.gz" \
             --output dist/bazel-native --ee --pgo --optimize-client "${options[@]}"
 
+      - name: Compare Starlark features across stock Bazel, Banda and the standalone CLI
+        if: inputs.bazel_version == '' || inputs.bazel_version == '9.4.0'
+        run: integration/bazel/check-features --stock "$RUNNER_TEMP/bin/bazel" --banda dist/bazel-native
+
       - name: Compare cold rules_python extension queries with stock Bazel
         shell: bash
         run: |

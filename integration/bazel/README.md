@@ -4,6 +4,40 @@ This adapter targets [bazelbuild/bazel 9.4.0](https://github.com/bazelbuild/baze
 
 See [constrained BUILD evaluation](sandbox.md) for the opt-in GraalVM policy, its host boundaries and a test that also checks which Bazel sandbox ran the action.
 
+## Which evaluator runs?
+
+The [native launcher](../native/NativeBazel.java) sets the default once per server. [Selection](TruffleEvaluator.java) happens at function entry. Use the properties below as `--host_jvm_args=-Dproperty=value` before the Bazel command.
+
+| Mode | What runs |
+| --- | --- |
+| Banda with no selector, or `trufflestar.workspace=true` | TruffleStar runs every resolved Starlark function body. Bazel parses, resolves, binds arguments and supplies the host. |
+| `trufflestar.bzl=true` alone | TruffleStar runs bodies defined in files ending in `.bzl`. Bazel evaluates BUILD, MODULE and other bodies. |
+| `trufflestar.package=//app` alone | The matching BUILD uses TruffleStar’s PEG parser and the [Bazel host adapter](BazelBuildEvaluator.java). Bazel evaluates loaded extensions and other packages. The constrained variant uses the same selection. |
+| `trufflestar.workspace=false` alone, or JVM overlay without selectors | Bazel evaluates the bodies. |
+| Standalone CLI or VS Code **Debug Current File** | TruffleStar uses its own PEG frontend and local host. There is no stock evaluator to retry a rejected file. |
+
+Even an explicit `trufflestar.bzl=false` or an unmatched package selector suppresses the native workspace default. Omit narrow selectors when enabling workspace mode. Skyframe can reuse prior results without calling either evaluator.
+
+Inside a resolved body, [TruffleStar](TruffleEvaluator.java) calls Bazel primitives for `load`, function definitions, bare returns and other flow statements, augmented assignments to indexed or field targets, closure cells, globals, lambda creation and some expression leaves. A later call to a Starlark function goes through the selector again. Bazel also owns builtins and native rules. A loop that cannot use direct range iteration takes the general path with the already evaluated iterable. A guest error propagates without replaying prior statements.
+
+### Compare features locally
+
+Use a stock Bazel 9.4.0 executable and a separate native Banda binary. The [probe](check-features) builds a disposable workspace, checks the result of each query and requires a TruffleStar trace for both the BUILD body and loaded function. It also checks that `print` fires once. Only the typed case enables `--experimental_starlark_type_syntax`.
+
+```sh
+bazel build --config=local //:trufflestar
+integration/bazel/check-features --stock /path/to/stock/bazel --banda dist/bin/bazel
+```
+
+| Loaded `.bzl` feature | Stock Bazel and default Banda | Standalone package host |
+| --- | --- | --- |
+| `(lambda x: x)(s)` | Accepted | Accepted |
+| `set([s, s])`, `print(s)` | Accepted | Undefined builtin |
+| `struct(field = s)`, `depset([s])` | Accepted | Missing Bazel host facility |
+| `def probe(s: str):` | Accepted with type syntax enabled | Unsupported parameter annotation |
+
+These cases cover specific language and host differences. They do not establish full conformance. The exact-package adapter has a separate set of predeclared names and value conversions. Use [check-query](check-query) for that path.
+
 ## Workspace and extension modes
 
 Use the startup flags before the command. Changing a startup flag starts a new server. The optional trace prints the defining file and function on every resolved invocation, which can be very verbose.

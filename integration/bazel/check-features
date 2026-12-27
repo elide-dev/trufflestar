@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Compare loaded Starlark features in stock Bazel, native Banda and standalone TruffleStar."""
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
+
+from stock import stock_bazel
+from version import VERSION
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# Each expression computes the name of a real filegroup. Keep the type-syntax
+# experiment separate so ordinary features run with Bazel's default syntax.
+CASES = {
+    "set": ("str(len(set([s, s])))", "1"),
+    "struct": ("struct(field = s).field", "hello"),
+    "depset": ("str(len(depset([s]).to_list()))", "1"),
+    "print": ("s", "hello"),
+    "lambda": ("(lambda x: x)(s)", "hello"),
+    "typed": ("s", "hello"),
+}
+
+
+def fixtures(workspace):
+    workspace.mkdir()
+    (workspace / "MODULE.bazel").write_text('module(name = "feature_probe")\n')
+    (workspace / ".bazelversion").write_text(VERSION + "\n")
+    for feature, (expression, _) in CASES.items():
+        package = workspace / feature
+        package.mkdir()
+        (package / "BUILD.bazel").write_text(
+            'load(":lib.bzl", "probe")\nfilegroup(name = probe("hello"), srcs = [])\n'
+        )
+        parameter = "s: str" if feature == "typed" else "s"
+        debug = "    print(s)\n" if feature == "print" else ""
+        (package / "lib.bzl").write_text(
+            f"def probe({parameter}):\n{debug}    return {expression}\n"
+        )
+
+
+def run(workspace, *command):
+    return subprocess.run(
+        command, cwd=workspace, text=True, capture_output=True, timeout=120
+    )
+
+
+def fail(result, message):
+    raise SystemExit(
+        f"{result.args[0]}: {message} (exit {result.returncode})\n"
+        f"{result.stdout[-1000:]}{result.stderr[-2000:]}"
+    )
+
+
+def query(workspace, binary, native, features):
+    mode = "banda" if native else "stock"
+    flags = [
+        "--ignore_all_rc_files",
+        "--batch",
+        f"--output_user_root={workspace.parent / mode}",
+    ]
+    # No evaluator selector. Require positive evidence of the native default.
+    if native:
+        flags.append("--host_jvm_args=-Dtrufflestar.trace=true")
+    result = run(
+        workspace,
+        binary,
+        *flags,
+        "query",
+        "--lockfile_mode=off",
+        "--repository_disable_download",
+        f"--downloader_config={workspace.parent / 'offline'}",
+        f"--override_repository=bazel_tools={workspace.parent / 'tools'}",
+        "--incompatible_autoload_externally=",
+        "--noshow_progress",
+        "--color=no",
+        *(["--experimental_starlark_type_syntax"] if "typed" in features else []),
+        " + ".join(f"//{name}:all" for name in features),
+    )
+    expected = sorted(f"//{name}:{CASES[name][1]}" for name in features)
+    if result.returncode or sorted(result.stdout.splitlines()) != expected:
+        fail(result, f"expected {expected}")
+    log = result.stderr.replace("\\", "/").splitlines()
+    if "print" in features:
+        printed = [
+            line for line in log if re.search(r"/print/lib\.bzl:\d+:\d+: hello$", line)
+        ]
+        if len(printed) != 1:
+            fail(result, f"expected one print, got {len(printed)}")
+    if native:
+        for feature in features:
+            for program in ("BUILD.bazel%<toplevel>", "lib.bzl%probe"):
+                marker = f"/{feature}/{program}"
+                if not any(
+                    line.startswith("TruffleStar ") and line.endswith(marker)
+                    for line in log
+                ):
+                    fail(result, f"missing evaluation trace for {marker}")
+    return dict(line[2:].split(":", 1) for line in result.stdout.splitlines())
+
+
+def standalone(workspace, binary, feature):
+    result = run(workspace, binary, "--package", workspace, feature)
+    expected = CASES[feature][1]
+    if not result.returncode:
+        lines = result.stdout.splitlines()
+        if feature == "print":
+            if "hello" in lines:
+                lines.remove("hello")
+            elif not re.search(r"\bhello$", result.stderr, re.MULTILINE):
+                fail(result, "missing standalone print output")
+        if lines != [f'filegroup(name = "{expected}", srcs = [])']:
+            fail(result, f"wrong standalone result for {feature}")
+        return expected
+    # Unsupported features can become supported. Only recognize the specific
+    # missing capability here, never swallow an unrelated evaluator failure.
+    reason = (
+        "unsupported parameter annotation"
+        if feature == "typed"
+        else f"undefined name: {feature}"
+    )
+    if (
+        feature == "lambda"
+        or result.returncode != 1
+        or result.stdout
+        or not re.search(
+            rf"^//{feature}:lib\.bzl:\d+:\d+: {reason}$", result.stderr, re.MULTILINE
+        )
+    ):
+        fail(result, f"unexpected standalone failure for {feature}")
+    return reason
+
+
+def check(options, root):
+    workspace = root / "workspace"
+    fixtures(workspace)
+    # Querying these native filegroups needs no registry or fetched module.
+    tools = root / "tools"
+    tools.mkdir()
+    (tools / "MODULE.bazel").write_text('module(name = "bazel_tools")\n')
+    (root / "offline").write_text("block *\n")
+    banda = options.banda.absolute()
+    cli = options.standalone.absolute()
+    for path in (banda, cli):
+        if not path.is_file():
+            raise SystemExit(f"Missing executable: {path}")
+    stock = stock_bazel(workspace, banda, executable=options.stock)
+    print(f"{'feature':<12}{'stock':<10}{'Banda':<10}standalone")
+    for features in ([name for name in CASES if name != "typed"], ["typed"]):
+        baseline = query(workspace, stock, False, features)
+        native = query(workspace, banda, True, features)
+        for feature in features:
+            outcome = standalone(workspace, cli, feature)
+            print(f"{feature:<12}{baseline[feature]:<10}{native[feature]:<10}{outcome}")
+    print(
+        "Verified Banda BUILD and .bzl traces. Only typed used --experimental_starlark_type_syntax."
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--stock",
+        type=Path,
+        help="upstream Bazel (default BANDA_STOCK_BAZEL or bazel on PATH)",
+    )
+    parser.add_argument(
+        "--banda",
+        type=Path,
+        default=ROOT / "dist/bin/bazel",
+        help="native Banda (default dist/bin/bazel)",
+    )
+    parser.add_argument(
+        "--standalone",
+        type=Path,
+        default=ROOT / "bazel-bin/trufflestar",
+        help="TruffleStar CLI (default bazel-bin/trufflestar)",
+    )
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix="ts-features-") as tmp:
+        check(args, Path(tmp).resolve())
