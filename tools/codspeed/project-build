@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Each timed edit changes one real input, runs the packaged CLI and verifies the result.
+set -euo pipefail
+mode=$1
+work=$2
+count=$3
+shift 3
+startup=("${@:1:count}")
+shift "$count"
+flags=("$@")
+server="$work/output/server"
+result=bazel-bin/ts-result.txt
+expected=$(<"$work/expected")
+expected=${expected#*|build-0|}
+read_state() {
+  local previous
+  previous=$(<"$result")
+  module=${previous%%|*}
+  module=${module#module-}
+  previous=${previous#*|build-}
+  build=${previous%%|*}
+  [[ $module == [01] && $build == [01] ]]
+}
+run_build() {
+  "${startup[@]}" "${flags[@]}"
+  [[ $(<"$server/server.pid.txt") == "$pid" ]] || { echo "Daemon changed" >&2; exit 1; }
+  [[ $(<"$result") == "module-$module|build-$build|$expected" ]] || { echo "Stale result" >&2; exit 1; }
+}
+edit() {
+  case $1 in
+    BUILD)
+      build=$((1 - build))
+      printf '%s\n' "$(<"$work/BUILD.bazel.$build")" > BUILD.bazel ;;
+    module)
+      module=$((1 - module))
+      printf '%s\n' "$(<"$work/ts_probe.bzl.$module")" > ts_probe.bzl ;;
+    unchanged) ;;
+    *) exit 2 ;;
+  esac
+  run_build
+}
+
+if [[ $mode == server ]]; then
+  # The exec-server process stays a child of this shell, visible to the profiler.
+  # Start only in a dedicated output base after the preflight server has exited.
+  [[ ! -f "$server/server_info.rawproto" ]] || { echo "Server still present" >&2; exit 1; }
+  # Darwin verifies the daemon with killpg(pid, 0). Give it a process group.
+  # Linux exec-server leaves the previous daemon's start time behind.
+  rm -f "$server/server.starttime"
+  set -m
+  "${startup[@]}" exec-server &
+  pid=$!
+  trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+  for ((i=0; i<1000; ++i)); do
+    [[ -s "$server/server_info.rawproto" ]] && break
+    kill -0 "$pid"
+    sleep 0.01
+  done
+  [[ -s "$server/server_info.rawproto" ]]
+  module=0
+  build=0
+  run_build
+  for ((i=0; i<4; ++i)); do
+    edit unchanged
+    edit BUILD
+    edit module
+  done
+  "${startup[@]}" shutdown
+  wait "$pid"
+  trap - EXIT
+else
+  pid=$(<"$work/daemon")
+  read_state
+  edit "$mode"
+fi

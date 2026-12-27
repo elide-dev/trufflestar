@@ -173,6 +173,8 @@ def warm(args, work, startup):
 
 
 def main():
+    from project import project
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "dist/banda-profiling")
     selection = parser.add_mutually_exclusive_group()
@@ -186,6 +188,14 @@ def main():
     )
     selection.add_argument(
         "--warm", action="store_true", help="repeat C++ builds in one daemon"
+    )
+    selection.add_argument(
+        "--project", type=Path, help="profile edits from the pinned TruffleCEL archive"
+    )
+    parser.add_argument(
+        "--profile-server",
+        action="store_true",
+        help="sample a foreground server with --project",
     )
     parser.add_argument(
         "--check-only", action="store_true", help="check fixtures without CodSpeed"
@@ -201,6 +211,8 @@ def main():
         help="after -- pass options to codspeed run",
     )
     args = parser.parse_args()
+    if args.profile_server and not args.project:
+        parser.error("--profile-server requires --project")
     if args.runner_args[:1] == ["--"]:
         args.runner_args.pop(0)
 
@@ -210,10 +222,13 @@ def main():
             "--ignore_all_rc_files",
             f"--output_base={work}/output",
         ]
-        (warm if args.warm else batch)(args, work, startup)
+        if args.project:
+            project(args, work, startup, profile)
+        else:
+            (warm if args.warm else batch)(args, work, startup)
 
     if args.batch_config_dir:
-        if args.warm or args.check_only or args.runner_args:
+        if args.project or args.warm or args.check_only or args.runner_args:
             parser.error(
                 "--batch-config-dir only prepares batch queries for another runner"
             )
