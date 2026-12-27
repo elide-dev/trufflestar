@@ -1,6 +1,6 @@
 # Native Bazel build measurements
 
-See the [latest Preview 7 evaluator and launcher measurements](evaluator.md) for the end-to-end CodSpeed comparisons. See the [Bazel 9.4.0 release comparison](release.md) for default workspace builds, incremental edits and standalone CLI launches. The historical runs below used earlier binaries and evaluator settings. To reproduce a historical run, use its source revision and pinned Bazel version.
+Start with the [Preview 7 daemon memory comparison](memory) for current RSS and edit latency. See the [evaluator and launcher measurements](evaluator.md) for the end-to-end CodSpeed comparisons. See the [Bazel 9.4.0 release comparison](release.md) for default workspace builds, incremental edits and standalone CLI launches. The historical runs below used earlier binaries and evaluator settings. To reproduce a historical run, use its source revision and pinned Bazel version.
 
 ## Static Elide musl on `linux-amd64-hwbench`, 2026-12-13
 

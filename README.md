@@ -17,7 +17,7 @@ The catalog prints four filegroups. See the [example and expected output](#run-s
 
 [Install Banda Preview 6](https://github.com/elide-dev/banda#install-preview-6) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmark results and reproduction steps](integration/native/results/release.md) cover first builds, repeated builds and edits.
 
-This checkout builds [**Preview 7 in development**](CHANGELOG.md). For published Preview 6 sources, use [the tagged revision](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6). Both use TruffleStar by default in native Bazel. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
+This checkout builds [**Preview 7 in development**](CHANGELOG.md). See the [daemon memory comparison](integration/native/results/memory) for the latest macOS ARM64 measurements. For published Preview 6 sources, use [the tagged revision](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.6). Both use TruffleStar by default in native Bazel. To compare with Bazel's built-in evaluator, pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command. The [JVM overlay](integration/bazel/README.md) requires an explicit selector.
 
 | Startup property | Scope |
 | --- | --- |

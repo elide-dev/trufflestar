@@ -54,7 +54,7 @@ The candidate was faster on **97 of 120 module edits** and **83 of 120 BUILD edi
 | B | BUILD edit | 32.2 → 30.6 | 39.2 → 44.9 | 542.9 → 588.1 | -2.28 | 42 / 60 |
 | B | Module edit | 31.8 → 30.0 | 42.7 → 36.8 | 544.8 → 590.9 | -1.95 | 47 / 60 |
 
-**Memory and tail latency remain open.** Server memory is the median per-command peak resident set sampled every 10 ms. The candidate used about 45–85 MiB more in these runs. That measure includes native memory and does not identify retained guest objects. The candidate had a 1,087 ms unchanged build in A and a 1,053 ms BUILD edit in B. The previous binary had a 1,028 ms module edit in B. All samples are included. Both images had occasional long waits, and these measurements cannot attribute them to a specific cause.
+**Follow-up.** The [daemon memory comparison](memory) measures a subsequent build with smaller allocation buffers and records timestamp waits separately. Server memory is the median per-command peak resident set sampled every 10 ms. The candidate used about 45–85 MiB more in these runs. That measure includes native memory and does not identify retained guest objects. The candidate had a 1,087 ms unchanged build in A and a 1,053 ms BUILD edit in B. The previous binary had a 1,028 ms module edit in B. All samples are included. Both images had occasional long waits, and these measurements cannot attribute them to a specific cause.
 
 ## Reproducing the runs
 

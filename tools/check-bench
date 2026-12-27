@@ -16,7 +16,8 @@ from unittest import mock
 from bench_metrics import _Task, _linux_total, server_log_timing, server_log_timings
 from bench_project import HEAP_KEYS, heap_diagnostics, replace_targets, summary
 
-READ = runpy.run_path(str(Path(__file__).with_name("report-bench")))["read"]
+REPORT = runpy.run_path(str(Path(__file__).with_name("report-bench")))
+READ = REPORT["read"]
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -61,8 +62,87 @@ class ReleaseChecks(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("--release requires", result.stderr)
 
+    def test_paired_stock_controls(self):
+        for extra, message in (
+            (["--runs=3"], "even --runs"),
+            (["--runs=2", "--diagnose"], "requires --baseline-native"),
+        ):
+            result = subprocess.run(
+                [
+                    Path(__file__).with_name("bench-build"),
+                    "--stock=/stock",
+                    "--paired",
+                    "--held-out=x",
+                    "--json=x",
+                    *extra,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(message, result.stderr)
+
 
 class CounterChecks(unittest.TestCase):
+    def test_paired_report_uses_executable_identity(self):
+        phases = ("unchanged", "build_edit", "module_edit")
+
+        def trial(candidate, peer):
+            def observations(seconds):
+                row = {
+                    "seconds": seconds,
+                    "server": {"peak_rss_bytes": 1024, "instructions": 5},
+                    "client": {"instructions": 3},
+                }
+                return {phase: [row, row] for phase in phases}
+
+            return {
+                "revision": "abc",
+                "bazel": "9.4.0",
+                "os": "Darwin",
+                "arch": "arm64",
+                "cpu": "Apple",
+                "kernel": "25",
+                "schedule": "alternating cycles, default first on odd cycles",
+                "sha256": {
+                    "stock": "ref",
+                    "native": str(candidate),
+                    "baseline": str(peer),
+                },
+                "observations": {
+                    "default": observations(candidate),
+                    "baseline": observations(peer),
+                },
+            }
+
+        read = REPORT["read_pairs"]
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "a.json"
+            b = Path(tmp) / "b.json"
+            a.write_text(json.dumps(trial(1, 2)))
+            b.write_text(json.dumps(trial(2, 1)))
+            self.assertEqual(
+                [(x["seconds"], y["seconds"]) for x, y in read(a, b)["unchanged"]],
+                [(2, 1)] * 4,
+            )
+            with self.assertRaisesRegex(ValueError, "swapped"):
+                read(a, a)
+            control = trial(1, 2)
+            control["observations"]["stock"] = control["observations"].pop("baseline")
+            del control["sha256"]["baseline"]
+            a.write_text(json.dumps(control))
+            self.assertEqual(len(read(a)["build_edit"]), 2)
+            control["observations"]["stock"]["build_edit"][0]["server"][
+                "peak_rss_bytes"
+            ] = None
+            a.write_text(json.dumps(control))
+            with self.assertRaisesRegex(ValueError, "RSS"):
+                read(a)
+            control["diagnostic"] = True
+            a.write_text(json.dumps(control))
+            with self.assertRaisesRegex(ValueError, "non-diagnostic"):
+                read(a)
+
     def test_rss_peak_and_last_are_distinct(self):
         rows = [
             {

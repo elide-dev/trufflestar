@@ -363,7 +363,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--paired",
         action="store_true",
-        help="alternate two native daemons on each held-out edit cycle",
+        help="alternate Banda with stock Bazel or a native baseline on each held-out cycle",
     )
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--json", type=Path)
@@ -373,11 +373,13 @@ if __name__ == "__main__":
             "provide a stock Bazel binary or --native-only and at least one run"
         )
     if options.paired and (
-        not options.held_out or len(options.baseline_native) != 1 or options.runs % 2
+        not options.held_out or len(options.baseline_native) > 1 or options.runs % 2
     ):
         parser.error(
-            "--paired requires --held-out, one --baseline-native and even --runs"
+            "--paired requires --held-out, at most one --baseline-native and even --runs"
         )
+    if options.paired and options.diagnose and not options.baseline_native:
+        parser.error("--paired --diagnose requires --baseline-native")
     if options.release and (
         options.native_only or options.held_out or options.diagnose or options.daemons
     ):

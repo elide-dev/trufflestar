@@ -162,9 +162,10 @@ def benchmark(work, args, stock_binary):
         ).strip()
 
     workspaces = dict.fromkeys(variants, cwd)
+    peer = "baseline" if args.baseline_native else "stock"
     if args.paired:
         # Avoid competing edits, output symlinks and file watchers between live daemons.
-        workspaces["baseline"] = shutil.copytree(
+        workspaces[peer] = shutil.copytree(
             cwd, work / "tree-b" / cwd.name, symlinks=True
         )
         report["schedule"] = "alternating cycles, default first on odd cycles"
@@ -306,11 +307,15 @@ def benchmark(work, args, stock_binary):
             ):
                 raise RuntimeError("Missing successful Tier 2 rule compilation")
 
-    groups = [("default", "baseline")] if args.paired else [(m,) for m in variants]
+    groups = [("default", peer)] if args.paired else [(m,) for m in variants]
     if args.diagnose:
         groups.append(("builtin", "baseline_builtin"))
-    preflight_modes = ["stock"] if args.paired else []
-    preflight_modes.extend(mode for group in groups for mode in group)
+    # Always establish the reference with stock first, including when stock
+    # is also the peer measured in the paired run.
+    preflight_modes = ["stock"]
+    preflight_modes.extend(
+        mode for group in groups for mode in group if mode != "stock"
+    )
     for mode in preflight_modes:
         with server(mode, True) as (cycle, _):
             cycle(1)

@@ -1,0 +1,360 @@
+{
+  "revision": "b2d861b04420fa6640a98fe9a3390358fb4d76a7",
+  "bazel": "9.4.0",
+  "cpu": "Apple M5 Max",
+  "kernel": "25.6.0",
+  "arch": "arm64",
+  "os": "Darwin",
+  "units": "ps rss in KiB divided by 1024, vmmap -summary M in MiB, Bazel info MB in decimal MB",
+  "workload": "TruffleCEL warm daemon, three builds per cycle. Snapshot before each info RPC. One explicit used-heap-size-after-gc request between 60 and after.",
+  "previous": {
+    "sha256": "c1bbf57ad0aaacedf47d7daa515bc92d2297a1fd4fe43d16eebda7dbcb8f541d",
+    "startup": [
+      "-XX:+PrintGC"
+    ],
+    "snapshots": {
+      "0": {
+        "rss_mib": 262.6,
+        "bazel_info": {
+          "used-heap-size": "47MB",
+          "committed-heap-size": "352MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "12",
+          "gc-time": "58ms"
+        },
+        "vm_allocate_dirty_mib": 167.9,
+        "default_malloc_allocated_mib": 16.7,
+        "physical_footprint_mib": 187.0
+      },
+      "5": {
+        "rss_mib": 418.9,
+        "bazel_info": {
+          "used-heap-size": "115MB",
+          "committed-heap-size": "876MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "48",
+          "gc-time": "165ms"
+        },
+        "vm_allocate_dirty_mib": 287.5,
+        "default_malloc_allocated_mib": 49.8,
+        "physical_footprint_mib": 341.5
+      },
+      "15": {
+        "rss_mib": 560.4,
+        "bazel_info": {
+          "used-heap-size": "118MB",
+          "committed-heap-size": "945MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "118",
+          "gc-time": "349ms"
+        },
+        "vm_allocate_dirty_mib": 392.8,
+        "default_malloc_allocated_mib": 84.5,
+        "physical_footprint_mib": 482.8
+      },
+      "30": {
+        "rss_mib": 636.8,
+        "bazel_info": {
+          "used-heap-size": "94MB",
+          "committed-heap-size": "945MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "233",
+          "gc-time": "705ms"
+        },
+        "vm_allocate_dirty_mib": 462.4,
+        "default_malloc_allocated_mib": 84.6,
+        "physical_footprint_mib": 554.1
+      },
+      "60": {
+        "rss_mib": 738.9,
+        "bazel_info": {
+          "used-heap-size": "122MB",
+          "committed-heap-size": "1013MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "441",
+          "gc-time": "1336ms"
+        },
+        "vm_allocate_dirty_mib": 563.0,
+        "default_malloc_allocated_mib": 84.6,
+        "physical_footprint_mib": 656.0
+      },
+      "after": {
+        "rss_mib": 227.9,
+        "bazel_info": {
+          "used-heap-size": "52MB",
+          "committed-heap-size": "53MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "445",
+          "gc-time": "1350ms"
+        },
+        "vm_allocate_dirty_mib": 51.8,
+        "default_malloc_allocated_mib": 84.4,
+        "physical_footprint_mib": 144.4
+      }
+    },
+    "used_heap_after_gc": "42MB"
+  },
+  "grpc_pool": {
+    "sha256": "b5605eb5fd4a7da36a62c79bb347c2691bda34e1f2f642a4e5076b2d665d6171",
+    "startup": [
+      "-XX:+PrintGC",
+      "-Dio.grpc.netty.useCustomAllocator=true"
+    ],
+    "snapshots": {
+      "0": {
+        "rss_mib": 249.2,
+        "bazel_info": {
+          "used-heap-size": "79MB",
+          "committed-heap-size": "153MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "4",
+          "gc-time": "17ms"
+        },
+        "vm_allocate_dirty_mib": 152.4,
+        "default_malloc_allocated_mib": 16.7,
+        "physical_footprint_mib": 171.2
+      },
+      "5": {
+        "rss_mib": 303.6,
+        "bazel_info": {
+          "used-heap-size": "109MB",
+          "committed-heap-size": "173MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "21",
+          "gc-time": "105ms"
+        },
+        "vm_allocate_dirty_mib": 171.8,
+        "default_malloc_allocated_mib": 49.5,
+        "physical_footprint_mib": 225.1
+      },
+      "15": {
+        "rss_mib": 340.3,
+        "bazel_info": {
+          "used-heap-size": "75MB",
+          "committed-heap-size": "173MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "52",
+          "gc-time": "222ms"
+        },
+        "vm_allocate_dirty_mib": 172.6,
+        "default_malloc_allocated_mib": 84.6,
+        "physical_footprint_mib": 261.8
+      },
+      "30": {
+        "rss_mib": 346.8,
+        "bazel_info": {
+          "used-heap-size": "93MB",
+          "committed-heap-size": "173MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "96",
+          "gc-time": "383ms"
+        },
+        "vm_allocate_dirty_mib": 173.1,
+        "default_malloc_allocated_mib": 84.7,
+        "physical_footprint_mib": 262.9
+      },
+      "60": {
+        "rss_mib": 348.1,
+        "bazel_info": {
+          "used-heap-size": "64MB",
+          "committed-heap-size": "173MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "188",
+          "gc-time": "744ms"
+        },
+        "vm_allocate_dirty_mib": 173.4,
+        "default_malloc_allocated_mib": 84.7,
+        "physical_footprint_mib": 264.1
+      },
+      "after": {
+        "rss_mib": 226.9,
+        "bazel_info": {
+          "used-heap-size": "45MB",
+          "committed-heap-size": "47MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "192",
+          "gc-time": "767ms"
+        },
+        "vm_allocate_dirty_mib": 51.9,
+        "default_malloc_allocated_mib": 84.5,
+        "physical_footprint_mib": 142.6
+      }
+    },
+    "used_heap_after_gc": "43MB"
+  },
+  "tuned": {
+    "sha256": "b5605eb5fd4a7da36a62c79bb347c2691bda34e1f2f642a4e5076b2d665d6171",
+    "startup": [
+      "-XX:+PrintGC"
+    ],
+    "snapshots": {
+      "0": {
+        "rss_mib": 245.9,
+        "bazel_info": {
+          "used-heap-size": "76MB",
+          "committed-heap-size": "154MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "4",
+          "gc-time": "18ms"
+        },
+        "vm_allocate_dirty_mib": 154.5,
+        "default_malloc_allocated_mib": 11.2,
+        "physical_footprint_mib": 167.9
+      },
+      "5": {
+        "rss_mib": 265.8,
+        "bazel_info": {
+          "used-heap-size": "109MB",
+          "committed-heap-size": "171MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "21",
+          "gc-time": "80ms"
+        },
+        "vm_allocate_dirty_mib": 172.3,
+        "default_malloc_allocated_mib": 11.4,
+        "physical_footprint_mib": 187.3
+      },
+      "15": {
+        "rss_mib": 267.9,
+        "bazel_info": {
+          "used-heap-size": "79MB",
+          "committed-heap-size": "171MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "52",
+          "gc-time": "196ms"
+        },
+        "vm_allocate_dirty_mib": 172.4,
+        "default_malloc_allocated_mib": 12.5,
+        "physical_footprint_mib": 189.3
+      },
+      "30": {
+        "rss_mib": 275.4,
+        "bazel_info": {
+          "used-heap-size": "94MB",
+          "committed-heap-size": "171MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "96",
+          "gc-time": "354ms"
+        },
+        "vm_allocate_dirty_mib": 173.2,
+        "default_malloc_allocated_mib": 13.2,
+        "physical_footprint_mib": 191.5
+      },
+      "60": {
+        "rss_mib": 276.8,
+        "bazel_info": {
+          "used-heap-size": "64MB",
+          "committed-heap-size": "171MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "188",
+          "gc-time": "714ms"
+        },
+        "vm_allocate_dirty_mib": 173.7,
+        "default_malloc_allocated_mib": 13.3,
+        "physical_footprint_mib": 192.9
+      },
+      "after": {
+        "rss_mib": 156.2,
+        "bazel_info": {
+          "used-heap-size": "45MB",
+          "committed-heap-size": "47MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "192",
+          "gc-time": "726ms"
+        },
+        "vm_allocate_dirty_mib": 52.8,
+        "default_malloc_allocated_mib": 13.1,
+        "physical_footprint_mib": 72.0
+      }
+    },
+    "used_heap_after_gc": "43MB"
+  },
+  "lower_initial_heap": {
+    "sha256": "b5605eb5fd4a7da36a62c79bb347c2691bda34e1f2f642a4e5076b2d665d6171",
+    "startup": [
+      "-XX:+PrintGC",
+      "-XX:InitialRAMPercentage=0.05"
+    ],
+    "snapshots": {
+      "0": {
+        "rss_mib": 241.4,
+        "bazel_info": {
+          "used-heap-size": "82MB",
+          "committed-heap-size": "150MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "4",
+          "gc-time": "17ms"
+        },
+        "vm_allocate_dirty_mib": 149.9,
+        "default_malloc_allocated_mib": 11.2,
+        "physical_footprint_mib": 163.2
+      },
+      "5": {
+        "rss_mib": 265.3,
+        "bazel_info": {
+          "used-heap-size": "61MB",
+          "committed-heap-size": "170MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "24",
+          "gc-time": "108ms"
+        },
+        "vm_allocate_dirty_mib": 170.4,
+        "default_malloc_allocated_mib": 12.7,
+        "physical_footprint_mib": 186.6
+      },
+      "15": {
+        "rss_mib": 266.0,
+        "bazel_info": {
+          "used-heap-size": "92MB",
+          "committed-heap-size": "170MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "52",
+          "gc-time": "240ms"
+        },
+        "vm_allocate_dirty_mib": 170.4,
+        "default_malloc_allocated_mib": 12.7,
+        "physical_footprint_mib": 187.3
+      },
+      "30": {
+        "rss_mib": 272.6,
+        "bazel_info": {
+          "used-heap-size": "110MB",
+          "committed-heap-size": "170MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "97",
+          "gc-time": "436ms"
+        },
+        "vm_allocate_dirty_mib": 170.9,
+        "default_malloc_allocated_mib": 12.7,
+        "physical_footprint_mib": 188.7
+      },
+      "60": {
+        "rss_mib": 274.2,
+        "bazel_info": {
+          "used-heap-size": "81MB",
+          "committed-heap-size": "170MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "188",
+          "gc-time": "789ms"
+        },
+        "vm_allocate_dirty_mib": 171.0,
+        "default_malloc_allocated_mib": 13.3,
+        "physical_footprint_mib": 190.1
+      },
+      "after": {
+        "rss_mib": 156.2,
+        "bazel_info": {
+          "used-heap-size": "45MB",
+          "committed-heap-size": "48MB",
+          "max-heap-size": "12884MB",
+          "gc-count": "192",
+          "gc-time": "802ms"
+        },
+        "vm_allocate_dirty_mib": 52.8,
+        "default_malloc_allocated_mib": 13.3,
+        "physical_footprint_mib": 72.0
+      }
+    },
+    "used_heap_after_gc": "43MB"
+  }
+}

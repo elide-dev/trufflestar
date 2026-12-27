@@ -31,7 +31,21 @@ The script writes the destination only after verification. Keep the startup opti
 
 Skyframe can reuse an unchanged package without executing its BUILD file. When a dependency changes, TruffleStar can evaluate the same compiled BUILD root again. The [code cache](../../src/main/java/dev/trufflestar/StarlarkEngine.java) retains up to 128 exact-package entries and shares a Truffle engine. Each evaluation enters a new context and receives the current Bazel host, loaded symbols and package builder. A changed file gets a new source. The set of predeclared names is part of the key. Workspace mode separately caches up to 512 resolved call targets and passes the live Bazel frame to each call.
 
-Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown.
+Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown. On Shenandoah it also checks that the packaged server starts with a 32 KiB thread-local allocation buffer (TLAB) and keeps adaptive resizing enabled.
+
+### Daemon memory
+
+Bazel starts many short-lived workers during incremental builds. A large initial allocation buffer per thread can drive up heap commitment even when little live data survives collection. The Shenandoah image sets `-R:TLABSize=32768` in both training and production builds. Heap sizing, the collector's adaptive heuristics and Bazel's idle collection policy stay at their defaults. This setting also applies to batch commands. Windows Serial and experimental G1 keep their own buffer defaults.
+
+Inspect the running daemon without requesting a collection. Use a separate output base to try a different initial buffer.
+
+```sh
+dist/bazel-native info used-heap-size committed-heap-size max-heap-size gc-count gc-time
+dist/bazel-native --output_base="$PWD/dist/tlab64" --host_jvm_args=-XX:TLABSize=64k build //examples/catalog:all
+dist/bazel-native --output_base="$PWD/dist/tlab64" --host_jvm_args=-XX:TLABSize=64k shutdown
+```
+
+For startup diagnostics use `--host_jvm_args=-XX:+PrintFlagsFinal` and inspect `server/jvm.out` under the output base for `TLABSize` and `ResizeTLAB`. Use `--host_jvm_args=-XX:+PrintGC` for collection logs. Avoid setting `-XX:VerboseGCLevel` on Elide .16. The Shenandoah runtime aborted when processing the string value `trace` on macOS ARM64.
 
 On macOS, run `integration/native/check-memory-pressure dist/bazel-native` to reproduce [Banda #3](https://github.com/elide-dev/banda/issues/3). The check uses Clang to give the test server a private notification name. It sends warning and normal events through Bazel's Darwin JNI callback and checks that the same server builds a new target. Preview 6 registers `SystemMemoryPressureMonitor.memoryPressureCallback(int)` explicitly because the Native Image training run can finish without a pressure event.
 
@@ -73,6 +87,12 @@ The [Bemo 0.7.0](https://github.com/elide-dev/bemo/tree/v0.7.0) listener and [Tr
 | musl Linux AMD64, experimental Windows AMD64 | Bazel Netty | TruffleData | Bazel |
 
 **gRPC.** Bemo owns the TCP listener and event loops. Netty and gRPC handle HTTP/2 framing, flow control and status trailers. On Bemo hosts the build replaces the bundled Netty classes and Native Image configuration in a temporary server JAR. Outbound cache, remote execution and BES connections use Bazel's channel builders. Batch mode bypasses the daemon.
+
+The Bemo command listener and accepted sockets share a Netty allocator with two heap arenas, two direct arenas and 256 KiB chunks. The arenas match the two event loops. Chunk size does not limit message size or total memory. Explicit `io.netty.allocator.*` or `io.grpc.netty.useCustomAllocator` properties leave allocator selection to gRPC. To compare the two pools on a single Bemo build, run [the stream benchmark](../../tools/bench-rpc). It checks every byte of a 2 MiB query response and alternates the two daemons.
+
+```sh
+tools/bench-rpc dist/bazel-native dist/bazel-native --grpc-baseline --json dist/stream.json
+```
 
 **Protobuf.** The [build-time generator](protobuf/GenerateRunResponsePlan.java) compiles the pinned Bazel descriptors into a TruffleData RPC plan. It checks the method path, stream direction, types and field presence before emitting constant tags. [RunResponseCodec](RunResponseCodec.java) writes stdout and stderr into a sized buffer and lets gRPC drain it directly. Bazel's generated marshaller handles status, extensions, unknown fields and all other messages. The [wire tests](RunResponseCodecTest.java) compare exact bytes and exercise partial reads before each image build.
 
@@ -193,13 +213,15 @@ tools/bench-build --release --native dist/bazel-native-opt --runs 9 --require-me
 tools/report-bench dist/release.json
 ```
 
-For two local Banda builds, use [the held-out project archive](../../tools/codspeed#trufflecel-edits-and-server-profiles) and an even number of paired cycles. This needs memory for two simultaneous daemons. Each gets an independent checkout and output base. The preflight verifies both against stock Bazel and primes both lockfiles. Timed builds block downloads, check each output and reject daemon restarts. Each cycle runs an unchanged build, a BUILD edit and a module edit, alternating which binary goes first.
+For two local Banda builds, use [the held-out project archive](../../tools/codspeed#trufflecel-edits-and-server-profiles) and an even number of paired cycles. Omit `--baseline-native` to pair Banda directly with stock Bazel. This needs memory for two simultaneous daemons. Each gets an independent checkout and output base. The preflight verifies both against stock Bazel and primes both lockfiles. Timed builds block downloads, check each output and reject daemon restarts. Each cycle runs an unchanged build, a BUILD edit and a module edit, alternating which binary goes first.
 
 ```sh
 tools/bench-build --paired --held-out dist/heldout.tar.gz --runs 60 \
   --native dist/bazel-native-opt --baseline-native dist/previous \
   --json dist/paired.json
 ```
+
+Repeat with `--diagnose` and a new output file to compare both binaries with TruffleStar enabled and disabled. The [memory report](results/memory) explains how to interpret RSS, client milestones, command thread gaps and explicit timestamp waits. After each pair finishes timing, the diagnostic run requests a collection with `info used-heap-size-after-gc`. It then measures the effect of replacing the cached call targets. Keep these runs separate from timing baselines. The normal summary gives the median, maximum and last sampled command peak per phase in `server_mib`, `server_max_mib` and `server_last_mib`.
 
 See the [release measurements](results/release.md) for a held-out incremental workload and [earlier experiments](results/README.md) for other platforms. For a separate exact-package experiment with explicit interpreter and JIT controls, run the following.
 
