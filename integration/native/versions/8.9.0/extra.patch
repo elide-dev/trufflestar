@@ -46,13 +46,21 @@
      setupUncaughtHandlerAtStartup(args);
      List<BlazeModule> modules = createModules(moduleClasses);
      // blaze.cc will put --batch first if the user set it.
-@@ -1147,2 +1149,2 @@
+@@ -1145,7 +1147,7 @@
+       pidFileWatcher.start();
+
        ShutdownHooks shutdownHooks = ShutdownHooks.createAndRegister();
 -      shutdownHooks.deleteAtExit(pidFile);
 +      shutdownHooks.cleanupPidFile(pidFile, pidFileWatcher);
+
+       BlazeCommandDispatcher dispatcher = new BlazeCommandDispatcher(runtime, serverPid);
+       BlazeServerStartupOptions startupOptions =
 --- a/src/main/java/com/google/devtools/build/lib/server/ShutdownHooks.java
 +++ b/src/main/java/com/google/devtools/build/lib/server/ShutdownHooks.java
-@@ -48,1 +48,10 @@
+@@ -45,7 +45,16 @@
+   @GuardedBy("this")
+   private final List<Path> filesToDeleteAtExit = new ArrayList<>();
+
 +  @GuardedBy("this")
 +  private PidFileWatcher pidFileWatcher;
 +
@@ -63,7 +71,11 @@
 +    pidFileWatcher = watcher;
 +    filesToDeleteAtExit.add(path);
 +  }
-@@ -66,5 +75,9 @@
+
+   /** Schedules the specified file for (attempted) deletion at JVM exit. */
+   public synchronized void deleteAtExit(Path path) {
+@@ -65,6 +74,10 @@
+
      List<Path> files;
      synchronized (this) {
 +      // Otherwise the watcher can call Runtime.halt while the image is flushing its PGO profile.
