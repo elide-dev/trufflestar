@@ -13,6 +13,19 @@ bazel --nohome_rc run --config=local //:trufflestar -- --package . examples/cata
 
 The catalog prints four filegroups. See the [expected output](#run-standalone), [compatibility ledger](LEDGER.md) and [verification guide](tools/VERIFY.md). The [CodSpeed guide](tools/codspeed) covers workloads, flamegraphs and the dictionary optimization.
 
+## Use TruffleStar in an editor
+
+Build the optional JVM language server once, then configure your editor to launch the absolute path printed below with the argument `--stdio`. Keep the Bazel runfiles beside the launcher. Use the `starlark` language ID for `BUILD`, `BUILD.bazel`, `MODULE.bazel`, `*.bzl` and `*.star` buffers.
+
+```sh
+bazel --nohome_rc build --config=local //:trufflestar_lsp
+printf '%s\n' "$PWD/bazel-bin/trufflestar_lsp"
+```
+
+The server uses the TruffleStar parser on the text in your editor. It reports syntax errors, suggests names in scope and built-ins, displays signatures and docstrings on hover, lists symbols and jumps to definitions in the same document. A loaded name points to its local import. The server never executes the buffer, resolves external modules or runs Bazel. Use [Banda's MCP tools](integration/native/mcp) for queries against a real workspace.
+
+The [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/) endpoint uses UTF-8 messages with byte-counted `Content-Length` framing, full-document changes and UTF-16 positions. It accepts 64 open buffers, up to 1,048,576 UTF-16 code units each and 8 MiB per message. The next full edit can recover from syntax errors or an oversized document. Run `bazel test --config=local //:editor_test //:lsp_test` to check the parser integration and transport.
+
 ## Try it inside Bazel
 
 [Install Banda Preview 6](https://github.com/elide-dev/banda#install-preview-6) for Bazel 9.4.0 on Apple silicon or Linux arm64 and x86-64. [Benchmark results and reproduction steps](integration/native/results/release.md) cover first builds, repeated builds and edits.

@@ -4,6 +4,8 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 [Workspace mode](../bazel/README.md#workspace-and-extension-modes) runs resolved Starlark with Bazel’s parser and binder. Preview 7 also selects programs without the usual filename extensions, including REPO.bazel and inline `cquery` formatters. Native Bazel selects this mode by default from `9.3.3-trufflestar.2` onward. Pass `--host_jvm_args=-Dtrufflestar.workspace=false` before the command for the built-in evaluator. Explicit package and extension selectors retain their narrower scope. [The release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
+The Bazel 9.4.0 Preview 7 client also supports [`banda mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
+
 ## Linux virtual threads
 
 Linux builds keep compressed runtime compilation data in the mapped image with `-H:-OutlineHeapBlobs`. The mapped image can be larger. Elide [fixed a virtual-thread failure](https://github.com/elide-dev/graal/commit/463a4d360de3617bc2047d74d412a727fd4bda74) on first compilation. Before switching back to lazy loading, run the module extension regression below on glibc and musl and compare startup and RSS. Leave external data sidecars disabled because of [a Linux shutdown crash](https://github.com/elide-dev/graal/issues/489).

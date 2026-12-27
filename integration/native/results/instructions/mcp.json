@@ -1,0 +1,603 @@
+{
+  "date_utc": "2026-12-27",
+  "profiler": true,
+  "warmup_seconds": 1,
+  "min_seconds": 3,
+  "max_seconds": 4,
+  "walltime": [
+    {
+      "binary_sha256": "53711fb953a6ec339032ed85213a523222bf718ac5e62ed0ef2e62cc37d6bfe3",
+      "cpu": "Apple M5 Max",
+      "os": "Darwin",
+      "kernel": "25.6.0",
+      "arch": "arm64",
+      "protocol": "2025-11-25",
+      "calls_per_sample": 20,
+      "reverse": false,
+      "codspeed": "codspeed-runner 5.8.3",
+      "scope": "One Python driver per sample, including output checks and MCP initialization and EOF for the MCP lane.",
+      "benchmarks": [
+        {
+          "name": "Banda / warm info / cli",
+          "rounds": 9,
+          "median_sample_ns": 435350125.0,
+          "median_ns_per_call": 21767506.25
+        },
+        {
+          "name": "Banda / warm info / mcp",
+          "rounds": 34,
+          "median_sample_ns": 105002500.0,
+          "median_ns_per_call": 5250125.0
+        },
+        {
+          "name": "Banda / warm query / cli",
+          "rounds": 8,
+          "median_sample_ns": 455933291.5,
+          "median_ns_per_call": 22796664.575
+        },
+        {
+          "name": "Banda / warm query / mcp",
+          "rounds": 26,
+          "median_sample_ns": 135007479.0,
+          "median_ns_per_call": 6750373.95
+        },
+        {
+          "name": "Banda / warm build / cli",
+          "rounds": 5,
+          "median_sample_ns": 593189792.0,
+          "median_ns_per_call": 29659489.6
+        },
+        {
+          "name": "Banda / warm build / mcp",
+          "rounds": 14,
+          "median_sample_ns": 208163958.0,
+          "median_ns_per_call": 10408197.9
+        }
+      ]
+    },
+    {
+      "binary_sha256": "53711fb953a6ec339032ed85213a523222bf718ac5e62ed0ef2e62cc37d6bfe3",
+      "cpu": "Apple M5 Max",
+      "os": "Darwin",
+      "kernel": "25.6.0",
+      "arch": "arm64",
+      "protocol": "2025-11-25",
+      "calls_per_sample": 20,
+      "reverse": true,
+      "codspeed": "codspeed-runner 5.8.3",
+      "scope": "One Python driver per sample, including output checks and MCP initialization and EOF for the MCP lane.",
+      "benchmarks": [
+        {
+          "name": "Banda / warm build / mcp",
+          "rounds": 13,
+          "median_sample_ns": 223086250.0,
+          "median_ns_per_call": 11154312.5
+        },
+        {
+          "name": "Banda / warm build / cli",
+          "rounds": 7,
+          "median_sample_ns": 526389000.0,
+          "median_ns_per_call": 26319450.0
+        },
+        {
+          "name": "Banda / warm query / mcp",
+          "rounds": 26,
+          "median_sample_ns": 136674854.0,
+          "median_ns_per_call": 6833742.7
+        },
+        {
+          "name": "Banda / warm query / cli",
+          "rounds": 8,
+          "median_sample_ns": 442837853.5,
+          "median_ns_per_call": 22141892.675
+        },
+        {
+          "name": "Banda / warm info / mcp",
+          "rounds": 34,
+          "median_sample_ns": 102559021.0,
+          "median_ns_per_call": 5127951.05
+        },
+        {
+          "name": "Banda / warm info / cli",
+          "rounds": 9,
+          "median_sample_ns": 413004916.0,
+          "median_ns_per_call": 20650245.8
+        }
+      ]
+    }
+  ],
+  "counters": {
+    "binary_sha256": "53711fb953a6ec339032ed85213a523222bf718ac5e62ed0ef2e62cc37d6bfe3",
+    "cpu": "Apple M5 Max",
+    "os": "Darwin",
+    "kernel": "25.6.0",
+    "arch": "arm64",
+    "protocol": "2025-11-25",
+    "calls_per_sample": 20,
+    "reverse": false,
+    "instruction_source": "proc_pid_rusage.v4",
+    "pairs": 10,
+    "observations": [
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1449598139,
+        "daemon_instructions": 799873716,
+        "daemon_end_rss_bytes": 179388416,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 100243519,
+        "daemon_instructions": 494400814,
+        "daemon_end_rss_bytes": 189562880,
+        "client_idle_rss_bytes": 15204352
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1433166663,
+        "daemon_instructions": 1634824439,
+        "daemon_end_rss_bytes": 198115328,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 105850377,
+        "daemon_instructions": 1162165975,
+        "daemon_end_rss_bytes": 201572352,
+        "client_idle_rss_bytes": 15335424
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1505017503,
+        "daemon_instructions": 2857224864,
+        "daemon_end_rss_bytes": 202883072,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 127045367,
+        "daemon_instructions": 2272657511,
+        "daemon_end_rss_bytes": 203538432,
+        "client_idle_rss_bytes": 15466496
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 124318621,
+        "daemon_instructions": 2558930312,
+        "daemon_end_rss_bytes": 209911808,
+        "client_idle_rss_bytes": 15351808
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1496267638,
+        "daemon_instructions": 2856241012,
+        "daemon_end_rss_bytes": 210206720,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 108362057,
+        "daemon_instructions": 1161668997,
+        "daemon_end_rss_bytes": 210223104,
+        "client_idle_rss_bytes": 15417344
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1440616040,
+        "daemon_instructions": 1637709839,
+        "daemon_end_rss_bytes": 210337792,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 101112242,
+        "daemon_instructions": 507011001,
+        "daemon_end_rss_bytes": 210337792,
+        "client_idle_rss_bytes": 15220736
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1436744082,
+        "daemon_instructions": 784496980,
+        "daemon_end_rss_bytes": 210337792,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1448674541,
+        "daemon_instructions": 1001265963,
+        "daemon_end_rss_bytes": 210370560,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 99835483,
+        "daemon_instructions": 503212852,
+        "daemon_end_rss_bytes": 210370560,
+        "client_idle_rss_bytes": 15237120
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1448433976,
+        "daemon_instructions": 1650259829,
+        "daemon_end_rss_bytes": 210436096,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 106969915,
+        "daemon_instructions": 1166843271,
+        "daemon_end_rss_bytes": 210583552,
+        "client_idle_rss_bytes": 15319040
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1497753367,
+        "daemon_instructions": 2851489251,
+        "daemon_end_rss_bytes": 210681856,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 123845584,
+        "daemon_instructions": 2262009179,
+        "daemon_end_rss_bytes": 211910656,
+        "client_idle_rss_bytes": 15335424
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 123467923,
+        "daemon_instructions": 2450112734,
+        "daemon_end_rss_bytes": 211992576,
+        "client_idle_rss_bytes": 15384576
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1486502906,
+        "daemon_instructions": 2832300239,
+        "daemon_end_rss_bytes": 212090880,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 107667557,
+        "daemon_instructions": 1158925581,
+        "daemon_end_rss_bytes": 212140032,
+        "client_idle_rss_bytes": 15319040
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1420935045,
+        "daemon_instructions": 1412735950,
+        "daemon_end_rss_bytes": 212189184,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 99907109,
+        "daemon_instructions": 702246129,
+        "daemon_end_rss_bytes": 212221952,
+        "client_idle_rss_bytes": 15187968
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1428531519,
+        "daemon_instructions": 787286092,
+        "daemon_end_rss_bytes": 212221952,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1426358742,
+        "daemon_instructions": 990275807,
+        "daemon_end_rss_bytes": 212254720,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 100218427,
+        "daemon_instructions": 484310741,
+        "daemon_end_rss_bytes": 212254720,
+        "client_idle_rss_bytes": 15187968
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1426066032,
+        "daemon_instructions": 1430076606,
+        "daemon_end_rss_bytes": 212303872,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 105608407,
+        "daemon_instructions": 1262428582,
+        "daemon_end_rss_bytes": 212303872,
+        "client_idle_rss_bytes": 15384576
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1481228078,
+        "daemon_instructions": 2710294759,
+        "daemon_end_rss_bytes": 212336640,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 124572919,
+        "daemon_instructions": 2521781832,
+        "daemon_end_rss_bytes": 212467712,
+        "client_idle_rss_bytes": 15319040
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 128180484,
+        "daemon_instructions": 2500374289,
+        "daemon_end_rss_bytes": 212516864,
+        "client_idle_rss_bytes": 15368192
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1497647930,
+        "daemon_instructions": 2858910385,
+        "daemon_end_rss_bytes": 212615168,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 107891073,
+        "daemon_instructions": 1167888896,
+        "daemon_end_rss_bytes": 212647936,
+        "client_idle_rss_bytes": 15400960
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1440225302,
+        "daemon_instructions": 1435961015,
+        "daemon_end_rss_bytes": 212664320,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 101364608,
+        "daemon_instructions": 709748574,
+        "daemon_end_rss_bytes": 212697088,
+        "client_idle_rss_bytes": 15237120
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1458671372,
+        "daemon_instructions": 801850942,
+        "daemon_end_rss_bytes": 212697088,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1443692199,
+        "daemon_instructions": 987677449,
+        "daemon_end_rss_bytes": 212729856,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 100127897,
+        "daemon_instructions": 494135809,
+        "daemon_end_rss_bytes": 212729856,
+        "client_idle_rss_bytes": 15204352
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1448289746,
+        "daemon_instructions": 1443292225,
+        "daemon_end_rss_bytes": 212779008,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 107790946,
+        "daemon_instructions": 1152143674,
+        "daemon_end_rss_bytes": 212860928,
+        "client_idle_rss_bytes": 15433728
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1509778504,
+        "daemon_instructions": 2874321507,
+        "daemon_end_rss_bytes": 213106688,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 125245478,
+        "daemon_instructions": 2482174122,
+        "daemon_end_rss_bytes": 213204992,
+        "client_idle_rss_bytes": 15368192
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 125859089,
+        "daemon_instructions": 2493892142,
+        "daemon_end_rss_bytes": 213254144,
+        "client_idle_rss_bytes": 15335424
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1490516158,
+        "daemon_instructions": 2835127990,
+        "daemon_end_rss_bytes": 213336064,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 108409377,
+        "daemon_instructions": 1160133260,
+        "daemon_end_rss_bytes": 213385216,
+        "client_idle_rss_bytes": 15417344
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1427647087,
+        "daemon_instructions": 1433761108,
+        "daemon_end_rss_bytes": 213467136,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 100078049,
+        "daemon_instructions": 702543898,
+        "daemon_end_rss_bytes": 213483520,
+        "client_idle_rss_bytes": 15204352
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1434942679,
+        "daemon_instructions": 795163705,
+        "daemon_end_rss_bytes": 213499904,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1429969283,
+        "daemon_instructions": 901181921,
+        "daemon_end_rss_bytes": 213516288,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 102321114,
+        "daemon_instructions": 569162038,
+        "daemon_end_rss_bytes": 213532672,
+        "client_idle_rss_bytes": 15286272
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1430254492,
+        "daemon_instructions": 1430352682,
+        "daemon_end_rss_bytes": 213565440,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 105396369,
+        "daemon_instructions": 1136604372,
+        "daemon_end_rss_bytes": 213614592,
+        "client_idle_rss_bytes": 15335424
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1487878133,
+        "daemon_instructions": 2847186503,
+        "daemon_end_rss_bytes": 213647360,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 124553819,
+        "daemon_instructions": 2501821513,
+        "daemon_end_rss_bytes": 213680128,
+        "client_idle_rss_bytes": 15433728
+      },
+      {
+        "command": "build",
+        "lane": "mcp",
+        "client_instructions": 124229570,
+        "daemon_instructions": 2478221734,
+        "daemon_end_rss_bytes": 213712896,
+        "client_idle_rss_bytes": 15384576
+      },
+      {
+        "command": "build",
+        "lane": "cli",
+        "client_instructions": 1500113944,
+        "daemon_instructions": 3565814628,
+        "daemon_end_rss_bytes": 221609984,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "query",
+        "lane": "mcp",
+        "client_instructions": 108389830,
+        "daemon_instructions": 1166185726,
+        "daemon_end_rss_bytes": 222560256,
+        "client_idle_rss_bytes": 15433728
+      },
+      {
+        "command": "query",
+        "lane": "cli",
+        "client_instructions": 1441246763,
+        "daemon_instructions": 1438209337,
+        "daemon_end_rss_bytes": 222609408,
+        "client_idle_rss_bytes": null
+      },
+      {
+        "command": "info",
+        "lane": "mcp",
+        "client_instructions": 100187694,
+        "daemon_instructions": 692871978,
+        "daemon_end_rss_bytes": 222658560,
+        "client_idle_rss_bytes": 15237120
+      },
+      {
+        "command": "info",
+        "lane": "cli",
+        "client_instructions": 1429515809,
+        "daemon_instructions": 780036670,
+        "daemon_end_rss_bytes": 222658560,
+        "client_idle_rss_bytes": null
+      }
+    ]
+  }
+}

@@ -177,15 +177,18 @@ def check(binary, root):
                 f"Stale query result: {query}",
             )
 
-        session.tool(
-            "bazel_build",
-            [
-                *offline,
-                "--host_platform=//:platform",
-                "--platforms=//:platform",
-                "//:after_edit",
-            ],
-        )
+        configured = [
+            *offline,
+            "--host_platform=//:platform",
+            "--platforms=//:platform",
+            "//:after_edit",
+        ]
+        session.tool("bazel_build", configured)
+        resolved = session.tool("bazel_cquery", configured)
+        require("//:after_edit" in resolved["stdout"], "Missing configured filegroup")
+        session.tool("bazel_aquery", configured)
+        version = session.tool("bazel_version", [])
+        require("Build label:" in version["stdout"], "Missing Bazel version")
         bad = session.tool("bazel_query", [*offline, "//:absent"], failure=True)
         require("absent" in bad["stderr"], f"Missing command diagnostic: {bad}")
         session.request(None, errors=(-32700,))
