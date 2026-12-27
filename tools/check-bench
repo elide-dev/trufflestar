@@ -21,12 +21,64 @@ from bench_project import (
     replace_targets,
     summary,
 )
+from codspeed.daemon_metrics import summarize as daemon_samples
 
 REPORT = runpy.run_path(str(Path(__file__).with_name("report-bench")))
 READ = REPORT["read"]
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_warm_daemon_counters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "results").mkdir()
+            stats = {"rounds": 2, "iter_per_round": 1, "median_ns": 20, "mean_ns": 20}
+            data = {
+                "instrument": {"type": "walltime"},
+                "benchmarks": [{"name": "build", "uri": "case", "stats": stats}],
+            }
+            meta = {
+                "integration": ["exec-harness", "1.4.1"],
+                "uri_by_ts": [[65, "case"]],
+                "markers": [
+                    {"SampleStart": 0},
+                    {"RoundStart": 10},
+                    {"RoundEnd": 20},
+                    {"RoundStart": 30},
+                    {"RoundEnd": 60},
+                    {"SampleEnd": 64},
+                ],
+            }
+            result = folder / "results/run.json"
+            result.write_text(json.dumps(data))
+            (folder / "walltime.metadata").write_text(json.dumps(meta))
+            # The warmup, shutdown and their RSS peaks are outside the sample.
+            rows = [(0, 999, 1), (11, 100, 10), (25, 102, 20), (61, 999, 50)]
+            [case] = daemon_samples(folder, rows)
+            self.assertEqual(case["daemon_instructions"], 40)
+            self.assertEqual(case["median_resident_bytes"], 101)
+            self.assertEqual(case["p95_ns"], 30)
+            with self.assertRaisesRegex(ValueError, "do not span"):
+                daemon_samples(folder, rows[:-1])
+            stats["rounds"] = 3
+            result.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "Unmatched"):
+                daemon_samples(folder, rows)
+
+    def test_invalid_profile_options(self):
+        runner = Path(__file__).parent / "codspeed/banda"
+        for args in (
+            ["--filesystem=0", "--warm"],
+            ["--filesystem=auto"],
+            ["--filesystem=8", "--filesystem=08", "--warm"],
+            ["--tlab-kib=8", "--disk-tree"],
+            ["--cold", "--warm"],
+            ["--cold", "--profile-server", "--project=x"],
+            ["--daemon-metrics=x", "--warm", "--check-only"],
+        ):
+            result = subprocess.run([runner, *args], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+
     def test_streaming_fixture(self):
         runner = runpy.run_path(str(Path(__file__).with_name("bench-rpc")))
         build, expected = runner["fixture"]()

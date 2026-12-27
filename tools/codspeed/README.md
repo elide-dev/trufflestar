@@ -121,6 +121,32 @@ The first measured run keeps one server warm. It times unchanged builds, edits t
 
 Use `--profile-server` to see both sides of the RPC in a single process tree. Each sample starts a foreground server with `exec-server`, builds once, repeats the three phases four times, then shuts down. These cycle times include startup and shutdown. Use the separate warm cases to compare per-build latency. Summed thread samples include idle waits and can exceed elapsed time.
 
+### Daemon experiments
+
+Use the packaged executable for end-to-end comparisons. Use a build with symbols to identify functions. The commands below use the pinned archive above. Run each worker comparison again in reverse order to check for warmup effects.
+
+```sh
+bin=dist/bazel-native
+tools/codspeed/banda --binary "$bin" --project dist/heldout.tar.gz --filesystem 200 --filesystem default -- --skip-upload
+tools/codspeed/banda --binary "$bin" --warm --filesystem default --filesystem 200 -- --skip-upload
+tools/codspeed/banda --binary "$bin" --project dist/heldout.tar.gz --filesystem default --filesystem watchfs -- --skip-upload
+tools/codspeed/banda --binary "$bin" --project dist/heldout.tar.gz --cold -- --skip-upload
+tools/codspeed/banda --binary "$bin" --disk-tree -- --skip-upload
+```
+
+* `--filesystem` repeats each warm case for the given settings in one server. `default` leaves the command unchanged. A number, `auto` or `HOST_CPUS` sets `--experimental_fsvc_threads`. `watchfs` requests Bazel's watcher at the default worker count. Validate the watcher separately with [check-filesystem](../../integration/native/check-filesystem) and `--require-watcher` because Bazel can fall back to a scan.
+* `--cold` starts a foreground server, runs one build, validates the output and PID, and shuts it down in each sample. It compares the workspace evaluator, that evaluator with compilation disabled and Bazel's built-in evaluator. Each process starts with an empty in-memory graph. The installation, repository downloads and on-disk outputs are primed. Do not interpret these measurements as a clean build.
+* `--disk-tree` primes [two isolated disk caches](disk_tree.py) on Unix. For each server it measures a 512-file tree with identical contents and a tree with distinct contents. One server disables timestamp reuse. Each sample removes one output, requests the same action and verifies a disk-cache hit, the restored file and the server PID. Preflight and teardown check the full contents. The timings include materialization and validation.
+
+For warm macOS comparisons, `--daemon-metrics` starts CodSpeed with local profiling and upload disabled. Choose a new directory per run. Use `--tlab-kib 8` or `--tlab-kib 32` to compare the initial Shenandoah allocation buffer in separate servers.
+
+```sh
+tools/codspeed/banda --binary "$bin" --project dist/heldout.tar.gz \
+  --filesystem 200 --filesystem default --daemon-metrics dist/scan-profile
+```
+
+[The sampler](daemon_metrics.py) reads the daemon's cumulative instructions and resident bytes about every 3 ms. It checks the walltime round markers against CodSpeed's counts, median and mean. In `daemon.json`, divide `daemon_instructions` by `rounds` for the mean per command, including background work between rounds. The window excludes warmup and symbolication. The RSS median and maximum describe time samples in the window. A brief peak can fall between samples. The counters exclude the client, shell and compiler subprocesses. The walltime results include the complete command.
+
 ### CI
 
 For Linux AMD64 CI, dispatch [Native Bazel benchmarks](../../.github/workflows/benchmarks.yml)
