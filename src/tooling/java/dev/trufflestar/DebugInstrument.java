@@ -128,6 +128,17 @@ public final class DebugInstrument extends TruffleInstrument {
       case Double n -> n.toString();
       case Sequences.Range r -> r.toString();
       case List<?> list -> "list(" + list.size() + ")";
+      case SetValue set -> "set(" + set.items().size() + ")";
+      case Standalone.Struct struct -> "struct(" + struct.fields().size() + ")";
+      // Shared dependency graphs can be large. Inspect the root without flattening it.
+      case Standalone.Depset depset ->
+          "depset(order="
+              + depset.order
+              + ", direct="
+              + depset.direct.size()
+              + ", transitive="
+              + depset.transitive.size()
+              + ")";
       case Map<?, ?> map -> "dict(" + map.size() + ")";
       case StarlarkEngine.Tuple tuple -> "tuple(" + tuple.items().size() + ")";
       case Statement.Function f -> "<function " + f.signature().name() + ">";

@@ -91,6 +91,8 @@ For repeatable sessions, use this configuration in `.vscode/launch.json`. Set `p
 
 The debugger runs **standalone TruffleStar** over stdio, one guest thread per launch. It supports `BUILD`, `BUILD.bazel`, `.star` and `.bzl`. Save changes first. The working directory is the root for workspace-relative loads. Use the [standalone language limits](https://github.com/elide-dev/trufflestar#limits) when choosing a fixture. Bazel-specific repository rules, arbitrary native rules and full build analysis need Bazel. Locals are read-only, collection previews show sizes, and breakpoints are unconditional. Debug Console reports guest failures. There is no arbitrary expression evaluation or attach to a live build server.
 
+For a typed `.bzl` file, set `"typeSyntax": true` in the launch configuration. This option also applies to modules loaded from a BUILD entry point. It enables experimental annotation syntax without type checking. The Debug Console shows guest `print` output. Standalone macros can use sets, structs, depsets, lambdas and nested functions.
+
 The language server works on open buffers without evaluating code. The server resolves local bindings and reports syntax diagnostics. VS Code adds the [cross-file lookups](#navigate-starlark). Run **TruffleStar: Restart Language Server** for recovery and check the TruffleStar output channel. Set `trufflestar.languageServer.enabled` to false if another extension owns your Starlark language service.
 
 ## Connect Banda

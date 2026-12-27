@@ -101,6 +101,38 @@ public final class EditorDocumentTest {
   }
 
   @Test
+  public void multilineBuiltinCallsKeepSignaturesWithANearbyDiagnostic() {
+    var doc =
+        new EditorDocument(
+            URI,
+            """
+            print(
+                struct(
+                    files=depset(["x"]),
+                    names=set(["y"]),
+                ),
+            )
+            invalid = 1 +
+            """);
+    assertEquals(1, doc.diagnostics().size());
+    var signatures =
+        List.of(
+            "print(*args, sep=\" \")",
+            "struct(**kwargs)",
+            "depset(direct=None, order=\"default\", *, transitive=None)",
+            "set(elements=[], /)");
+    for (int line = 0; line < signatures.size(); line++) {
+      var signature = signatures.get(line);
+      String name = signature.substring(0, signature.indexOf('('));
+      int column = List.of(0, 4, 14, 14).get(line);
+      assertEquals(
+          Map.of("kind", "plaintext", "value", signature),
+          doc.hover(line, column + 1).get("contents"));
+      assertTrue(labels(doc, line, column + 2).contains(name));
+    }
+  }
+
+  @Test
   public void reportsParserLocationsInUtf16AndKeepsSurroundingSymbols() {
     var doc = new EditorDocument(URI, "result = 3\r\nx = '😀'; K = 4\r\nshow('😀', result)\r\n");
     assertEquals(1, doc.diagnostics().size());

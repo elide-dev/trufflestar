@@ -58,11 +58,15 @@ exports.run = async function () {
   console.log("Verified hover, definitions, completion, diagnostics, disable, re-enable and restart");
   const stops = [];
   const exits = new Map();
+  const stdout = new Map();
   const tracker = vscode.debug.registerDebugAdapterTrackerFactory("trufflestar", {
     createDebugAdapterTracker(session) {
       return { onDidSendMessage(message) {
         if (message.event === "exited") exits.set(session.id, message.body.exitCode);
         if (message.event === "stopped") stops.push({ session, body: message.body });
+        if (message.event === "output" && message.body.category === "stdout") {
+          stdout.set(session.id, (stdout.get(session.id) || "") + message.body.output);
+        }
         if (message.event === "output" && message.body.category === "stderr") console.error(message.body.output.slice(0, 500));
       }};
     }
@@ -128,6 +132,40 @@ exports.run = async function () {
       assert.equal(exits.size, 3);
       console.log("Verified entry, cancellation and a clean catalog launch");
     } finally { vscode.debug.removeBreakpoints([macroPoint]); }
+
+    const directory = vscode.Uri.joinPath(folder.uri, "typed");
+    const defs = vscode.Uri.joinPath(directory, "defs.bzl");
+    const entry = vscode.Uri.joinPath(directory, "BUILD.bazel");
+    await vscode.workspace.fs.createDirectory(directory);
+    const typedPoint = new vscode.SourceBreakpoint(new vscode.Location(defs, new vscode.Position(3, 4)));
+    try {
+      await vscode.workspace.fs.writeFile(entry, Buffer.from('load(":defs.bzl", "emit")\nemit("café")\n'));
+      await vscode.workspace.fs.writeFile(defs, Buffer.from([
+        "def emit(name: str):",
+        "    def values(): return list(set([name, name]))",
+        "    group = struct(files = depset(values()))",
+        "    print(group.files.to_list()[0])",
+        ""
+      ].join("\n")));
+      vscode.debug.addBreakpoints([typedPoint]);
+      assert.equal(await vscode.debug.startDebugging(folder, {
+        type: "trufflestar", request: "launch", name: "Typed macro",
+        program: entry.fsPath, cwd: folder.uri.fsPath, typeSyntax: true
+      }), true);
+      const pause = await until("typed macro breakpoint", () => stops.shift());
+      assert.equal(pause.body.reason, "breakpoint");
+      const paused = await pause.session.customRequest("stackTrace", { threadId: pause.body.threadId });
+      const scope = await pause.session.customRequest("scopes", { frameId: paused.stackFrames[0].id });
+      const values = await pause.session.customRequest("variables", { variablesReference: scope.scopes[0].variablesReference });
+      assert.ok(values.variables.some(v => v.name === "group" && v.value === "struct(1)"));
+      await pause.session.customRequest("continue", { threadId: pause.body.threadId });
+      await expectExit(pause.session, 0);
+      assert.equal(stdout.get(pause.session.id), "café\n");
+      console.log("Verified typed module, nested closure, set, struct, depset and one framed print");
+    } finally {
+      vscode.debug.removeBreakpoints([typedPoint]);
+      await vscode.workspace.fs.delete(directory, { recursive: true });
+    }
   } finally {
     vscode.debug.removeBreakpoints([point]);
     const session = vscode.debug.activeDebugSession;

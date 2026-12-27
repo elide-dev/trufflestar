@@ -244,6 +244,11 @@
                 "type": "boolean",
                 "description": "Pause on the first executable statement.",
                 "default": false
+              },
+              "typeSyntax": {
+                "type": "boolean",
+                "description": "Accept Bazel's experimental type syntax in .bzl files, including loaded modules. Annotations are not type-checked.",
+                "default": false
               }
             }
           }

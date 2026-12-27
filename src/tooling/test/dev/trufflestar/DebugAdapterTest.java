@@ -175,6 +175,77 @@ public final class DebugAdapterTest {
   }
 
   @Test(timeout = 20000)
+  public void previewsSetsStructsAndDepsetsWithoutWalkingTheGraph() throws Exception {
+    var build =
+        file(
+            "BUILD.bazel",
+            """
+            files = set(["a", "b", "a"])
+            group = struct(files = files)
+            items = depset(["c"], order = "preorder", transitive = [depset(list(group.files))])
+            value = items.to_list()
+            """);
+    initialize(Map.of());
+    request("launch", Map.of("program", build.toString()));
+    request(
+        "setBreakpoints",
+        Map.of(
+            "source", Map.of("path", build.toString()), "breakpoints", List.of(Map.of("line", 4))));
+    run();
+    assertTrue(event("breakpoint").getAsJsonObject("breakpoint").get("verified").getAsBoolean());
+    var locals = variables(stack("breakpoint").get(0).getAsJsonObject());
+    assertEquals("set(2)", locals.get(0).getAsJsonObject().get("value").getAsString());
+    assertEquals("struct(1)", locals.get(1).getAsJsonObject().get("value").getAsString());
+    assertEquals(
+        "depset(order=preorder, direct=1, transitive=1)",
+        locals.get(2).getAsJsonObject().get("value").getAsString());
+    resume("continue");
+    finish(0);
+  }
+
+  @Test(timeout = 20000)
+  public void typeSyntaxIsOptInForLoadedModulesAndPreservesBreakpoints() throws Exception {
+    var build = file("BUILD.bazel", "load(':defs.bzl', 'label')\nname = label('test')\n");
+    var defs =
+        file(
+            "defs.bzl",
+            """
+            def label(name: str) -> str:
+                result: str = name + "_data"
+                return result
+            """);
+    initialize(Map.of());
+    request("launch", Map.of("program", build.toString(), "typeSyntax", "true"), false);
+    request("launch", Map.of("program", build.toString(), "typeSyntax", true));
+    request(
+        "setBreakpoints",
+        Map.of(
+            "source", Map.of("path", defs.toString()), "breakpoints", List.of(Map.of("line", 3))));
+    run();
+    assertTrue(event("breakpoint").getAsJsonObject("breakpoint").get("verified").getAsBoolean());
+    var frame = stack("breakpoint").get(0).getAsJsonObject();
+    assertEquals("label", frame.get("name").getAsString());
+    assertEquals(3, frame.get("line").getAsInt());
+    assertTrue(
+        variables(frame).get(1).getAsJsonObject().get("value").getAsString().contains("test_data"));
+    resume("continue");
+    finish(0);
+  }
+
+  @Test(timeout = 20000)
+  public void defaultLaunchRejectsTypeAnnotationsInLoadedModules() throws Exception {
+    var build = file("BUILD", "load(':defs.bzl', 'label')\nname = label('test')\n");
+    file("defs.bzl", "def label(name: str): return name\n");
+    initialize(Map.of());
+    request("launch", Map.of("program", build.toString()));
+    run();
+    var output = event("output");
+    assertEquals("stderr", output.get("category").getAsString());
+    assertTrue(output.toString(), output.get("output").getAsString().contains("defs.bzl:1:"));
+    finish(1);
+  }
+
+  @Test(timeout = 20000)
   public void zeroBasedEntryAndDepthAwareStepsUseRealFunctionFrames() throws Exception {
     var script =
         file(
@@ -213,6 +284,26 @@ public final class DebugAdapterTest {
     stack("entry");
     request("terminate", Map.of());
     finish(130);
+  }
+
+  @Test(timeout = 20000)
+  public void printUsesFramedStdoutInPackageLaunch() throws Exception {
+    var script =
+        file(
+            "BUILD",
+            """
+            x = struct(files = depset(["🌟", "🌟"]))
+            print("result", x.files.to_list(), sep = " -> ")
+            print()
+            """);
+    initialize(Map.of());
+    request("launch", Map.of("program", script.toString(), "cwd", files.getRoot().toString()));
+    run();
+    var output = event("output");
+    assertEquals("stdout", output.get("category").getAsString());
+    assertEquals("result -> [\"🌟\"]\n", output.get("output").getAsString());
+    assertEquals("\n", event("output").get("output").getAsString());
+    finish(0);
   }
 
   @Test(timeout = 20000)

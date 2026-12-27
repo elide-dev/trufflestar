@@ -8,10 +8,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.oracle.truffle.api.source.SourceSection;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,7 +22,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Source;
 
@@ -46,6 +47,7 @@ public final class DebugAdapter {
   private Thread worker;
   private boolean configured;
   private boolean noDebug;
+  private boolean typeSyntax;
   private String stopReason;
   private int stopDepth = Integer.MAX_VALUE;
   private final Map<Path, Map<Integer, Integer>> breakpoints = new HashMap<>();
@@ -165,6 +167,7 @@ public final class DebugAdapter {
               cwd == null || (Files.isDirectory(cwd) && file.startsWith(cwd)),
               "Program must be inside cwd");
           noDebug = flag(args, "noDebug", false);
+          typeSyntax = flag(args, "typeSyntax", false);
           stopReason = flag(args, "stopOnEntry", false) ? "entry" : null;
           workspace = cwd == null ? file.getParent() : cwd;
           program = file;
@@ -413,8 +416,21 @@ public final class DebugAdapter {
 
   private void evaluate() {
     String error = null;
-    try (var context =
-        Context.newBuilder("starlark").option("engine.WarnInterpreterOnly", "false").build()) {
+    // The guest flushes each print after writing the complete UTF-8 line. Keep the
+    // adapter's stdout exclusively for framed DAP messages, including in noDebug mode.
+    var output =
+        new ByteArrayOutputStream() {
+          @Override
+          public void flush() throws IOException {
+            if (size() == 0) return;
+            String text = toString(StandardCharsets.UTF_8);
+            reset();
+            synchronized (DebugAdapter.this) {
+              event("output", Map.of("category", "stdout", "output", text));
+            }
+          }
+        };
+    try (var context = StarlarkEngine.standalone(typeSyntax).out(output).build()) {
       if (!noDebug) {
         var instrument = context.getEngine().getInstruments().get(DebugInstrument.ID);
         instrument.lookup(DebugInstrument.class).observe(this);
