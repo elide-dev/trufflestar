@@ -1,12 +1,17 @@
 # Experimental Banda Cosmo bundle
 
+For everyday use, [install Banda with Rhun](https://github.com/elide-dev/banda#rhun).
+The published 5.7 MiB Cosmopolitan installer downloads just the native executable
+and notices for your host. The [GitHub Action](https://github.com/elide-dev/banda#github-actions)
+uses that same installer. Both pay the installation cost only once.
+
 Build one local `banda.com` with the native Banda client and server for each
 available platform. The Cosmopolitan [Actually Portable Executable](https://justine.lol/ape.html)
 launcher selects an embedded executable offline. The payloads come unchanged
 from [Banda Preview 7](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.7).
 They retain that release's Native Image options, runtime libraries and platform
-requirements. This experiment produces no new PGO profiles. There is no public
-Cosmo release.
+requirements. This experiment produces no new PGO profiles. The offline
+bundle is available as a CI artifact only.
 
 **Use the bundle as an offline installer.** The Cosmopolitan code selects,
 verifies and extracts a native application. Only the launcher is portable.

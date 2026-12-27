@@ -34,10 +34,13 @@ on:
         required: false
   push:
     branches: [main]
+    # Publishing reports and updating the distribution submodule don't change
+    # the native build. Leave the benchmark runners free for actual code changes.
     paths-ignore:
-      - README.md
-      - integration/native/README.md
+      - '**/*.md'
+      - banda
       - integration/native/results/**
+      - tools/banda/cosmo/results/**
   schedule:
     - cron: "17 4 * * 1"
 

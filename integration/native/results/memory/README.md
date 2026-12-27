@@ -1,6 +1,6 @@
 # Banda Preview 7 daemon memory
 
-**Median server RSS fell from 597 to 268 MiB** on a held-out TruffleCEL target. The tuned daemon stayed below 276 MiB across two runs of 60 edit cycles each. Median client-to-exit time fell from 39.4 to 38.0 ms. These are local macOS ARM64 development builds. Preview 6 remains the published version.
+**Median server RSS fell from 597 to 268 MiB** on a held-out TruffleCEL target. The tuned daemon stayed below 276 MiB across two runs of 60 edit cycles each. Median client-to-exit time fell from 39.4 to 38.0 ms. These are local macOS ARM64 development builds. For the published binaries, see [Preview 7 on the Mac and Linux CI runners](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
 
 ![The previous server grew from about 300 to 700 MiB in both runs. The tuned server settled near 270 MiB.](rss.svg)
 
