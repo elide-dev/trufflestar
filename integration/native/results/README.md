@@ -1,8 +1,10 @@
 # Native Bazel build measurements
 
+Start with the [Preview 8 release results](https://github.com/elide-dev/banda/tree/97f8d110c4d88e981ca3c0cb7d75881baa22a33a/benchmarks/preview-8/fixtures.md) for the verified downloads, peak and post-GC server memory, instruction counts and comparisons with Preview 7.
+
 The [upstream project pilot](upstream) compares cold, incremental and unchanged builds across six Java and Kotlin targets. The [reproduction guide](../../../tools/upstream) covers macOS ARM64 and Linux AMD64, compiler routing and the CI comparison with the previous run.
 
-Start with the [Preview 7 comparison on Elide .17](instructions) for end-to-end latency, client and daemon instructions, RSS and the effect of workspace link reuse. The [memory report](memory) explains the initial Shenandoah and Netty changes. The [standalone profiles](instructions/standalone.md) cover TruffleStar range iteration. See the [evaluator and launcher measurements](evaluator.md) for the end-to-end CodSpeed comparisons. See the [Bazel 9.4.0 release comparison](release.md) for default workspace builds, incremental edits and standalone CLI launches. The historical runs below used earlier binaries and evaluator settings. To reproduce a historical run, use its source revision and pinned Bazel version.
+See the [Preview 7 comparison on Elide .17](instructions) for end-to-end latency, client and daemon instructions, RSS and the effect of workspace link reuse. The [memory report](memory) explains the initial Shenandoah and Netty changes. The [standalone profiles](instructions/standalone.md) cover TruffleStar range iteration. See the [evaluator and launcher measurements](evaluator.md) for the end-to-end CodSpeed comparisons. See the [Bazel 9.4.0 release comparison](release.md) for default workspace builds, incremental edits and standalone CLI launches. The historical runs below used earlier binaries and evaluator settings. To reproduce a historical run, use its source revision and pinned Bazel version.
 
 ## Static Elide musl on `linux-amd64-hwbench`, 2026-12-13
 

@@ -1,4 +1,4 @@
-"""Fetch verified Preview 7 inputs for packaging or one native control."""
+"""Fetch verified Banda inputs for packaging or one native control."""
 
 import argparse
 from pathlib import Path
@@ -10,7 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "integration/native
 from release_matrix import download, host_name  # noqa: E402
 
 TARGETS = ("darwin-arm64", "linux-arm64", "linux-x86_64")
-MANIFEST = "369e38152468b7e65d4591ce5315d0f7fe15b8077a418d8250b0cd33122af211"
+MANIFESTS = {
+    "v9.4.0-trufflestar.7": "369e38152468b7e65d4591ce5315d0f7fe15b8077a418d8250b0cd33122af211",
+    "v9.4.0-trufflestar.8": "9090b615d32ab6698152c7692b95769ef20499ed4146134a44c638d6ce7dd7b4",
+}
 ADDON = (
     "https://github.com/elide-dev/toolchain/releases/download/v2026.12.5/"
     "elide-toolchain-2026.12.5-linux-amd64-cosmo.tar.xz"
@@ -21,7 +24,7 @@ ADDON_SHA256 = "dd61497aae3e7e4477f61c2db57a3d5ca91fb4af2300a459b23fa208ba7ac6aa
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
-    parser.add_argument("--tag", required=True, choices=["v9.4.0-trufflestar.7"])
+    parser.add_argument("--tag", required=True, choices=MANIFESTS)
     parser.add_argument(
         "--target", choices=TARGETS, help="Fetch only this runner's native control"
     )
@@ -32,7 +35,7 @@ def main():
     work = args.work.resolve()
     url = f"https://github.com/elide-dev/banda/releases/download/{args.tag}"
     sums = work / "SHA256SUMS"
-    download(f"{url}/SHA256SUMS", MANIFEST, sums)
+    download(f"{url}/SHA256SUMS", MANIFESTS[args.tag], sums)
     pins = {}
     for line in sums.read_text().splitlines():
         digest, name = line.split("  ")

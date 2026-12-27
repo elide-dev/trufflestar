@@ -8,7 +8,7 @@ uses that same installer. Both pay the installation cost only once.
 Build one local `banda.com` with the native Banda client and server for each
 available platform. The Cosmopolitan [Actually Portable Executable](https://justine.lol/ape.html)
 launcher selects an embedded executable offline. The payloads come unchanged
-from [Banda Preview 7](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.7).
+from [Banda Preview 8](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.8).
 They retain that release's Native Image options, runtime libraries and platform
 requirements. This experiment produces no new PGO profiles. The offline
 bundle is available as a CI artifact only.
@@ -24,7 +24,7 @@ supported OS and CPU. The native download remains the smaller option.
 | Linux with glibc | Embedded | Embedded |
 | Windows | Missing native payload | Missing native payload |
 
-The Preview 7 Apple silicon client and server both declare macOS 11.0 in
+The Preview 8 Apple silicon client and server both declare macOS 11.0 in
 their Mach-O `LC_BUILD_VERSION` records. Each bundle also contains a
 separately compiled Apple silicon loader. Test it on the oldest OS you
 deploy to.
@@ -102,8 +102,8 @@ loader at packaging time. Allow about 3 GiB of scratch space.
 
 ```sh
 set -eu
-tag=v9.4.0-trufflestar.7
-work="$PWD/dist/cosmo-preview-7"
+tag=v9.4.0-trufflestar.8
+work="$PWD/dist/cosmo-preview-8"
 python3 tools/banda/cosmo/prepare.py "$work" --tag "$tag"
 python3 tools/banda/cosmo/build.py --tag "$tag" \
   --payloads "$work/payloads" --checksums "$work/SHA256SUMS" \
@@ -117,7 +117,7 @@ With a trusted Banda checkout at `banda/`, omit `--checksums` to use
 SHA-256, checks the client and server OS and CPU, confirms the build label and
 embeds `BAZEL-LICENSES.txt`. A missing file named by a supported target's
 checksum fails the build. Add `--require-all` to reject a manifest missing any
-of the six targets. Preview 7 fails that stricter check.
+of the six targets. Preview 8 includes three of those six payloads.
 
 ## Run and install
 
@@ -127,10 +127,10 @@ Use an executable, root-owned sticky `/tmp` for the Unix bootstrap. It uses
 Explicit shell invocation also works without an APE kernel handler.
 
 ```sh
-chmod +x dist/cosmo-preview-7/banda.com
-/bin/sh dist/cosmo-preview-7/banda.com --version
+chmod +x dist/cosmo-preview-8/banda.com
+/bin/sh dist/cosmo-preview-8/banda.com --version
 mkdir -p "$HOME/.local/bin"
-/bin/sh dist/cosmo-preview-7/banda.com --banda-install "$HOME/.local/bin/bazel"
+/bin/sh dist/cosmo-preview-8/banda.com --banda-install "$HOME/.local/bin/bazel"
 "$HOME/.local/bin/bazel" --version
 ```
 
@@ -153,7 +153,7 @@ another machine. The loader and its embedded digests travel together.
 
 ```sh
 python3 -m unittest discover -s tools/banda/cosmo
-python3 tools/banda/cosmo/check.py --tag v9.4.0-trufflestar.7 dist/cosmo-preview-7/banda.com
+python3 tools/banda/cosmo/check.py --tag v9.4.0-trufflestar.8 dist/cosmo-preview-8/banda.com
 ```
 
 The offline tests cover mismatched client and server targets, server filenames,
