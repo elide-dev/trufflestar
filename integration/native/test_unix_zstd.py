@@ -50,6 +50,8 @@ class ZstdNamespaceTest(unittest.TestCase):
             unix_zstd._verify_elf_symbols(jni | {"ZSTD_isError"}, set())
         with self.assertRaisesRegex(SystemExit, "Unisolated"):
             unix_zstd._verify_elf_symbols(jni, {"ZDICT_trainFromBuffer"})
+        with self.assertRaisesRegex(SystemExit, "Unisolated"):
+            unix_zstd._verify_elf_symbols(jni, {"ZSTD_trace_compress_begin"})
 
     def test_linux_compiler_and_symbols(self):
         for arch, musl, compiler, target in (
@@ -72,6 +74,7 @@ class ZstdNamespaceTest(unittest.TestCase):
                 cc, isolate, archive = [call.args[0] for call in run.call_args_list]
                 self.assertEqual(cc[0].name, compiler)
                 self.assertIn("-DNDEBUG", cc)
+                self.assertIn("-DZSTD_TRACE=0", cc)
                 self.assertIn("-flto=thin", cc)
                 self.assertIn(target, cc)
                 self.assertEqual(asm in cc, arch == "x86_64")

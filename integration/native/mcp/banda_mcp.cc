@@ -169,7 +169,8 @@ class Session {
     string line;
     bool too_long = false;
     int c;
-    while ((c = std::getc(stdin)) != EOF) {
+    // Optimized glibc headers may define getc as a function-like macro.
+    while ((c = (std::getc)(stdin)) != EOF) {
       if (c != '\n') {
         if (line.size() == kMaxLine) too_long = true;
         if (!too_long) line.push_back(static_cast<char>(c));

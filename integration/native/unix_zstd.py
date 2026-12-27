@@ -83,6 +83,9 @@ def _linux(build, src, jdk, toolchain, musl):
             "-std=c99",
             "-DZSTD_LEGACY_SUPPORT=4",
             "-DZSTD_MULTITHREAD=1",
+            # ELF enables weak trace callbacks by default. They must not
+            # resolve against the Native Image runtime's separate libzstd.
+            "-DZSTD_TRACE=0",
             f"-I{jdk}/include",
             f"-I{jdk}/include/linux",
             f"-I{src}",
