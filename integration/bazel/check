@@ -52,7 +52,9 @@ def main():
             ("BazelSmoke", False),
             ("BazelSmoke", True),
             ("BazelCases", False),
+            ("BazelCases", True),
         ):
+            print(f"{main} constrained={constrained}", flush=True)
             result = subprocess.run(
                 [
                     java,
