@@ -129,6 +129,13 @@ def render(data, previous=None):
         description,
         "",
     ]
+    if config.get("banda_first_tier_threshold") is not None:
+        lines += [
+            "**Experimental settings.** Banda uses "
+            f"`--host_jvm_args=-Dpolyglot.engine.FirstTierCompilationThreshold={config['banda_first_tier_threshold']}`. "
+            "Stock Bazel keeps its defaults.",
+            "",
+        ]
     if config.get("install_elide_once"):
         lines += [
             "All Elide trials share a verified installation. Compiler and Java version probes ran before timing. Each trial starts fresh workers.",

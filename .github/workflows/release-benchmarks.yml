@@ -13,6 +13,11 @@ on:
         type: choice
         options: [fixtures, upstream, jvm, native]
         default: fixtures
+      first_tier:
+        description: For upstream suites, test a Banda compilation threshold with stock compilers only
+        type: choice
+        options: [default, "2000", "5000"]
+        default: default
       tag:
         description: Published TruffleStar tag with a reviewed checksum pin on main
         type: string
@@ -57,10 +62,13 @@ jobs:
           TAG: ${{ inputs.tag }}
           HOST: ${{ matrix.platform }}
           SUITE: ${{ inputs.suite }}
+          FIRST_TIER: ${{ inputs.first_tier }}
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi
           if [[ "$SUITE" == upstream ]]; then SUITE=all; fi
-          tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" --release "$TAG" --suite "$SUITE"
+          args=()
+          if [[ "$FIRST_TIER" != default ]]; then args+=(--first-tier-threshold "$FIRST_TIER"); fi
+          tools/upstream/bootstrap-ci "$HOST" "$RUNNER_TEMP/work" --release "$TAG" --suite "$SUITE" "${args[@]}"
       - name: Collect only the current suite's reports
         if: ${{ !cancelled() }}
         id: reports

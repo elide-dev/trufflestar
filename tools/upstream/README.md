@@ -85,6 +85,8 @@ gh workflow run release-benchmarks.yml -R elide-dev/trufflestar --ref main -f ho
 Use `host=both` for both systems. The default tag is `v9.4.0-trufflestar.7`. The [SHA-256 pins](../banda/pins) identify reviewed TruffleStar release manifests. Each job verifies the downloaded executable and version before launching it.
 
 - **Upstream** profiles all default targets. Select `native` for C and C++ or `jvm` for Java and Kotlin. Download `published-<platform>` for `summary.md` and `results.json`. The revision in this report identifies the harness checkout. The `banda` object identifies the measured executable by version and SHA-256.
+
+To test a later first Truffle compilation with the same released executable, select an upstream suite and set `first_tier` to `5000`. The equivalent local options are `--candidate banda --first-tier-threshold 5000`. The override applies only to Banda. Both sides use the same stock compilers. The JSON and Markdown identify the override, and trend comparisons require the same setting. Leave `first_tier` at `default` for release numbers.
 - **Fixtures** compares with stock and Preview 6. The [replay script](../banda/benchmark_release.py) records eight C++ trials in `build.json` and 30 edit cycles per configuration on a TruffleCEL rule in `edits.json`. See the [published data and charts](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-7/ci).
 
 ## Continuous runs

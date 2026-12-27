@@ -215,6 +215,15 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("99999", summary)
         self.assertNotIn("tree rss", summary.lower())
 
+    def test_threshold_experiment_does_not_trend_against_defaults(self):
+        prior = copy.deepcopy(self.data)
+        self.data["config"]["banda_first_tier_threshold"] = 5000
+        summary, errors = report.render(self.data, prior)
+        self.assertFalse(errors)
+        self.assertIn("FirstTierCompilationThreshold=5000", summary)
+        self.assertIn("Trend omitted", summary)
+        self.assertNotIn("Experimental settings", report.render(prior)[0])
+
     def test_native_outputs_must_match(self):
         self.data["config"]["projects"]["x"]["archive"] = "libtest.a"
         for t in self.data["trials"]:

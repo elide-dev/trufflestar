@@ -327,6 +327,11 @@ def trial(args, name, lane, index, *, installed=None):
         workspace = prepare(work, archive, spec, use_elide, tuned=tuned)
         binary = args.stock if lane == "stock" else args.banda
         prefix = [str(binary), "--ignore_all_rc_files", f"--output_base={base}"]
+        if lane != "stock" and args.first_tier_threshold is not None:
+            prefix.append(
+                "--host_jvm_args=-Dpolyglot.engine.FirstTierCompilationThreshold="
+                f"{args.first_tier_threshold}"
+            )
         options = [
             f"--jobs={args.jobs}",
             f"--local_resources=cpu={args.jobs}",
