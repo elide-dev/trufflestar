@@ -100,6 +100,15 @@ jobs:
       - name: Prefetch the pinned rules for Bazel and TruffleStar
         run: integration/native/prefetch-rules
 
+      - name: Check workspace evaluation with Bazel's interpreter unavailable
+        if: inputs.bazel_version == '' || inputs.bazel_version == '9.4.0'
+        shell: bash
+        run: |
+          source_tree=$(mktemp -d)
+          trap 'rm -rf "$source_tree"' EXIT
+          tar -xzf "$RUNNER_TEMP/bazel.tar.gz" --strip-components=1 -C "$source_tree"
+          integration/bazel/check-workspace --source "$source_tree"
+
       - name: Select Elide LLVM for the native client
         shell: bash
         run: |

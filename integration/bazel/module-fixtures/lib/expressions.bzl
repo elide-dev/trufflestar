@@ -59,6 +59,7 @@ def check_expressions():
         fail("iterable expression evaluated more than once")
     if [lambda: i for i in range(3)][0]() != 2:
         fail("captured loop variable lost its cell")
+
     # A previous invocation's operand types must not determine the next result.
     for x, y, expected in [
         (2147483647, 1, 2147483648),
@@ -97,3 +98,37 @@ def check_expressions():
     values[_record(events, 0)] += _record(events, 4)
     if alias != [5, 2] or events != [1, 2, 3, 0, 4]:
         fail("augmented index evaluated twice or out of order")
+
+def _arguments(x, y = 2, *args, required, **kwargs):
+    return (x, y, args, required, kwargs)
+
+def _return_none():
+    pass
+    return
+
+def check_bindings():
+    events = []
+    pick = lambda: lambda amount = _record(events, 3): value + amount
+    value = 0
+    saved = pick()
+    value = 4
+    args = _arguments(
+        _record(events, 1),
+        required = _record(events, 2),
+        *_record(events, (6, 7)),
+        **_record(events, {"z": 8})
+    )
+    if events != [3, 1, 2, (6, 7), {"z": 8}] or args != (1, 6, (7,), 2, {"z": 8}):
+        fail("incorrect argument order or binding", events, args)
+    xs = [0]
+    xs[0], (a, b) = (saved(), (1, 2))
+    if xs != [7] or [x + y for x, y in [(a, b)]] != [3] or _return_none() != None:
+        fail("incorrect capture, destructuring or control flow")
+    seen = set([1, 2])
+    alias = seen
+    seen |= set([3])
+    seen &= set([1, 3])
+    seen ^= set([1, 4])
+    seen -= set([3])
+    if list(alias) != [4]:
+        fail("in-place set mutation lost its alias")

@@ -35,7 +35,7 @@ def compile_overlay(base, bazel_source):
         shutil.copy2(bazel_source / lib / name, base / lib / name)
     evaluator = Path("src/main/java/net/starlark/java/eval")
     (base / evaluator).mkdir(parents=True)
-    for name in ("BUILD", "Eval.java"):
+    for name in ("BUILD", "StarlarkFunction.java"):
         shutil.copy2(bazel_source / evaluator / name, base / evaluator / name)
     subprocess.run(
         ["patch", "-p1", "-i", HERE / "resolved.patch"], cwd=base, check=True
@@ -73,8 +73,8 @@ def compile_overlay(base, bazel_source):
             classes,
             HERE / "BazelBuildEvaluator.java",
             HERE / "TruffleEvaluator.java",
-            HERE / "ResolvedLiteralTest.java",
-            base / evaluator / "Eval.java",
+            HERE / "ResolvedProgramTest.java",
+            base / evaluator / "StarlarkFunction.java",
             base / lib / "packages/PackageFactory.java",
             base / lib / "skyframe/PackageFunction.java",
         ],
@@ -88,9 +88,19 @@ def compile_overlay(base, bazel_source):
             "--sun-misc-unsafe-memory-access=allow",
             "-cp",
             classpath,
-            "net.starlark.java.eval.ResolvedLiteralTest",
+            "net.starlark.java.eval.ResolvedProgramTest",
         ],
         check=True,
+    )
+
+    # In workspace mode hide Bazel's interpreter entirely. An accidental call
+    # (including through a helper) will fail linkage instead of passing parity tests.
+    guard = base / "no-interpreter"
+    guard.mkdir()
+    stub = guard / "Eval.java"
+    stub.write_text("package net.starlark.java.eval; final class Eval {}\n")
+    subprocess.run(
+        [java.with_name("javac"), "--release", "21", "-d", guard, stub], check=True
     )
 
     # --server_javabase points at a disposable launcher. Use the same JDK, main
@@ -110,6 +120,9 @@ if "-jar" in args:
     i = args.index("-jar")
     if args[i + 1] != {str(server)!r}:
         sys.exit("Unexpected Bazel server jar")
+    classpath = {classpath!r}
+    if "-Dtrufflestar.workspace=true" in args:
+        classpath = {str(guard)!r} + os.pathsep + classpath
     args[i:i+2] = [
         "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
         "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
@@ -117,7 +130,7 @@ if "-jar" in args:
         "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
         "--enable-native-access=ALL-UNNAMED",
         "--sun-misc-unsafe-memory-access=allow",
-        "-cp", {classpath!r}, "com.google.devtools.build.lib.bazel.Bazel"]
+        "-cp", classpath, "com.google.devtools.build.lib.bazel.Bazel"]
 os.execv(java, [java] + args)
 """)
     wrapper.chmod(0o700)

@@ -347,7 +347,7 @@ def compile_server(
         *sources,
         BRIDGE / "BazelBuildEvaluator.java",
         BRIDGE / "TruffleEvaluator.java",
-        fork / "src/main/java/net/starlark/java/eval/Eval.java",
+        fork / "src/main/java/net/starlark/java/eval/StarlarkFunction.java",
         lib / "packages/PackageFactory.java",
         lib / "skyframe/PackageFunction.java",
         lib / "runtime/HostJvmStartupOptions.java",
@@ -359,7 +359,7 @@ def compile_server(
     tests = work / "server-tests"
     checks = {
         "NettySettingsTest.java": "dev.trufflestar.bazel.NettySettingsTest",
-        "../bazel/ResolvedLiteralTest.java": "net.starlark.java.eval.ResolvedLiteralTest",
+        "../bazel/ResolvedProgramTest.java": "net.starlark.java.eval.ResolvedProgramTest",
         "RunResponseCodecTest.java": "com.google.devtools.build.lib.server.RunResponseCodecTest",
         "DetailedExitCodeTest.java": "dev.trufflestar.bazel.DetailedExitCodeTest",
     }
@@ -438,6 +438,11 @@ def compile_server(
         # Compiled range loops call RangeList.get and StarlarkThread.checkInterrupt.
         # Range bounds and thread state live on instances created by Bazel at run time.
         + "net.starlark.java.eval.RangeList,"
+        # Free variable reads access the tuple of captured cells in compiled code.
+        # The only shared tuple initialized here is the immutable empty tuple.
+        + "net.starlark.java.eval.Tuple,"
+        + "net.starlark.java.eval.RegularTuple,"
+        + "net.starlark.java.eval.SingletonTuple,"
         + "net.starlark.java.eval.StarlarkThread,"
         # Initialize the empty target cache. Frames and selectors stay live.
         + "net.starlark.java.syntax.TokenKind,"
@@ -445,6 +450,8 @@ def compile_server(
         + "net.starlark.java.eval.TruffleEvaluator$Block,"
         + "net.starlark.java.eval.TruffleEvaluator$Step,"
         + "net.starlark.java.eval.TruffleEvaluator$Expr,"
+        + "net.starlark.java.eval.TruffleEvaluator$Target,"
+        + "net.starlark.java.eval.TruffleEvaluator$Closure,"
         + "net.starlark.java.eval.TruffleEvaluator$Failure,"
         + charset,
         "--initialize-at-run-time=" + charset + "$Marker",

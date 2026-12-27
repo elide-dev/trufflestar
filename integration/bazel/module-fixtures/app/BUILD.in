@@ -1,6 +1,8 @@
 load("//lib:defs.bzl", "emit")
-load("//lib:expressions.bzl", "check_expressions")
+load("//lib:expressions.bzl", "check_bindings", "check_expressions")
 
 check_expressions()
+
+check_bindings()
 
 emit(name = "report")
