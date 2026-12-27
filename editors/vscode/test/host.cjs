@@ -1,0 +1,100 @@
+const vscode = require("vscode");
+const assert = require("node:assert/strict");
+const { setTimeout: delay } = require("node:timers/promises");
+
+async function until(description, check) {
+  for (let i = 0; i < 150; ++i) {
+    const result = await check();
+    if (result) return result;
+    await delay(100);
+  }
+  throw Error("Timed out waiting for " + description);
+}
+
+exports.run = async function () {
+  const folder = vscode.workspace.workspaceFolders[0];
+  const helper = vscode.Uri.joinPath(folder.uri, "helpers.bzl");
+  const build = vscode.Uri.joinPath(folder.uri, "BUILD.bazel");
+  const doc = await vscode.workspace.openTextDocument(helper);
+  const editor = await vscode.window.showTextDocument(doc);
+  assert.equal(doc.languageId, "starlark");
+  const ext = vscode.extensions.getExtension("elide.trufflestar");
+  assert.ok(ext);
+  await ext.activate();
+  const hover = async () => {
+    const result = await vscode.commands.executeCommand("vscode.executeHoverProvider", helper, new vscode.Position(2, 29));
+    return result.some(h => h.contents.some(c => String(c.value ?? c).includes("files")));
+  };
+  await until("hover", hover);
+  const definitions = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", helper, new vscode.Position(2, 29));
+  assert.ok(definitions.some(d => (d.range ?? d.targetSelectionRange).start.line === 1));
+  const completions = await vscode.commands.executeCommand("vscode.executeCompletionItemProvider", helper, new vscode.Position(2, 30));
+  assert.ok(completions.items.some(i => i.label === "local"));
+  await editor.edit(e => e.insert(new vscode.Position(3, 0), "broken = )\n"));
+  await until("syntax diagnostic", () => vscode.languages.getDiagnostics(helper).some(d => d.source === "trufflestar"));
+  assert.ok(await editor.edit(e => e.delete(new vscode.Range(3, 0, 4, 0))));
+  assert.ok(!doc.getText().includes("broken"));
+  await until("diagnostic recovery", () => !vscode.languages.getDiagnostics(helper).some(d => d.source === "trufflestar"));
+  await vscode.commands.executeCommand("trufflestar.restart");
+  await until("hover after restart", hover);
+  console.log("Verified editor hover, definitions, completion, diagnostics and restart");
+  const stops = [];
+  const exits = [];
+  const tracker = vscode.debug.registerDebugAdapterTrackerFactory("trufflestar", {
+    createDebugAdapterTracker(session) {
+      return { onDidSendMessage(message) {
+        if (message.event === "exited") exits.push(message.body.exitCode);
+        if (message.event === "stopped") stops.push({ session, body: message.body });
+        if (message.event === "output" && message.body.category === "stderr") console.error(message.body.output);
+      }};
+    }
+  });
+  const point = new vscode.SourceBreakpoint(new vscode.Location(helper, new vscode.Position(1, 4)));
+  vscode.debug.addBreakpoints([point]);
+  let ended;
+  const listener = vscode.debug.onDidTerminateDebugSession(session => { ended = session.id; });
+  try {
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(build));
+    assert.equal(await vscode.commands.executeCommand("trufflestar.debug"), true);
+    const { session, body } = await until("breakpoint inside the loaded module", () => stops.shift());
+    assert.equal(body.reason, "breakpoint");
+    const thread = { threadId: body.threadId };
+    const { stackFrames } = await session.customRequest("stackTrace", thread);
+    assert.equal(stackFrames[0].line, 2);
+    assert.equal(stackFrames[0].name, "emit");
+    assert.ok(stackFrames[1].source.path.endsWith("BUILD.bazel"));
+    const { scopes } = await session.customRequest("scopes", { frameId: stackFrames[0].id });
+    const { variables } = await session.customRequest("variables", { variablesReference: scopes[0].variablesReference });
+    assert.ok(variables.some(v => v.name === "name" && v.value.includes("alpha")));
+    await session.customRequest("next", thread);
+    assert.equal((await until("step over", () => stops.shift())).body.reason, "step");
+    await session.customRequest("continue", thread);
+    await until("debugger exit", () => ended === session.id);
+    assert.deepEqual(exits, [0]);
+    console.log("Verified loaded .bzl breakpoint, frames, locals, stepping and exit");
+
+    // Exercise the example from the README with workspace-relative loads and glob().
+    const macro = vscode.Uri.joinPath(folder.uri, "examples", "macros", "catalog.bzl");
+    const catalog = vscode.Uri.joinPath(folder.uri, "examples", "catalog", "BUILD.bazel");
+    const source = (await vscode.workspace.openTextDocument(macro)).getText().split("\n");
+    const line = source.findIndex(text => text.trim().startsWith("options = options or"));
+    assert.notEqual(line, -1);
+    const macroPoint = new vscode.SourceBreakpoint(new vscode.Location(macro, new vscode.Position(line, 4)));
+    vscode.debug.addBreakpoints([macroPoint]);
+    try {
+      assert.equal(await vscode.debug.startDebugging(folder, {
+        type: "trufflestar", request: "launch", name: "Catalog", program: catalog.fsPath, cwd: folder.uri.fsPath
+      }), true);
+      const second = await until("catalog macro breakpoint", () => stops.shift());
+      assert.equal(second.body.reason, "breakpoint");
+      await second.session.customRequest("continue", { threadId: second.body.threadId });
+      await until("catalog exit", () => ended === second.session.id);
+      assert.deepEqual(exits, [0, 0]);
+      console.log("Verified the catalog example");
+    } finally { vscode.debug.removeBreakpoints([macroPoint]); }
+  } finally {
+    vscode.debug.removeBreakpoints([point]);
+    listener.dispose();
+    tracker.dispose();
+  }
+};

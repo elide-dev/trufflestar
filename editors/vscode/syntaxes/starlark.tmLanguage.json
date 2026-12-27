@@ -1,0 +1,17 @@
+{
+  "name": "Starlark",
+  "scopeName": "source.starlark.trufflestar",
+  "patterns": [
+    {"name": "comment.line.number-sign.starlark", "match": "#.*$"},
+    {"name": "string.quoted.triple.starlark", "begin": "[rRbB]*(\"\"\"|''')", "end": "\\1", "patterns": [{"include": "#escape"}]},
+    {"name": "string.quoted.starlark", "begin": "[rRbB]*([\"'])", "end": "\\1|$", "patterns": [{"include": "#escape"}]},
+    {"name": "keyword.control.starlark", "match": "\\b(?:if|elif|else|return|for|in|break|continue|pass|lambda|and|or|not)\\b"},
+    {"match": "\\b(def)\\s+(\\w+)", "captures": {"1": {"name": "storage.type.function.starlark"}, "2": {"name": "entity.name.function.starlark"}}},
+    {"name": "constant.language.starlark", "match": "\\b(?:True|False|None)\\b"},
+    {"name": "constant.numeric.starlark", "match": "\\b(?:0[xX][\\da-fA-F]+|0[oO][0-7]+|0[bB][01]+|\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)\\b"},
+    {"name": "support.function.starlark", "match": "\\b(?:load|glob|filegroup|rule|aspect|provider|select|depset|struct|range|len|fail|print|native)\\b"},
+    {"name": "entity.name.function.starlark", "match": "\\b[a-zA-Z_]\\w*(?=\\s*\\()"},
+    {"name": "variable.parameter.starlark", "match": "\\b[a-zA-Z_]\\w*(?=\\s*=(?!=))"}
+  ],
+  "repository": {"escape": {"name": "constant.character.escape.starlark", "match": "\\\\."}}
+}

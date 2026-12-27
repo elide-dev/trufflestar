@@ -70,6 +70,18 @@ jobs:
           # Bootstrap only when the previous commit predates the ledger.
           if [[ -z "$(git ls-tree "$BASE" -- LEDGER.md)" ]]; then BASE=HEAD; fi
           tools/verify --base "$BASE"
+      - name: Build and test the VS Code extension
+        working-directory: editors/vscode
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run package
+      - name: Save the installable extension
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trufflestar-vsix
+          path: dist/trufflestar.vsix
+          if-no-files-found: error
+          retention-days: 7
       # Preserve findings when Trufflecheck rejects the compile. Never
       # publish the raw build event stream, which contains invocation data.
       - name: Save Trufflecheck report

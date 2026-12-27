@@ -6,6 +6,8 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 The Bazel 9.4.0 Preview 7 client also supports [`banda mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
 
+[`banda tern`](tern) sends interactive builds, tests, runs and queries to the Bazel plugin in Tern. The [VS Code extension](../../editors/vscode) can install the verified plugin, select a Banda executable and enable MCP per folder.
+
 ## Linux virtual threads
 
 Linux builds keep compressed runtime compilation data in the mapped image with `-H:-OutlineHeapBlobs`. The mapped image can be larger. Elide [fixed a virtual-thread failure](https://github.com/elide-dev/graal/commit/463a4d360de3617bc2047d74d412a727fd4bda74) on first compilation. Before switching back to lazy loading, run the module extension regression below on glibc and musl and compare startup and RSS. Leave external data sidecars disabled because of [a Linux shutdown crash](https://github.com/elide-dev/graal/issues/489).

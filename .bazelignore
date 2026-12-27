@@ -2,3 +2,4 @@ banda
 dist
 integration/consumer
 tools/codspeed/workspace
+editors/vscode/node_modules

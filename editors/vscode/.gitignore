@@ -1,0 +1,7 @@
+node_modules/
+out/
+*.vsix
+LICENSE
+LICENSE-APACHE
+LICENSE-MIT
+NOTICE

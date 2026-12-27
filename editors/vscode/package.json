@@ -1,0 +1,285 @@
+{
+  "name": "trufflestar",
+  "displayName": "TruffleStar",
+  "description": "Edit and debug Starlark, run Banda builds and tests, and use Bazel tools over MCP.",
+  "version": "0.1.0",
+  "publisher": "elide",
+  "license": "(Apache-2.0 OR MIT)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elide-dev/trufflestar.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.102.0"
+  },
+  "main": "./out/extension.cjs",
+  "extensionKind": [
+    "workspace"
+  ],
+  "categories": [
+    "Programming Languages",
+    "Debuggers",
+    "Other"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "test": "npm run check && npm run build && node --test test/*.test.mjs",
+    "test:host": "node scripts/test-host.mjs",
+    "package": "npm test && vsce package --no-dependencies --out ../../dist/trufflestar.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.11",
+    "@types/vscode": "1.102.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  },
+  "files": [
+    "out/extension.cjs",
+    "out/servers.jar",
+    "out/ThirdPartyNotices.txt",
+    "syntaxes/",
+    "language-configuration.json",
+    "README.md",
+    "LICENSE",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "NOTICE"
+  ],
+  "activationEvents": [
+    "onLanguage:starlark",
+    "onLanguage:bazel",
+    "onDebugResolve:trufflestar",
+    "onMcpServerDefinitionProvider:trufflestar.banda"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "starlark",
+        "aliases": [
+          "Starlark",
+          "starlark"
+        ],
+        "extensions": [
+          ".bzl",
+          ".bzlmod",
+          ".star",
+          ".sky",
+          ".BUILD",
+          ".WORKSPACE",
+          ".bazel"
+        ],
+        "filenames": [
+          "BUILD",
+          "WORKSPACE",
+          "MODULE.bazel",
+          "REPO.bazel",
+          "BUILD.bazel",
+          "WORKSPACE.bazel"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "starlark",
+        "scopeName": "source.starlark.trufflestar",
+        "path": "./syntaxes/starlark.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "trufflestar.setup",
+        "title": "Set Up Editor and Build Tools",
+        "category": "TruffleStar",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "trufflestar.restart",
+        "title": "Restart Language Server",
+        "category": "TruffleStar"
+      },
+      {
+        "command": "trufflestar.debug",
+        "title": "Debug Current File",
+        "category": "TruffleStar",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "trufflestar.selectBanda",
+        "title": "Select Banda Executable",
+        "category": "TruffleStar"
+      },
+      {
+        "command": "trufflestar.configureBazel",
+        "title": "Use Banda with the Bazel Extension",
+        "category": "TruffleStar"
+      },
+      {
+        "command": "trufflestar.mcp",
+        "title": "Toggle Banda MCP for This Folder",
+        "category": "TruffleStar"
+      },
+      {
+        "command": "trufflestar.build",
+        "title": "Build Target with Banda",
+        "category": "TruffleStar",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "trufflestar.test",
+        "title": "Test Target with Banda",
+        "category": "TruffleStar",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "trufflestar.tern",
+        "title": "Set Up Bazel in Tern",
+        "category": "TruffleStar"
+      },
+      {
+        "command": "trufflestar.ternBuild",
+        "title": "Build Target in Tern",
+        "category": "TruffleStar"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "trufflestar.debug",
+          "when": "(resourceLangId == starlark || resourceLangId == bazel) && resourceScheme == file && resourceFilename =~ /^(BUILD(\\.bazel)?|.*\\.(star|bzl))$/",
+          "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "trufflestar.debug",
+          "when": "(resourceLangId == starlark || resourceLangId == bazel) && resourceScheme == file && resourceFilename =~ /^(BUILD(\\.bazel)?|.*\\.(star|bzl))$/",
+          "group": "debug@1"
+        },
+        {
+          "command": "trufflestar.build",
+          "when": "(resourceLangId == starlark || resourceLangId == bazel) && resourceScheme == file",
+          "group": "debug@2"
+        },
+        {
+          "command": "trufflestar.test",
+          "when": "(resourceLangId == starlark || resourceLangId == bazel) && resourceScheme == file",
+          "group": "debug@3"
+        }
+      ]
+    },
+    "debuggers": [
+      {
+        "type": "trufflestar",
+        "label": "TruffleStar",
+        "languages": [
+          "starlark",
+          "bazel"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Starlark or BUILD file to evaluate.",
+                "default": "${file}"
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Root for workspace-relative loads.",
+                "default": "${workspaceFolder}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause on the first executable statement.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": "TruffleStar: Current file",
+            "type": "trufflestar",
+            "request": "launch",
+            "program": "${file}",
+            "cwd": "${workspaceFolder}",
+            "stopOnEntry": false
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "TruffleStar: Debug current file",
+            "description": "Run the current file in the TruffleStar evaluator.",
+            "body": {
+              "name": "TruffleStar: Current file",
+              "type": "trufflestar",
+              "request": "launch",
+              "program": "\\${file}",
+              "cwd": "\\${workspaceFolder}",
+              "stopOnEntry": false
+            }
+          }
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "starlark"
+      },
+      {
+        "language": "bazel"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "trufflestar.banda",
+        "label": "Banda"
+      }
+    ],
+    "configuration": {
+      "title": "TruffleStar",
+      "properties": {
+        "trufflestar.javaHome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to a Java 25+ home. Defaults to JAVA_HOME or Java on PATH."
+        },
+        "trufflestar.languageServer.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run TruffleStar completion, navigation and diagnostics."
+        },
+        "trufflestar.bandaPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Absolute path to Banda. Overrides the local selection for this folder. Otherwise uses banda on PATH."
+        },
+        "trufflestar.tern.offerSetup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Offer to set up the Bazel plugin when VS Code is launched from Tern."
+        }
+      }
+    }
+  }
+}
