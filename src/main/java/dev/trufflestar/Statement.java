@@ -305,6 +305,8 @@ abstract class Statement extends Node implements InstrumentableNode {
     }
   }
 
+  // A closure owns its defaults. Distinct closures must never compare array contents.
+  @SuppressWarnings("ArrayRecordComponent")
   record Function(
       Signature signature, RootCallTarget target, MaterializedFrame enclosing, Object[] defaults) {}
 

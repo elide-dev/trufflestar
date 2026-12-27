@@ -113,7 +113,7 @@ final class Lowering {
         body.add(load(call));
         continue;
       }
-      if (stmt == statements[0]
+      if (Values.identical(stmt, statements[0])
           && stmt instanceof StmtTy.Expr doc
           && doc.value instanceof ExprTy.Constant literal
           && literal.value.kind == ConstantValue.Kind.CODEPOINTS) continue;

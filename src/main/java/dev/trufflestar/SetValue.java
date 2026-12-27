@@ -48,7 +48,7 @@ final class SetValue {
   }
 
   void add(Object value, Node at) {
-    elements.put(Values.key(value, at, true), Boolean.TRUE);
+    elements.put(Values.key(value, at, true), true);
     checkSize(elements.size(), at);
   }
 
@@ -118,7 +118,7 @@ final class SetValue {
       Builtins.poll(i++, at);
       if (op == OperatorTy.Sub) elements.remove(key);
       else if (op == OperatorTy.BitOr || elements.remove(key) == null) {
-        elements.put(key, Boolean.TRUE);
+        elements.put(key, true);
         checkSize(elements.size(), at);
       }
     }
@@ -144,20 +144,20 @@ final class SetValue {
               at);
       }
     }
-    switch (name) {
-      case "issubset":
-        return other(args.getFirst(), name, at).items.containsAll(items);
-      case "issuperset":
-        return items.containsAll(other(args.getFirst(), name, at).items);
-      case "isdisjoint":
-        return Collections.disjoint(items, other(args.getFirst(), name, at).items);
-      case "union", "intersection", "difference", "symmetric_difference":
+    return switch (name) {
+      case "issubset" -> other(args.getFirst(), name, at).items.containsAll(items);
+      case "issuperset" -> items.containsAll(other(args.getFirst(), name, at).items);
+      case "isdisjoint" -> Collections.disjoint(items, other(args.getFirst(), name, at).items);
+      case "union", "intersection", "difference", "symmetric_difference" -> {
         var copy = copyOf(this, name, at);
         copy.combineAll(name, args, at);
-        return copy;
-      default:
-        break;
-    }
+        yield copy;
+      }
+      default -> mutate(name, args, at);
+    };
+  }
+
+  private Object mutate(String name, List<Object> args, Node at) {
     var state = StarLanguage.MODULES.get(at);
     state.checkMutable(this, at);
     Object result = NONE;

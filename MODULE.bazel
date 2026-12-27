@@ -6,6 +6,26 @@ bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "rules_java", version = "9.1.0")
 bazel_dep(name = "rules_jvm_external", version = "6.7")
 
+# TruffleStar consumers keep their own Java toolchain. Only the root build
+# registers the Elide compiler and the JavaBuilder with JNI header support.
+bazel_dep(name = "rules_elide", version = "0.7.0", dev_dependency = True)
+archive_override(
+    module_name = "rules_elide",
+    integrity = "sha256-BSkaIh5VloArnMfFAlGqJD5+NQtbxHW6qnlQCEp4sJM=",
+    strip_prefix = "rules_elide-091d8906e7869c6ebd4e8ebb7fa43405a929babf",
+    urls = ["https://github.com/elide-dev/rules_elide/archive/091d8906e7869c6ebd4e8ebb7fa43405a929babf.tar.gz"],
+)
+
+elide = use_extension("@rules_elide//elide:extensions.bzl", "elide", dev_dependency = True)
+elide.install(version = "1.7.0-rc.4")
+use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains")
+
+register_toolchains(
+    "@elide_toolchains//:all",
+    "//bazel/elide:all",
+    dev_dependency = True,
+)
+
 # The remote Java profile uses rules_cc's no-compiler configuration for
 # analysis of Bazel's optional launcher tools. No C++ actions run there.
 cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")

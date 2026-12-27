@@ -87,26 +87,25 @@ final class Numbers {
     if (x instanceof Number a && y instanceof Number b) {
       double left = asDouble(a, at);
       double right = asDouble(b, at);
-      switch (op) {
-        case Add:
-          return left + right;
-        case Sub:
-          return left - right;
-        case Mult:
-          return left * right;
-        case Div:
+      return switch (op) {
+        case Add -> left + right;
+        case Sub -> left - right;
+        case Mult -> left * right;
+        case Div -> {
           if (right == 0) throw new StarException("floating-point division by zero", at);
-          return left / right;
-        case FloorDiv:
+          yield left / right;
+        }
+        case FloorDiv -> {
           if (right == 0) throw new StarException("integer division by zero", at);
-          return Math.floor(left / right);
-        case Mod:
+          yield Math.floor(left / right);
+        }
+        case Mod -> {
           if (right == 0) throw new StarException("floating-point modulo by zero", at);
           double rem = left % right;
-          return rem != 0 && (rem < 0) != (right < 0) ? rem + right : rem;
-        default:
-          break;
-      }
+          yield rem != 0 && (rem < 0) != (right < 0) ? rem + right : rem;
+        }
+        default -> throw unsupported(op, x, y, at);
+      };
     }
     throw unsupported(op, x, y, at);
   }
@@ -139,7 +138,7 @@ final class Numbers {
       Map<String, Object> copy = null;
       for (var field : struct.fields().entrySet()) {
         Object normalized = canonical(field.getValue());
-        if (normalized != field.getValue()) {
+        if (!Values.identical(normalized, field.getValue())) {
           if (copy == null) copy = new LinkedHashMap<>(struct.fields());
           copy.put(field.getKey(), normalized);
         }
@@ -152,7 +151,7 @@ final class Numbers {
       for (int i = 0; i < items.size(); i++) {
         Object item = items.get(i);
         Object normalized = canonical(item);
-        if (normalized != item) {
+        if (!Values.identical(normalized, item)) {
           if (copy == null) copy = new ArrayList<>(items);
           copy.set(i, normalized);
         }

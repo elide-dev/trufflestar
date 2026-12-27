@@ -285,7 +285,7 @@ final class Builtins {
     }
     String expected =
         switch (param) {
-          case "key" -> value == Values.NONE || isCallable(value) ? null : "callable or NoneType";
+          case "key" -> Values.isNone(value) || isCallable(value) ? null : "callable or NoneType";
           case "reverse" -> value instanceof Boolean ? null : "bool";
           case "value", "name" -> value instanceof String ? null : "string";
           case "x" ->
@@ -352,14 +352,14 @@ final class Builtins {
 
   private static Object extreme(List<?> items, boolean max, Object key, Node at) {
     if (items.isEmpty()) throw new StarException("expected at least one item", at);
-    if (key != null && key != Values.NONE && items instanceof GuestList) {
+    if (key != null && !Values.isNone(key) && items instanceof GuestList) {
       checkSize(items.size(), at);
       items = List.copyOf(items);
     }
     Object best = items.getFirst();
     Object bestKey = keyOf(key, best, at);
     for (int i = 1; i < items.size(); i++) {
-      if (key == null || key == Values.NONE) poll(i, at);
+      if (key == null || Values.isNone(key)) poll(i, at);
       Object item = items.get(i);
       Object candidate = keyOf(key, item, at);
       int cmp = order(bestKey, candidate, at);
@@ -387,7 +387,7 @@ final class Builtins {
             return reverse ? order(b, a, at) : order(a, b, at);
           }
         };
-    if (key == null || key == Values.NONE) {
+    if (key == null || Values.isNone(key)) {
       values.sort(byValue);
     } else {
       values.replaceAll(item -> new Keyed(item, keyOf(key, item, at)));
@@ -405,7 +405,7 @@ final class Builtins {
   }
 
   private static Object keyOf(Object key, Object item, Node at) {
-    if (key == null || key == Values.NONE) return item;
+    if (key == null || Values.isNone(key)) return item;
     if (at instanceof Expression.Call site) {
       StarLanguage.MODULES.get(site).step(site);
       return site.dispatch(key, List.of(item), Map.of());

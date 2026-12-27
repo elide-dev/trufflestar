@@ -99,13 +99,23 @@ final class Values {
     if (size > LIMIT) throw new StarException("result exceeds size limit of " + LIMIT, at);
   }
 
+  // None is a singleton. Container comparisons must also avoid calling Java equals on cycles.
+  @SuppressWarnings("ReferenceEquality")
+  static boolean identical(Object x, Object y) {
+    return x == y;
+  }
+
+  static boolean isNone(Object value) {
+    return identical(value, NONE);
+  }
+
   static String type(Object x) {
     if (x instanceof StarlarkEngine.HostValue value) return value.typeName();
     if (x instanceof Standalone.Struct) return "struct";
     if (x instanceof Standalone.Depset) return "depset";
     if (x instanceof Expression.BoundMethod || x instanceof Expression.Builtin)
       return "builtin_function_or_method";
-    if (x == NONE) return "NoneType";
+    if (isNone(x)) return "NoneType";
     if (x instanceof Boolean) return "bool";
     if (x instanceof BigInteger) return "int";
     if (x instanceof Double) return "float";
@@ -122,7 +132,7 @@ final class Values {
   static boolean truth(Object x) {
     if (x instanceof StarlarkEngine.HostValue value) return value.truth();
     if (x instanceof Standalone.Depset set) return !set.isEmpty();
-    if (x == NONE) return false;
+    if (isNone(x)) return false;
     if (x instanceof Boolean b) return b;
     if (x instanceof BigInteger i) return i.signum() != 0;
     if (x instanceof Double d) return d != 0;
@@ -193,7 +203,7 @@ final class Values {
   }
 
   static boolean equal(Object x, Object y, Node at) {
-    if (x == y) return true;
+    if (identical(x, y)) return true;
     if (!container(x)) return Numbers.equal(x, y);
     return new Equality(at).test(x, y, 0);
   }
@@ -210,7 +220,7 @@ final class Values {
     }
 
     boolean test(Object x, Object y, int depth) {
-      if (x == y) return true;
+      if (identical(x, y)) return true;
       if (!container(x)) return Numbers.equal(x, y);
       if (!container(y) || !type(x).equals(type(y))) return false;
       if (x instanceof Standalone.Struct a && y instanceof Standalone.Struct b)

@@ -34,8 +34,8 @@ final class Execution {
   private final RootCallTarget[] active = new RootCallTarget[100];
   private int depth;
   // Identity belongs to one execution, never the cached call target or another package.
-  private final Map<Object, Object> guestToHost = new IdentityHashMap<>();
-  private final Map<Object, Object> hostToGuest = new IdentityHashMap<>();
+  private final IdentityHashMap<Object, Object> guestToHost = new IdentityHashMap<>();
+  private final IdentityHashMap<Object, Object> hostToGuest = new IdentityHashMap<>();
   private final Set<Object> iterating = Collections.newSetFromMap(new IdentityHashMap<>());
   private final Set<Object> frozen = Collections.newSetFromMap(new IdentityHashMap<>());
   private final Filegroups defaults = new Filegroups();
@@ -58,7 +58,8 @@ final class Execution {
     if (depth == active.length) throw new StarException("function call depth exceeded", site);
     RootCallTarget target = function.target();
     for (int i = depth - 1; i >= 0; i--) {
-      if (active[i] == target) throw recursiveCall(function.signature().name(), site);
+      if (Values.identical(active[i], target))
+        throw recursiveCall(function.signature().name(), site);
     }
     active[depth++] = target;
   }
@@ -277,11 +278,11 @@ final class Execution {
 
     private final Node node;
     private final Transfer transfer;
-    private final Map<Object, Copy> converted = new IdentityHashMap<>(4);
+    private final IdentityHashMap<Object, Copy> converted = new IdentityHashMap<>(4);
     private final List<Object> arguments = new ArrayList<>();
     // Only cycles need a container while its elements are still being converted.
-    private final Map<Object, PendingContainer> pending = new IdentityHashMap<>(2);
-    private final Map<Object, Object> recursiveTuples = new IdentityHashMap<>(2);
+    private final IdentityHashMap<Object, PendingContainer> pending = new IdentityHashMap<>(2);
+    private final IdentityHashMap<Object, Object> recursiveTuples = new IdentityHashMap<>(2);
     private int remaining = 100_000;
     private int deepest;
 
@@ -310,7 +311,7 @@ final class Execution {
       boolean outbound = transfer == Transfer.ARGUMENTS;
       Object value = outbound ? raw : host.fromHost(raw);
       if (value == null) return Values.NONE;
-      if (value == Values.NONE) return host.toHost(null, true);
+      if (Values.isNone(value)) return host.toHost(null, true);
       if (outbound && value instanceof Sequences.Range r) {
         return host.range(new StarlarkEngine.Range(r.start(), r.stop(), r.step()));
       }
@@ -603,7 +604,7 @@ final class Execution {
         () -> {
           Object missing = new Object();
           Object result = value.attributeOrMissing(name, missing);
-          return result == missing
+          return Values.identical(result, missing)
               ? fallback
               : new Conversion(node, Transfer.RESULT).copy(result, 0);
         });

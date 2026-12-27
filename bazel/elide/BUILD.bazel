@@ -1,0 +1,28 @@
+load("@rules_elide//elide/java:toolchain.bzl", "elide_java_toolchain")
+
+# JavaBuilder runs on the execution platform, which can differ from the
+# requested launcher platform (for example, a macOS client using Linux RBE).
+# Register the POSIX dispatcher only where the matching CLI is published.
+[elide_java_toolchain(
+    name = "java21_" + platform,
+    elide = "@elide_" + platform + "//:elide",
+    exec_compatible_with = constraints,
+    log_routes = True,
+    pass_system = True,
+    source_version = "21",
+    stock_error_prone = True,
+    target_version = "21",
+) for platform, constraints in {
+    "linux_amd64": [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    "linux_arm64": [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    "macos_arm64": [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+}.items()]

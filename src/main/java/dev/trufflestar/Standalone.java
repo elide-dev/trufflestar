@@ -52,7 +52,7 @@ final class Standalone {
     }
 
     private static List<?> sequence(Object value, String name, Node at) {
-      if (value == null || value == Values.NONE) return List.of();
+      if (value == null || Values.isNone(value)) return List.of();
       if (value instanceof List<?> || value instanceof Tuple || value instanceof Sequences.Range)
         return Values.iterable(value, at);
       throw new StarException("depset " + name + " must be a sequence or None", at);

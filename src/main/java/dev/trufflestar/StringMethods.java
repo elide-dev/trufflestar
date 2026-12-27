@@ -1,7 +1,6 @@
 package dev.trufflestar;
 
 import static dev.trufflestar.Sequences.iterable;
-import static dev.trufflestar.Values.NONE;
 import static dev.trufflestar.Values.checkSize;
 import static dev.trufflestar.Values.type;
 
@@ -181,49 +180,47 @@ final class StringMethods {
 
   static Object method(
       String s, String name, List<Object> args, Map<String, Object> kwargs, Node at) {
-    switch (name) {
-      case "format" -> {
-        return formatFields(s, args, kwargs, at);
-      }
+    return switch (name) {
+      case "format" -> formatFields(s, args, kwargs, at);
       case "strip", "lstrip", "rstrip" -> {
         var a = bind(name, args, kwargs, at, 0, List.of("chars"));
-        return strip(s, name, a[0]);
+        yield strip(s, name, a[0]);
       }
       case "split", "rsplit" -> {
         var a = bind(name, args, kwargs, at, 1, List.of("sep", "maxsplit"));
         String sep = (String) a[0];
         if (sep.isEmpty()) throw new StarException("Empty separator", at);
-        return split(s, sep, limit(a[1], "maxsplit", at), name.equals("rsplit"), at);
+        yield split(s, sep, limit(a[1], "maxsplit", at), name.equals("rsplit"), at);
       }
       case "splitlines" -> {
         var a = bind(name, args, kwargs, at, 0, List.of("keepends"));
-        return splitLines(s, Boolean.TRUE.equals(a[0]), at);
+        yield splitLines(s, Boolean.TRUE.equals(a[0]), at);
       }
       case "replace" -> {
         var a = bind(name, args, kwargs, at, 2, List.of("old", "new", "count"));
-        return replace(s, (String) a[0], (String) a[1], limit(a[2], "count", at), at);
+        yield replace(s, (String) a[0], (String) a[1], limit(a[2], "count", at), at);
       }
       case "startswith", "endswith", "find", "rfind", "index", "rindex", "count" -> {
         var a = bind(name, args, kwargs, at, 1, List.of("sub", "start", "end"));
         int start = bound(a[1], "start", 0, s.length(), at);
         int end = bound(a[2], "end", s.length(), s.length(), at);
-        return search(s.substring(start, Math.max(start, end)), start, name, a[0], at);
+        yield search(s.substring(start, Math.max(start, end)), start, name, a[0], at);
       }
       case "lower", "upper", "capitalize", "title" -> {
         bind(name, args, kwargs, at, 0, List.of());
         checkSize(s.length(), at);
-        return changeCase(s, name);
+        yield changeCase(s, name);
       }
       case "isalpha", "isalnum", "isdigit", "isspace", "isupper", "islower", "istitle" -> {
         bind(name, args, kwargs, at, 0, List.of());
-        return classify(s, name);
+        yield classify(s, name);
       }
       case "elems" -> {
         bind(name, args, kwargs, at, 0, List.of());
         checkSize(s.length(), at);
         var chars = new ArrayList<String>(s.length());
         for (int i = 0; i < s.length(); i++) chars.add(String.valueOf(s.charAt(i)));
-        return Collections.unmodifiableList(chars);
+        yield Collections.unmodifiableList(chars);
       }
       case "partition", "rpartition" -> {
         var a = bind(name, args, kwargs, at, 1, List.of("sep"));
@@ -231,8 +228,8 @@ final class StringMethods {
         if (sep.isEmpty()) throw new StarException("empty separator", at);
         boolean first = name.equals("partition");
         int pos = first ? s.indexOf(sep) : s.lastIndexOf(sep);
-        if (pos < 0) return new Tuple(first ? List.of(s, "", "") : List.of("", "", s));
-        return new Tuple(List.of(s.substring(0, pos), sep, s.substring(pos + sep.length())));
+        if (pos < 0) yield new Tuple(first ? List.of(s, "", "") : List.of("", "", s));
+        yield new Tuple(List.of(s.substring(0, pos), sep, s.substring(pos + sep.length())));
       }
       case "join" -> {
         var a = bind(name, args, kwargs, at, 1, List.of("elements"));
@@ -252,17 +249,17 @@ final class StringMethods {
           checkSize(result.length(), at);
           index++;
         }
-        return result.toString();
+        yield result.toString();
       }
       case "removeprefix", "removesuffix" -> {
         boolean prefix = name.equals("removeprefix");
         var a = bind(name, args, kwargs, at, 1, List.of(prefix ? "prefix" : "suffix"));
         String part = (String) a[0];
-        if (prefix) return s.startsWith(part) ? s.substring(part.length()) : s;
-        return s.endsWith(part) ? s.substring(0, s.length() - part.length()) : s;
+        if (prefix) yield s.startsWith(part) ? s.substring(part.length()) : s;
+        yield s.endsWith(part) ? s.substring(0, s.length() - part.length()) : s;
       }
       default -> throw new StarException("unsupported string method " + name, at);
-    }
+    };
   }
 
   private static boolean asciiLower(char c) {
@@ -420,8 +417,9 @@ final class StringMethods {
           case "keepends" -> value instanceof Boolean ? null : "bool";
           case "maxsplit", "count" -> value instanceof BigInteger ? null : "int";
           case "start", "end" ->
-              value == NONE || value instanceof BigInteger ? null : "int or NoneType";
-          case "chars" -> value == NONE || value instanceof String ? null : "string or NoneType";
+              Values.isNone(value) || value instanceof BigInteger ? null : "int or NoneType";
+          case "chars" ->
+              Values.isNone(value) || value instanceof String ? null : "string or NoneType";
           case "sub" ->
               value instanceof String || (name.endsWith("with") && value instanceof Tuple)
                   ? null
@@ -457,7 +455,7 @@ final class StringMethods {
   }
 
   private static int bound(Object value, String param, int fallback, int length, Node at) {
-    if (value == null || value == NONE) return fallback;
+    if (value == null || Values.isNone(value)) return fallback;
     int i = intArg(value, param, at);
     return i < 0 ? Math.max(0, i + length) : Math.min(length, i);
   }
@@ -589,7 +587,7 @@ final class StringMethods {
   }
 
   static String text(Object x, boolean repr, Node at) {
-    if (x == NONE) return "None";
+    if (Values.isNone(x)) return "None";
     if (x instanceof Boolean b) return b ? "True" : "False";
     if (x instanceof String s) return repr ? quote(s, at) : s;
     if (Values.container(x) || x instanceof Standalone.Depset) {

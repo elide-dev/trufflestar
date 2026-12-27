@@ -85,24 +85,24 @@ final class Subscripts {
     else if (receiver instanceof List<?> list) size = list.size();
     else throw new StarException("invalid slice operand: " + Values.type(receiver), at);
 
-    int step = stride == Values.NONE ? 1 : integer(stride, "slice step", at);
+    int step = Values.isNone(stride) ? 1 : integer(stride, "slice step", at);
     if (step == 0) throw new StarException("slice step cannot be zero", at);
 
     boolean reverse = step < 0;
     int least = reverse ? -1 : 0;
     int greatest = size + least;
     int first =
-        start == Values.NONE
+        Values.isNone(start)
             ? (reverse ? greatest : least)
             : clip(integer(start, "start index", at), size, least, greatest);
     int end =
-        stop == Values.NONE
+        Values.isNone(stop)
             ? (reverse ? least : greatest)
             : clip(integer(stop, "stop index", at), size, least, greatest);
     if (receiver instanceof Sequences.Range range) {
       // Bazel represents a sliced range with transformed endpoints, even when empty.
       if (reverse) {
-        if (stop != Values.NONE) {
+        if (!Values.isNone(stop)) {
           int index = integer(stop, "stop index", at);
           end = index < 0 ? Math.max(-1, index + size) : index;
         }
@@ -112,7 +112,7 @@ final class Subscripts {
       }
       long product = (long) step * range.step();
       if (product != (int) product) {
-        end = first + Integer.compare(end, first);
+        end = first + Long.signum((long) end - first);
         product = Math.clamp(product, Integer.MIN_VALUE, Integer.MAX_VALUE);
       }
       return Sequences.Range.of(

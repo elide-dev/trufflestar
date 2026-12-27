@@ -73,6 +73,8 @@ TRUFFLECHECK_ROOT = package_relative_label("//:trufflecheck").workspace_root
 # Promote the complete 0.2.0 rule set, including the two opt-in checks.
 TRUFFLECHECK_OPTS = [
     "-Werror",
+    # Generated Truffle DSL wrappers are owned by the annotation processor.
+    "-XepExcludedPaths:.*/(_javac|elide-javabuilder-gensrc[0-9]+)/.*",
     # The standalone host implements workspace I/O for guest code.
     "-XepOpt:Trufflecheck:restricted.hostservice.allow=dev.trufflestar.PackageHost",
     "-XepOpt:Trufflecheck:classinit.buildtime=" + (TRUFFLECHECK_ROOT + "/" if TRUFFLECHECK_ROOT else "") + TRUFFLECHECK_INIT,
