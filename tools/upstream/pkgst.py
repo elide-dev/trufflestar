@@ -56,6 +56,9 @@ def origin(args, directory):
     if caches != ["v1"]:
         return None
     repositories = {b for a, b in zip(argv, argv[1:]) if a == "--repository"}
+    # Closure Compiler also declares Google Maven. Leave its URLs and cache
+    # untouched and mirror only the accompanying Central repository.
+    repositories.discard("https://maven.google.com")
     return next(
         (host for host in CENTRAL if repositories == {f"https://{host}/maven2"}), None
     )

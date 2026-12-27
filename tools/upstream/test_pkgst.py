@@ -54,6 +54,9 @@ class PkgstTest(unittest.TestCase):
 
     def test_only_central_and_fresh_repository_local_caches(self):
         self.assertEqual(pkgst.origin(self.inputs, self.work), "repo1.maven.org")
+        closure = ["--repository", "https://maven.google.com", *self.fetch]
+        self.args.write_text(shlex.join(closure))
+        self.assertEqual(pkgst.origin(self.inputs, self.work), "repo1.maven.org")
         for args in (
             self.fetch[:-2],
             self.fetch[:-1] + ["shared"],
