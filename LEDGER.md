@@ -6,9 +6,17 @@ Run `tools/ledger plan` from the integration checkout. It prints up to six indep
 
 ## Next parallel batch
 
-Start with PERF-03. Use the [CodSpeed fixtures](tools/codspeed) to locate a native data operation worth accelerating. Add a decode-heavy fixture before trying [TruffleData Buffa](https://github.com/elide-dev/truffledata/tree/v0.29.0/protobuf-buffa). Buffa decodes protobuf, while the current command output path encodes it. Keep the existing Java writer as a control.
+Start PERF-03 with a disk-cache hit for an action producing a large directory tree. In Bazel 9.4.0, [DiskCacheClient.refreshActionResult](https://github.com/bazelbuild/bazel/blob/ae695b6c4615882b8eb53c87ee9f324028f11776/src/main/java/com/google/devtools/build/lib/remote/disk/DiskCacheClient.java#L205-L282) decodes an entire REAPI `Tree` to refresh the file digests in its root and children. Use [foreground server profiles](tools/codspeed#trufflecel-edits-and-server-profiles) to separate parsing from filesystem work. If parsing dominates, compare a build-time [TruffleData Buffa](https://github.com/elide-dev/truffledata/tree/v0.29.0/protobuf-buffa) projection against the original Java parser. Check truncated messages, unknown fields and cache misses. The command output path encodes protobuf and cannot exercise this decoder.
+
+For JSON encoding, profile long strings separately from the current short manifest keys. A candidate Myna cell could scan a bounded window of Latin-1 bytes for escapes and non-ASCII values. Compare it against the Java scan with short strings, escapes, Unicode and invalid byte sequences. The [existing decode path](integration/native/README.md#daemon-transport-and-serialization) already uses Myna on supported hosts.
 
 Gate each new crate by explicit build selection and the payload's OS, CPU and libc. Pin the crate graph and native archive digests. Check for overlapping Rust runtimes, allocators, panic handlers and simdutf symbols with Bemo and TruffleData. The [Cosmo launcher](tools/banda/cosmo) should still build without Cargo or any new Rust libraries. It can carry independently verified native payloads unchanged.
+
+### INSTR-01 Truffle instrumentation
+
+Make the standalone PEG nodes and Banda’s resolved nodes visible to Truffle instruments. Declare the language’s `@ProvidedTags`, support probes through `InstrumentableNode` and wrappers, and map executable guest constructs to `StandardTags` for roots, root bodies, statements, expressions, calls and variable reads and writes. Supply variable names, guest scopes and accurate source sections for BUILD files, loaded modules and generated expressions. Check how instruments attach to the resolved roots, which currently call `super(null)`, and how wrappers are built in the native overlay, which uses `-proc:none`.
+
+Use a small multi-file fixture with a loaded function, a loop, an untaken branch and a failing call. Verify line coverage, guest profile stacks and call sites, then exercise breakpoints, step into, over and out, and local inspection through the Debug Adapter Protocol (DAP) and Chrome DevTools Protocol (CDP). Include module reload and instrument detach. Record support on JVM and Native Image, verify output, errors and step counts against an uninstrumented run, and measure overhead with probes disabled and enabled.
 
 ## Worker contract
 
@@ -24,6 +32,7 @@ Gate each new crate by explicit build selection and the payload's OS, CPU and li
 | ID | State | Needs | Exclusive writes | Exit test | Proof |
 | --- | --- | --- | --- | --- | --- |
 | PERF-03 | open | CORE-04 | integration/native/rust integration/native/build-bazel tools/codspeed/workspace | Profile optional Rust acceleration for TruffleData and other measured bottlenecks. Verify parity and error handling with each crate on and off, build Cosmo without Cargo, and compare CodSpeed profiles, memory and binary size before enabling any default. | - |
+| INSTR-01 | open | AST-00 CORE-04 | StarLanguage.java Lowering.java Statement.java Expression.java Targets.java Comprehensions.java ResolvedProgram.java TruffleEvaluator.java FunctionCallNode.java tools/instruments | Tag both evaluator paths for Truffle instruments. Prove coverage, guest profiling and DAP/CDP debugging with the [instrumentation checks](#instr-01-truffle-instrumentation), including source locations, reloads and disabled overhead. | - |
 | CORE-01 | done | - | BazelSmoke.java | Frozen module calls, fields, interruption and locations match the installed Bazel server on the smoke inputs. | integration/bazel/BazelSmoke.java |
 | CORE-02 | done | - | tools/corpus | Every pinned Go and rules_mx input has a protected static decision. | tools/corpus/baseline.tsv |
 | CORE-03 | done | - | tools/fuzz | Seeded, bounded programs agree with starlark-go or report an individual replay. | tools/fuzz/Differential.java |
