@@ -245,6 +245,8 @@ def main():
     run("integration/native/check-project-options", binary)
     if VERSION == "9.4.0":
         run("integration/native/check-mcp", binary)
+        if not WINDOWS:
+            run("integration/native/tern/check-tern", binary)
     if args.static_jni or args.static_musl:
         run("integration/native/check-digests", binary)
     if not WINDOWS:

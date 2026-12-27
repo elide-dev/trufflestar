@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Check the native Tern launcher without installing Tern, Node or a plugin."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def check(binary, root):
+    # A plain invocation must reach the unmodified option parser. Stop it
+    # before extraction or server startup, even if dispatch regresses.
+    (root / "MODULE.bazel").touch()
+    marker = "--invalid_startup_option_for_tern_check"
+    (root / ".bazelrc").write_text(f"startup {marker}\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TERN_")}
+    env.update(HOME=str(root), USERPROFILE=str(root))
+    launcher = binary
+    if os.name != "nt":
+        # The plugin must get the actual absolute executable, even via an alias.
+        (root / "banda link").symlink_to(binary)
+        launcher = "./banda link"
+
+    def invoke(*args, code=0, tty="", **overrides):
+        streams = os.openpty() if tty else ()
+        try:
+            with subprocess.Popen(
+                [launcher, *args],
+                cwd=root,
+                env={**env, **overrides},
+                stdin=streams[1] if "i" in tty else subprocess.DEVNULL,
+                stdout=streams[1] if "o" in tty else subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ) as process:
+                try:
+                    stdout, stderr = process.communicate(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    raise
+        finally:
+            for fd in streams:
+                os.close(fd)
+        text = (stdout or "") + stderr
+        require(
+            process.returncode == code, f"{args} exited {process.returncode}: {text}"
+        )
+        return text, process.pid
+
+    for args in ((), ("status",), ("--help",)):
+        output, _ = invoke("tern", *args)
+        require("Usage: banda tern" in output, output)
+        if os.name != "nt":
+            require("tern plugin install ./bazel" in output, output)
+    for args in (("tern", "build"), ("install",), ("status", "build")):
+        output, _ = invoke("tern", *args, code=2)
+        require("Usage: banda tern" in output, output)
+    output, _ = invoke("tern", "build", "//...", code=2)
+    require(marker in output, output)
+    if os.name == "nt":
+        return
+
+    # Use a private interpreter as node. A PTY exercises the dispatch path
+    # even when this script itself runs under CI with redirected streams.
+    plugin = root / "fake plugin"
+    plugin.mkdir()
+    (plugin / "node").symlink_to(sys.executable)
+    script = plugin / "dispatch.mjs"
+    script.write_text(
+        "import json, os, sys\n"
+        "print(json.dumps([os.getpid(), *sys.argv]), file=sys.stderr)\n"
+        "sys.exit(23)\n"
+    )
+    env.update(PATH=str(plugin), TERN_BAZEL_ROOT=str(plugin))
+    output, _ = invoke("tern", "status")
+    require("plugin detected" in output, output)
+    for command in ("build", "test", "run", "query", "cquery"):
+        args = [command, "deps(//:x)", "--", "a b", "", "$(touch wrong)", "λ"]
+        output, pid = invoke("tern", *args, tty="io", code=23)
+        require(json.loads(output) == [pid, str(script), str(binary), *args], output)
+        require(not (root / "wrong").exists(), "Argument reached a shell")
+
+    for tty, overrides in (
+        ("i", {}),
+        ("o", {}),
+        ("io", {"TERN_TSP": "0"}),
+        ("io", {"TERN_BAZEL_ROOT": ""}),
+    ):
+        output, _ = invoke("tern", "query", "//...", tty=tty, code=2, **overrides)
+        require(marker in output, output)
+    output, _ = invoke("build", "//...", tty="io", code=2)
+    require(marker in output, output)
+    for path in ("fake plugin", str(root / "missing")):
+        output, _ = invoke("tern", "build", tty="io", code=36, TERN_BAZEL_ROOT=path)
+        require("TERN_BAZEL_ROOT" in output, output)
+    output, _ = invoke("tern", "build", tty="io", code=36, PATH=str(root))
+    require("Node.js" in output, output)
+    # execvp would fall back to a shell for this file with no interpreter.
+    invalid = root / "node"
+    invalid.write_text("exit 77\n")
+    invalid.chmod(0o755)
+    output, _ = invoke("tern", "build", tty="io", code=36, PATH=str(root))
+    require("cannot execute node" in output, output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="banda-tern-") as tmp:
+        check(args.binary.resolve(strict=True), Path(tmp).resolve())
+    print("Banda Tern launcher checks passed")

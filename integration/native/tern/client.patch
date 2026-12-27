@@ -1,0 +1,45 @@
+--- a/src/main/cpp/main.cc
++++ b/src/main/cpp/main.cc
+@@ -12,8 +12,10 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+
++#include <cstring>
+ #include <memory>
+
++#include "src/main/cpp/banda_tern.h"
+ #include "src/main/cpp/bazel_startup_options.h"
+ #include "src/main/cpp/blaze.h"
+ #include "src/main/cpp/blaze_util_platform.h"
+@@ -24,6 +26,12 @@
+
+ int main_impl(int argc, char **argv) {
+   uint64_t start_time = blaze::GetMillisecondsMonotonic();
++  if (argc > 1 && std::strcmp(argv[1], "tern") == 0) {
++    if (auto result = blaze::Tern(argc, argv)) return *result;
++    argv[1] = argv[0];
++    ++argv;
++    --argc;
++  }
+   // Technically, we're leaking memory below but it doesn't matter since the
+   // leak occurs only on program exit and no bespoke cleanup in dtors is
+   // needed.
+--- a/src/main/cpp/BUILD
++++ b/src/main/cpp/BUILD
+@@ -98,6 +98,8 @@
+     srcs = [
+         "banda_mcp.cc",
+         "banda_mcp.h",
++        "banda_tern.cc",
++        "banda_tern.h",
+         "blaze.cc",
+         "blaze.h",
+         "main.cc",
+@@ -139,6 +141,7 @@
+         ":workspace_layout",
+         "//src/main/cpp/util",
+         "//src/main/cpp/util:bazel_log_handler",
++        "//src/main/cpp/util:blaze_exit_code",
+         "//src/main/cpp/util:errors",
+         "//src/main/cpp/util:logging",
+         "//src/main/cpp/util:strings",
