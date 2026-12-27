@@ -8,6 +8,7 @@ import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.source.SourceSection;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -54,18 +55,22 @@ final class Comprehensions {
               key == null
                   ? new ListElement(source, lowering.expression(value))
                   : new DictEntry(lowering.expression(key), lowering.expression(value));
-          for (int i = generators.length - 1; i >= 0; i--) {
+          for (int i = generators.length - 1; i > 0; i--) {
             next = new Generator(source, iterables[i], bindings[i], filters[i], next);
           }
-          return new Comprehension(source, next, key != null);
+          var outer = new Generator(source, iterables[0], bindings[0], filters[0], next);
+          return new Comprehension(source, outer, key != null);
         });
   }
 
   private static final class Comprehension extends Expression {
-    @Child private Clause first;
+    // Bound speculative storage before the first step check. Large results grow incrementally.
+    private static final int MAX_PREALLOCATED = 4096;
+
+    @Child private Generator first;
     private final boolean dictionary;
 
-    Comprehension(SourceSection source, Clause first, boolean dictionary) {
+    Comprehension(SourceSection source, Generator first, boolean dictionary) {
       super(source);
       this.first = first;
       this.dictionary = dictionary;
@@ -79,8 +84,23 @@ final class Comprehensions {
         first.run(frame, state, entries);
         return finish(entries);
       }
+      Object value = first.iterable.execute(frame);
+      if (first.filters.length == 0
+          && first.next instanceof ListElement item
+          && value instanceof Sequences.Range range
+          && range.size() <= MAX_PREALLOCATED) {
+        // Exactly one result per step. Publish the backing array only after the last element.
+        Values.checkSize(range.size(), item);
+        var items = new Object[range.size()];
+        for (int i = 0; i < items.length; i++) {
+          state.step(first);
+          first.target.write(frame, range.element(i));
+          items[i] = item.element.execute(frame);
+        }
+        return finish(items);
+      }
       var items = newList();
-      first.run(frame, state, items);
+      first.run(frame, state, items, value);
       return Values.list(items);
     }
 
@@ -92,6 +112,11 @@ final class Comprehensions {
     @TruffleBoundary
     private static List<Object> newList() {
       return new ArrayList<>();
+    }
+
+    @TruffleBoundary
+    private static List<Object> finish(Object[] items) {
+      return Values.list(Arrays.asList(items));
     }
 
     @TruffleBoundary
@@ -137,7 +162,10 @@ final class Comprehensions {
 
     @Override
     void run(VirtualFrame frame, Execution state, Object result) {
-      Object value = iterable.execute(frame);
+      run(frame, state, result, iterable.execute(frame));
+    }
+
+    private void run(VirtualFrame frame, Execution state, Object result, Object value) {
       // Ranges are immutable. Avoid materializing the whole input before the first
       // step check, especially for large, filtered or interrupted comprehensions.
       if (value instanceof Sequences.Range range) {

@@ -887,6 +887,65 @@ public final class StarlarkEngineTest {
   }
 
   @Test
+  public void rangeComprehensionEvaluatesOnceAndKeepsMutableResults() throws Exception {
+    var host = new Host();
+    host.run(
+        """
+        def source(xs):
+            record("source")
+            return xs
+        def item(i):
+            record(str(i))
+            return str(i)
+        def collect(xs):
+            return [item(i) for i in source(xs)]
+        values = collect(range(5, -3, -2))
+        alias = values
+        values[0] = "first"
+        values.append("last")
+        record(alias)
+        record(collect(["other"]), collect(range(0)))
+        """);
+    assertEquals(
+        List.of(
+            List.of("source"),
+            List.of("5"),
+            List.of("3"),
+            List.of("1"),
+            List.of("-1"),
+            List.of(List.of("first", "3", "1", "-1", "last")),
+            List.of("source"),
+            List.of("other"),
+            List.of("source"),
+            List.of(List.of("other"), List.of())),
+        host.calls);
+  }
+
+  @Test
+  public void rangeComprehensionPreservesStepsAndFirstError() {
+    var host =
+        new Host() {
+          @Override
+          public long maxSteps() {
+            return 4;
+          }
+        };
+    for (String input : List.of("range(8)", "[0, 1, 2, 3, 4, 5, 6, 7]")) {
+      var error =
+          assertThrows(
+              EvaluationException.class, () -> host.run("record([1 // i for i in " + input + "])"));
+      assertTrue(error.getMessage(), error.getMessage().contains("integer division by zero"));
+      assertEquals(2, host.steps);
+      var budget =
+          assertThrows(
+              EvaluationException.class, () -> host.run("record([i for i in " + input + "])"));
+      assertTrue(budget.getMessage(), budget.getMessage().contains("step limit"));
+      assertEquals(5, host.steps);
+      assertTrue(host.calls.isEmpty());
+    }
+  }
+
+  @Test
   public void guestKeysRunOnceInInputOrderAndPreserveTies() throws Exception {
     var host = new Host();
     host.run(
