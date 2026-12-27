@@ -1,0 +1,82 @@
+name: Banda Bazel version qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      enabled:
+        description: Enable extra Bazel versions for this run only
+        type: boolean
+        default: false
+      line:
+        description: Bazel major (10 selects the pinned release candidate)
+        type: choice
+        default: all
+        options: [all, '7', '8', '9', '10']
+      scope:
+        description: Compare TruffleStar with stock on Linux AMD64 and optionally build Banda
+        type: choice
+        default: compare
+        options: [compare, linux-x86_64, linux-arm64, linux-x86_64-musl, all]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: >-
+      inputs.enabled && github.repository == 'elide-dev/trufflestar' &&
+      !github.event.repository.fork && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      plan: ${{ steps.matrix.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: matrix
+        env:
+          LINE: ${{ inputs.line }}
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          if [[ "$SCOPE" == compare ]]; then SCOPE=all; fi
+          plan=$(python3 integration/native/release_matrix.py plan --expanded --line "$LINE" --target "$SCOPE")
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+
+  compare:
+    if: inputs.enabled
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.plan.outputs.plan).versions }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare real packages, symlinks and evaluation errors with stock Bazel
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+          integration/native/prefetch-rules
+          python3 integration/native/release_matrix.py fetch "$RUNNER_TEMP" --version "$VERSION" --binary-only
+          export PATH="$RUNNER_TEMP/bootstrap:$RUNNER_TEMP/bin:$PATH"
+          trap 'bazel shutdown' EXIT
+          tools/check-packages --stock-bazel "$RUNNER_TEMP/bin/bazel"
+
+  native:
+    if: inputs.enabled && inputs.scope != 'compare'
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.plan).native }}
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      bazel_version: ${{ matrix.version }}
+      qualify_arm64: ${{ matrix.target == 'linux-arm64' }}
+      static_musl: ${{ matrix.target == 'linux-x86_64-musl' }}

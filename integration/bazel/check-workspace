@@ -345,7 +345,7 @@ def main():
         help="trusted Bazel checkout for the combined 24-package query",
     )
     options = parser.parse_args()
-    os.environ["USE_BAZEL_VERSION"] = (
+    os.environ["USE_BAZEL_VERSION"] = os.environ.get("BANDA_QUALIFY_BAZEL") or (
         (HERE.parents[1] / ".bazelversion").read_text().strip()
     )
     with tempfile.TemporaryDirectory(prefix="ts-workspace-") as temp:

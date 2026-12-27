@@ -127,11 +127,19 @@ def linker_options(jdk):
     return [f"-H:NativeLinkerOption=-fuse-ld={linker}"]
 
 
-def sources(work, fork):
+def sources(work, fork, *, strict=False):
     # Instrumented, heap-profile and final builds each get a private copy.
     source = fork / "src/main/java/net/starlark/java/lib/json/Json.java"
     patched = work / "Json.java"
     subprocess.run(
-        ["patch", "-o", patched, source, HERE / "json/starlark.patch"], check=True
+        [
+            "patch",
+            *(["-f", "-F", "0"] if strict else []),
+            "-o",
+            patched,
+            source,
+            HERE / "json/starlark.patch",
+        ],
+        check=True,
     )
     return [patched, HERE / "JsonBackend.java"]

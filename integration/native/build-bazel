@@ -22,7 +22,7 @@ import windows
 from client_build import compile_client, musl_helpers
 from metadata import supplement
 from protobuf import generate_run_response_plan
-from version import LABEL, VERSION
+from version import BOOTSTRAP, LABEL, PINS, VERSION, verify_file
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -31,22 +31,28 @@ BRIDGE = HERE.parent / "bazel"
 JAVA = Path("src/main/java/com/google/devtools/build/lib")
 WINDOWS = sys.platform == "win32"
 EXE = ".exe" if WINDOWS else ""
-# Avoid leaving a bootstrap server resident alongside the Windows image builder.
-BAZEL = ["bazel", "--batch"] if WINDOWS else ["bazel"]
+
+
+def bootstrap_command():
+    if VERSION != BOOTSTRAP:
+        path = os.environ.get("BANDA_BOOTSTRAP_BAZEL")
+        if not path or not Path(path).is_absolute():
+            sys.exit(f"Set BANDA_BOOTSTRAP_BAZEL to an absolute Bazel {BOOTSTRAP} path")
+        if (
+            subprocess.check_output([path, "--version"], text=True).strip()
+            != f"bazel {BOOTSTRAP}"
+        ):
+            sys.exit(f"Expected Bazel {BOOTSTRAP} to build TruffleStar")
+        return [path]
+    # Avoid leaving a server resident alongside the Windows image builder.
+    return ["bazel", "--batch"] if WINDOWS else ["bazel"]
 
 
 def run(*cmd, cwd=ROOT):
     subprocess.run(cmd, cwd=cwd, check=True)
 
 
-def bazel_path(command, *args):
-    result = subprocess.check_output(
-        [*BAZEL, command, "--config=local", *args], cwd=ROOT, text=True
-    )
-    return Path(result.strip())
-
-
-def extract(archive, fork, *, bemo=False):
+def extract(archive, fork, *, bemo=False, strict=False):
     fork.mkdir()
     run("tar", "-xzf", archive, "--strip-components=1", "-C", fork)
     for patch in (
@@ -67,15 +73,56 @@ def extract(archive, fork, *, bemo=False):
                 check=True,
             )
         else:
-            run("patch", "-p1", "-i", patch, cwd=fork)
+            run(
+                "patch",
+                "-p1",
+                *(["-f", "-F", "0"] if strict else []),
+                "-i",
+                patch,
+                cwd=fork,
+            )
+
+
+def target_install(work):
+    # A different major may reject the bootstrap workspace's rc and module.
+    # Ask the selected stock release for its own server in an empty workspace.
+    workspace = work / "stock"
+    workspace.mkdir()
+    (workspace / "MODULE.bazel").touch()
+    (workspace / "WORKSPACE").touch()
+    path = subprocess.check_output(
+        [
+            "bazel",
+            "--batch",
+            "--ignore_all_rc_files",
+            f"--output_base={work}/stock-out",
+            "info",
+            "install_base",
+        ],
+        cwd=workspace,
+        text=True,
+    )
+    return Path(path.strip())
 
 
 def dependencies(work, ee=False):
+    bootstrap = bootstrap_command()
+
+    def bazel_path(command, *args):
+        result = subprocess.check_output(
+            [*bootstrap, command, "--config=local", *args], cwd=ROOT, text=True
+        )
+        return Path(result.strip())
+
     target = "//:elide_ee_jdk" if ee else "//:elide_jdk"
     # The workspace status script is POSIX-only and unnecessary for these jars.
     extra = "--workspace_status_command=" if WINDOWS else target
-    run(*BAZEL, "build", "--config=local", "//:trufflestar", extra)
-    install = bazel_path("info", "install_base")
+    run(*bootstrap, "build", "--config=local", "//:trufflestar", extra)
+    install = (
+        bazel_path("info", "install_base")
+        if VERSION == BOOTSTRAP
+        else target_install(work)
+    )
     if (install / "build-label.txt").read_text().strip() != VERSION:
         sys.exit(f"Expected Bazel {VERSION} to supply the server classes")
     execution_root = bazel_path("info", "execution_root")
@@ -354,7 +401,7 @@ def collect_profile(work, binary, *, heap=False):
     from bench_sample import build_options, sample
 
     workspace = work / "pgo-workspace"
-    sample(workspace)
+    sample(workspace, version=VERSION)
     # Train the shipping workspace evaluator, including loaded macro invalidation.
     source = workspace / "app/BUILD.bazel"
     module = workspace / "app/defs.bzl"
@@ -371,7 +418,7 @@ def collect_profile(work, binary, *, heap=False):
             'srcs = ["greeting.cc"]', "srcs = greeting_sources()"
         )
     )
-    env, flags = build_options()
+    env, flags = build_options(version=VERSION)
     profile = work / ("blobs.txt" if heap else "server.iprof")
     runtime_option = "RecordHeapBlobProfile" if heap else "ProfilesDumpFile"
     startup = [
@@ -523,7 +570,12 @@ def main():
         "--bazel-archive",
         type=Path,
         required=True,
-        help="trusted single-root Bazel 9.4.0 source tarball",
+        help=f"trusted single-root Bazel {VERSION} source tarball",
+    )
+    parser.add_argument(
+        "--check-patches",
+        action="store_true",
+        help="check the selected native overlays without building or fetching dependencies",
     )
     parser.add_argument(
         "--output", type=Path, default=ROOT / ("dist/bazel-native" + EXE)
@@ -595,6 +647,32 @@ def main():
         help="strip binaries and export symbols, SBOM and Native Image build report (EE)",
     )
     args = parser.parse_args()
+    if args.check_patches or os.environ.get("BANDA_QUALIFY_BAZEL"):
+        verify_file(
+            args.bazel_archive,
+            PINS[VERSION]["source_sha256"],
+            f"Bazel {VERSION} sources",
+        )
+    if args.check_patches:
+        if WINDOWS:
+            parser.error("--check-patches needs a Unix patch utility")
+        with tempfile.TemporaryDirectory(prefix="banda-patches-") as tmp:
+            work = Path(tmp)
+            fork = work / "fork"
+            extract(
+                args.bazel_archive.resolve(),
+                fork,
+                bemo=bool(rpc.classifier(args.static_musl)),
+                strict=True,
+            )
+            if args.static_musl:
+                run(
+                    "patch", "-f", "-F", "0", "-p1", "-i", HERE / "musl.patch", cwd=fork
+                )
+            if json_backend.classifier(args.static_musl):
+                json_backend.sources(work, fork, strict=True)
+            print(f"Bazel {VERSION} overlays applied without fuzz")
+        return
     if args.experimental_g1:
         if not (args.pgo and args.profiling):
             parser.error("--experimental-g1 requires --pgo --profiling")

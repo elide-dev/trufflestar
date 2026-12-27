@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Use the mirror for both Bzlmod roots in the isolated CI home.
+set -euo pipefail
+mkdir -p "$RUNNER_TEMP/distdir"
+cd "$RUNNER_TEMP/distdir"
+for release in bazelbuild/6.6 bazel-contrib/6.7; do
+  version=${release#*/}
+  file="rules_jvm_external-$version.tar.gz"
+  curl -fsSL --retry 3 -o "$file" \
+    "https://mirror.bazel.build/github.com/${release%/*}/rules_jvm_external/releases/download/$version/$file"
+done
+sha256sum --check <<'EOF'
+3afe5195069bd379373528899c03a3072f568d33bd96fe037bd43b1f590535e7  rules_jvm_external-6.6.tar.gz
+a1e351607f04fed296ba33c4977d3fe2a615ed50df7896676b67aac993c53c18  rules_jvm_external-6.7.tar.gz
+EOF
+printf 'common --distdir=%s\n' "$PWD" > "$HOME/.bazelrc"

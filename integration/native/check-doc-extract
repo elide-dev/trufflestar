@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'cd / && rm -rf "$work"' EXIT
 mkdir "$work/workspace"
 cd "$work/workspace"
-echo 9.4.0 > .bazelversion
+echo "${BANDA_QUALIFY_BAZEL:-9.4.0}" > .bazelversion
 echo 'module(name = "doc_repro")' > MODULE.bazel
 cat > defs.bzl <<'BZL'
 """An example module."""

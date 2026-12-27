@@ -11,10 +11,10 @@ BUILTIN = "--host_jvm_args=-Dtrufflestar.workspace=false"
 SELECT = "--host_jvm_args=-Dtrufflestar.package=//app"
 
 
-def sample(workspace):
+def sample(workspace, *, version=VERSION):
     app = workspace / "app"
     app.mkdir(parents=True)
-    (workspace / ".bazelversion").write_text(VERSION + "\n")
+    (workspace / ".bazelversion").write_text(version + "\n")
     (workspace / "MODULE.bazel").write_text(
         'module(name = "hello")\nbazel_dep(name = "rules_cc", version = "0.2.17")\n'
     )
@@ -45,8 +45,8 @@ cc_binary(
     )
 
 
-def build_options():
-    env = dict(os.environ, USE_BAZEL_VERSION=VERSION)
+def build_options(*, version=VERSION):
+    env = dict(os.environ, USE_BAZEL_VERSION=version)
     flags = [
         "build",
         "//app:hello",

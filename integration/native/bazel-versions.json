@@ -1,0 +1,46 @@
+{
+  "7.7.3": {
+    "commit": "90ec89d47183f40dc9c320e4a53a3b5a4a52dc69",
+    "source_sha256": "2f5d3e169aecc73aaafead5a431dc0db2b5b665f11de58b5df6bb471555670bf",
+    "sha256": {
+      "linux-x86_64": "17d58f0c453926786a5aada8585b99b9c8ccd4a6faef3471af08515d78005135",
+      "linux-arm64": "255f6bf74f62c46cd9adc59bc08bd9d5eeb1cf2fd11db413aa343e948b7a5b0a",
+      "darwin-arm64": "c21cdf0b28eb653f5229e46532380e9239b3b8a1ae1a2060e02651f2ffc1dfef",
+      "darwin-x86_64": "8acf30539d15232491e7a16dcec9f1c3450b622e3fa7839af3c2c33587a37d78",
+      "windows-x86_64": "7cecba704e36ba31fa1b588f6cf226e5ff71a23d7054f3b6726cf7862080d2f8"
+    }
+  },
+  "8.9.0": {
+    "commit": "b8ba1a3e027f566d2b22b9a51d2f946cadc9830d",
+    "source_sha256": "78a38cadb5087f66b8768b3500f317591a28a649adaa4eae4fb749024c28e5d9",
+    "sha256": {
+      "linux-x86_64": "bc4b5efbaf8b1d85913fb0e6873e40e4d9b33244d30cbbbbcd1b7835d940f8fa",
+      "linux-arm64": "db09df9fffd29e739ec45f2ce1b6e9db8c763e86e0ca95f625863c5c1846194f",
+      "darwin-arm64": "ee8a797896720bbda590461ae4f9e6a20c2105eccfc6b8ca4274db0555a73ac5",
+      "darwin-x86_64": "6f4e6f478ab2b0de1b207eed8ad322b97ec8517efa2c8f4a757d7faa4baf723f",
+      "windows-x86_64": "cf2268e306a888ece92c7821de8db7602fd5651ce6ae827de475adb59d5e959e"
+    }
+  },
+  "9.4.0": {
+    "commit": "ae695b6c4615882b8eb53c87ee9f324028f11776",
+    "source_sha256": "0bd83cdc816029fc2fb999be1c1ffff4bc1efc819ea27e28839412231fb237b6",
+    "sha256": {
+      "linux-x86_64": "f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685",
+      "linux-arm64": "5d9b8944bccfe51e6de6926299f3f66a7032d02fd8c946a91caf9f3969ed18f1",
+      "darwin-arm64": "e5c965578ee480a1f1ada75f8679db1e32a1b1a6740a5c11100b8f9cbc803266",
+      "darwin-x86_64": "bb205ba00664e7630ff61d422b4a2370ac3ef7b27263cdd7f1293584a63f5bac",
+      "windows-x86_64": "eedf161b141e1ba74122030fc3e2887f704b27020b0a57af9374d85bc0f0240e"
+    }
+  },
+  "10.0.0rc5": {
+    "commit": "220b36d59e63de2472a7eb56fc42f5385eac6642",
+    "source_sha256": "fcae61ee0fc098ee7aae2b1d9b4d6e2f71e9eec3b511701790672587ec769ace",
+    "sha256": {
+      "linux-x86_64": "729e5ff42d8101b94acddd790f5e760aa09c37f3a730451422202d288ff3c4f4",
+      "linux-arm64": "ccebae3e3ca3a84b5ec32e2659ecf520d76c317d69e502f921e5652986b0bd72",
+      "darwin-arm64": "974b15980e4543814a284d0f33245b1ea3d9b476e8988198271b9bc707e47ac4",
+      "darwin-x86_64": "7631a4a8bcd6f29fecda9afd8a730364d751ea5788c44fb3c1cb39f591ddaf2f",
+      "windows-x86_64": "90bf463dc831ce1f7942ed167af98c90a8d707e24d65950da2dd1e2f7fb1fa78"
+    }
+  }
+}

@@ -29,7 +29,7 @@ For published Preview 6 sources, use [the tagged revision](https://github.com/el
 
 The [workspace backend](integration/bazel/TruffleEvaluator.java) lowers Bazel's resolved syntax into Truffle nodes. Skyframe owns dependency discovery and invalidation. Bazel supplies function frames, primitive operations, builtins, module identity and freezing. The standalone interpreter and exact-package mode use the separate PEG frontend. Results for one frontend do not establish coverage of the other.
 
-The [platform matrix](integration/native/platforms/README.md) tracks native builds for all six host combinations. The experimental [Banda Cosmo bundle](tools/banda/cosmo) carries the three available Preview 6 executables offline. TruffleStar itself ships as a library. Its CLI is for development and measurement.
+The [platform matrix](integration/native/platforms/README.md) tracks native builds for all six host combinations and [CPU requirements](integration/native/platforms/README.md#cpu-targets). The optional [Bazel 7 through 10 RC checks](integration/native/platforms/README.md#bazel-version-qualification) are disabled by default. The experimental [Banda Cosmo bundle](tools/banda/cosmo) carries the three available Preview 6 executables offline. TruffleStar itself ships as a library. Its CLI is for development and measurement.
 
 ### Build Banda from source
 

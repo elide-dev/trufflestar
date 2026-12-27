@@ -12,6 +12,69 @@ A cross-compiled client alone cannot qualify a host. Run the packaged executable
 
 These are distribution targets for Banda. TruffleStar's standalone CLI is a development tool. [Elide .17 SDKs](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) determine which Native Image builds can run on each host. The [Cosmo experiment](../../../tools/banda/cosmo) packages the three available macOS and Linux glibc applications. It does not change a Linux server into a Darwin or Windows executable. A six-host bundle requires each native payload and a successful test on each host. The builder rejects an incomplete manifest with `--require-all`.
 
+## Bazel version qualification
+
+**Disabled by default.** [Bazel version qualification](../../../.github/workflows/bazel-versions.yml) accepts manual runs on trusted main with `enabled=true`. Pushes, schedules and normal benchmark runs use the [workspace pin](../../../.bazelversion). The [source and executable checksums](../bazel-versions.json) include one release per major. Qualification never creates a tag, publishes a binary or feeds the hardware benchmark jobs.
+
+| Upstream Bazel | Role | Native overlay status |
+| --- | --- | --- |
+| [7.7.3](https://github.com/bazelbuild/bazel/releases/tag/7.7.3) | Backward compatibility | Needs a port of the evaluator, client and server patches. The JSON API and project options also differ. |
+| [8.9.0](https://github.com/bazelbuild/bazel/releases/tag/8.9.0) | Backward compatibility | Needs patch updates. Symlink reuse depends on an unavailable raw link API. |
+| [9.4.0](https://github.com/bazelbuild/bazel/releases/tag/9.4.0) | Current release and bootstrap | Current overlays apply without fuzz. |
+| [10.0.0rc5](https://github.com/bazelbuild/bazel/releases/tag/10.0.0rc5) | Forward compatibility | Needs patch updates, including the split gRPC server and the macOS filesystem watcher. |
+
+Inspect the plan locally without downloading anything or starting CI.
+
+```sh
+python3 integration/native/release_matrix.py plan
+python3 integration/native/release_matrix.py plan --expanded
+python3 integration/native/release_matrix.py plan --expanded --line 10 --target linux-arm64
+```
+
+The default dispatch scope, `compare`, checks TruffleStar against each stock executable on Linux AMD64. It compares filegroup labels and sources in the catalog and package examples, follows symlinks and checks cycle and subpackage errors. The stock queries run in disposable workspaces. This test can pass before the corresponding Banda port exists.
+
+To qualify a single version or the full Linux matrix, choose one of these manual dispatches after the workflow is on main.
+
+```sh
+# Compare only, across all four pins.
+gh workflow run bazel-versions.yml --ref main -f enabled=true
+# Compare and build just the 9.x control on glibc AMD64.
+gh workflow run bazel-versions.yml --ref main -f enabled=true -f line=9 -f scope=linux-x86_64
+# Four comparisons and twelve native jobs, at most two native jobs at once.
+gh workflow run bazel-versions.yml --ref main -f enabled=true -f line=all -f scope=all
+```
+
+Each native job verifies the chosen source and stock binary, then checks the patches before downloading LLVM. If a patch fails, that job stops and the other versions continue. **Expect failures for the three unported versions.** The [Linux builder](../../../.github/workflows/build-linux.yml) uses 9.4.0 to compile TruffleStar. The selected release supplies the Bazel sources, server JAR, client build, training commands and stock reference. A successful job must pass the optimized EE build with fresh PGO, ThinLTO, package checks, rules_python and documentation extraction. Its seven-day artifact starts with `qualify-banda-<version>-`. Inspect the matching checksums, symbols, SBOM and report before considering a release.
+
+For a local macOS ARM64 or Linux overlay check, use a fresh directory and the exact pin. This checks the current host's patch set only. Add `--static-musl` for the Linux AMD64 static variant.
+
+```sh
+work=$(mktemp -d)
+version=9.4.0
+python3 integration/native/release_matrix.py fetch "$work" --version "$version"
+BANDA_QUALIFY_BAZEL="$version" integration/native/build-bazel \
+  --bazel-archive "$work/bazel.tar.gz" --check-patches
+```
+
+For a full local build, put `$work/bin` first on `PATH`, export `BANDA_QUALIFY_BAZEL="$version"` and set `BANDA_BOOTSTRAP_BAZEL="$work/bootstrap/bazel"` when the version differs from the workspace pin. Follow the [optimized build](../README.md#optimized-build) using that same archive. Keep each version's outputs separate.
+
+## CPU targets
+
+[The shared CPU settings](../cpu.py) apply to the server, both PGO stages, the client, musl JNI and Zstandard, and the native profiling tools. They never use the builder's native CPU as a release target. The Elide LLVM check verifies the C and C++ feature macros before building.
+
+| Host | Native Image | Native compiler |
+| --- | --- | --- |
+| Linux AMD64, glibc and musl | Haswell | x86-64-v3 with AES and PCLMUL, tuned for Haswell |
+| Linux ARM64 | Armv8.1-A with AES and SHA2 | Armv8-A with CRC, LSE and crypto |
+| macOS ARM64 | Apple M1 | Apple M1 |
+| Windows AMD64, experimental | Haswell | MSVC `/arch:AVX2` |
+
+On x86-64 the Native Image baseline requires AVX2, AES and carry-less multiplication. The compiler may use AVX-512F and AVX-512BW in eligible intrinsics after runtime checks. Bemo and TruffleData also carry specialized native routines with their own runtime checks. The JIT can use additional host features. The pinned SDK has no corresponding ARM64 runtime checks for ahead-of-time code.
+
+**Prebuilt code can raise the minimum.** ThinLTO preserves target attributes on imported functions. Elide's Linux ARM64 libraries target `armv8.2-a+crypto+crc+dotprod`. Use that hardware level for the optimized Linux ARM64 distribution. Stock Bazel supplies embedded tools and JNI libraries outside the static musl rebuild. The Cosmo launcher keeps its portable startup code and selects a separately built payload.
+
+For release qualification, exercise the same x86-64 binary on a Haswell-class host without AVX-512 and on a host with AVX-512F and BW. Record CPU features and hashes with each result. Check the full package, daemon edits and a Tier 2 guest compilation on each host before comparing latency or instruction counts.
+
 ## macOS ARM64
 
 The published Preview 6 server declares macOS 26 as its minimum. For the [Preview 7 candidate on Elide .17](../results/instructions/stock17.json), the launcher, embedded server, profiler library and helper tools all declare macOS 11.0 for ARM64 in `LC_BUILD_VERSION`. The package tests ran on macOS 26.6.2. Run the same tests on older systems before claiming support there. A deployment target alone cannot establish that every required API is available.
