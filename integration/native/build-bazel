@@ -64,6 +64,11 @@ def extract(archive, fork, *, bemo=False, strict=False):
         HERE / "server.patch",
         HERE / "project-options.patch",
         *(
+            [HERE / "darwin-scan.patch"]
+            if TUNE_SKYFRAME_AND_CACHE and not WINDOWS
+            else []
+        ),
+        *(
             [HERE / "filesystem.patch", HERE / "disk-cache.patch"]
             if TUNE_SKYFRAME_AND_CACHE
             else []
@@ -261,6 +266,8 @@ def compile_server(
     sources = (
         [HERE / "MuslBazel.java", lib / "jni/JniLoader.java"] if static_musl else []
     )
+    if TUNE_SKYFRAME_AND_CACHE and not WINDOWS:
+        sources.append(lib / "skyframe/LocalDiffAwareness.java")
     if TUNE_SKYFRAME_AND_CACHE:
         sources.extend(
             [

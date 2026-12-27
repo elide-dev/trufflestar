@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 
-def check(binary, root, require_watcher):
+def check(binary, root, require_watcher, require_scan, cycles):
     workspace = root / "workspace"
     workspace.mkdir()
     (workspace / "MODULE.bazel").write_text('module(name = "filesystem_probe")\n')
@@ -106,12 +106,15 @@ probe = rule(implementation = _emit, attrs = {
         # The first view establishes the baseline. Exercise successive views,
         # including an atomic replacement of a loaded file and a symlink.
         second = data / "b.txt"
-        first.rename(second)
-        build("1|v1|A|b.txt", "--watchfs", "--experimental_fsvc_threads=auto")
-        first.touch()
-        build("1|v1|A|a.txt,b.txt", "--watchfs")
-        second.unlink()
-        build("1|v1|A|a.txt", "--watchfs")
+        # Never sleep or retry a stale result. A completed local edit must be
+        # visible to the very next client, even before a watcher batch expires.
+        for _ in range(cycles):
+            first.rename(second)
+            build("1|v1|A|b.txt", "--watchfs", "--experimental_fsvc_threads=auto")
+            first.touch()
+            build("1|v1|A|a.txt,b.txt", "--watchfs")
+            second.unlink()
+            build("1|v1|A|a.txt", "--watchfs")
         new = workspace / "new"
         new.write_text(module.read_text().replace("v1|", "v2|"))
         new.replace(module)
@@ -123,23 +126,49 @@ probe = rule(implementation = _emit, attrs = {
         build("2|v2|B|a.txt", "--watchfs")
         first.unlink()
         log = build("2|v2|B|", "--nowatchfs", "--experimental_fsvc_threads=HOST_CPUS")
-        active = "Switched off --watchfs" in log
-        if require_watcher and not active:
-            raise SystemExit(f"No active watcher to switch off\n{log}")
         (workspace / "two").write_text("3|@value@")
         build("3|v2|B|")
-        mode = "watcher and scan fallback" if active else "scans only"
-        print(f"Verified incremental builds in one daemon ({mode})")
     finally:
         run("shutdown")
+    # A failed native stream can also give the switch-off warning. Require
+    # a real sequential view containing a changed path in the daemon log.
+    switched = "Switched off --watchfs" in log
+    watched = scanned = sequential = False
+    if (output / "java.log").exists():
+        with (output / "java.log").open(errors="replace") as events:
+            for line in events:
+                sequential |= "SequentialView[" in line
+                watched |= "modifiedAbsolutePaths=" in line and "/data/b.txt" in line
+                scanned |= "About to scan skyframe graph" in line
+    active = switched and watched
+    full_scan = scanned and not sequential and not switched
+    if require_watcher and not active:
+        raise SystemExit(f"Missing active watcher or scan fallback\n{log}")
+    if require_scan and not full_scan:
+        raise SystemExit(f"Missing full scan or unexpected watcher activity\n{log}")
+    mode = "watcher unconfirmed"
+    if active:
+        mode = "watcher and scan fallback"
+    elif full_scan:
+        mode = "full scans"
+    print(f"Verified {cycles} edit cycles in one daemon ({mode})")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--require-watcher", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--require-watcher", action="store_true")
+    modes.add_argument("--require-scan", action="store_true")
+    parser.add_argument("--cycles", type=int, default=3)
     args = parser.parse_args()
+    if args.cycles < 1:
+        parser.error("--cycles must be positive")
     with tempfile.TemporaryDirectory(prefix="banda-filesystem-") as tmp:
         check(
-            args.binary.resolve(strict=True), Path(tmp).resolve(), args.require_watcher
+            args.binary.resolve(strict=True),
+            Path(tmp).resolve(),
+            args.require_watcher,
+            args.require_scan,
+            args.cycles,
         )

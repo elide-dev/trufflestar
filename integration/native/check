@@ -193,7 +193,11 @@ def main():
     if not WINDOWS:
         run("integration/native/check-installation", binary)
         if VERSION == "9.4.0":
-            run("integration/native/check-filesystem", binary)
+            run(
+                "integration/native/check-filesystem",
+                binary,
+                *(["--require-scan"] if sys.platform == "darwin" else []),
+            )
         run("integration/native/check-symlinks", "--expect-reuse", binary)
         # These fixtures require an executable shell script and a POSIX sandbox.
         run("integration/native/check-arguments", binary)
