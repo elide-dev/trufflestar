@@ -1,5 +1,7 @@
 # Profiling TruffleStar and Banda
 
+See the [Preview 7 results](../../integration/native/results/evaluator.md) for measured function calls, unchanged builds and real project edits.
+
 The [standalone workloads](../../codspeed.yml) time a fresh evaluator process.
 The [Banda runner](banda) measures a native Bazel invocation, including its
 client. They exercise different Starlark implementations. Use the
@@ -31,7 +33,10 @@ sample includes startup, reading files, parsing, evaluation and printing.
 | --- | --- | --- |
 | catalog | Loads, globbing and filegroups | Four exact filegroups |
 | comprehensions | 4,000 lists of 100 items each | Sum of last elements is 8,394,000 |
+| function calls | 50,000 calls to a single guest function | Sum is 1,250,025,000 |
 | artifact index | 3,000 dictionary writes, key sort and lookup | 3,000 paths and final value 999 |
+
+The [call node](../../src/main/java/dev/trufflestar/FunctionCallNode.java) caches up to three call targets by identity. It passes the current closure frame and fresh argument slots on every invocation. Other targets use indirect dispatch. The [caller](../../src/main/java/dev/trufflestar/Expression.java) exposes immutable argument names through `@CompilationFinal` and skips general binding when every parameter is supplied positionally. A polyglot `@HostAccess.Optimized` interface would apply to repeated Java calls through `Value.as(Interface.class)`. This workload calls guest functions directly.
 
 On macOS ARM64 the [paired CodSpeed runs](https://app.codspeed.io/elide-dev/trufflestar/runs/compare/6b3043c6a31980a71c7188ea..6b3044124d874160c9dd156e)
 measured **201.3 ms to 14.3 ms** for the artifact index. The profile led from
@@ -48,7 +53,7 @@ inconclusive. The linked repeat ran after compilation. The range test also
 checks that a guest step limit can interrupt a comprehension over 2,147,483,647
 elements without materializing the input first.
 
-The [workflow](../../.github/workflows/codspeed.yml) runs the three cases
+The [workflow](../../.github/workflows/codspeed.yml) runs the four cases
 on trusted main pushes and manual dispatch. It uses OIDC and enables the
 walltime profiler. Keep runner versions and fixture inputs fixed across a pair.
 
@@ -91,11 +96,29 @@ the executable directly from a fixed working directory.
   [daemon tracing](../../integration/native/README.md#diagnose-unchanged-builds)
   for that. The fixture overlaps with PGO training.
 
+### TruffleCEL edits and server profiles
+
+Fetch the same [held-out project](../bench_project.py) used for release comparisons. Use Python 3.12 or later for safe tar extraction. The harness verifies the archive digest and checks TruffleStar execution in a separate traced daemon. It checks the initial output against a pinned digest for all 28 CI paths, then verifies both edit markers, the path list and the daemon PID after each build. Use an unprotected Bash on macOS.
+
+```sh
+curl -fL https://codeload.github.com/elide-dev/trufflecel/tar.gz/b2d861b04420fa6640a98fe9a3390358fb4d76a7 -o dist/heldout.tar.gz
+tools/codspeed/banda --project dist/heldout.tar.gz --check-only
+tools/codspeed/banda --project dist/heldout.tar.gz -- --skip-upload
+tools/codspeed/banda --project dist/heldout.tar.gz --profile-server -- --skip-upload
+```
+
+The first measured run keeps one server warm. It times unchanged builds, edits to BUILD.bazel and edits to a loaded .bzl module separately. Each sample includes a shell, any edit, the native client, the server response and output validation. Setup primes the module lock, then the measured commands block downloads.
+
+Use `--profile-server` to see both sides of the RPC in a single process tree. Each sample starts a foreground server with `exec-server`, builds once, repeats the three phases four times, then shuts down. These cycle times include startup and shutdown. Use the separate warm cases to compare per-build latency. Summed thread samples include idle waits and can exceed elapsed time.
+
+### CI
+
 For Linux AMD64 CI, dispatch [Native Bazel benchmarks](../../.github/workflows/benchmarks.yml)
 on trusted main with `profile_banda` selected alone. The build job creates
 a dedicated PGO executable with symbols and an isolated JSON benchmark.
 A separate hosted job verifies both checksums, validates ten batch cases
-and five isolated JSON cases, and uploads profiles via OIDC.
+and five isolated JSON cases, and uploads profiles via OIDC. Select both
+`profile_banda` and `held_out` to profile the foreground TruffleCEL cycle instead.
 The profiling artifact expires after one day. This path skips both the
 release bundle and the hardware benchmark report. Warm profiling remains
 a local command.

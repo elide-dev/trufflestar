@@ -21,7 +21,7 @@ This checkout builds [**Preview 7 in development**](CHANGELOG.md). For published
 
 | Startup property | Scope |
 | --- | --- |
-| `--host_jvm_args=-Dtrufflestar.workspace=true` | BUILD, BUILD.bazel, .bzl and MODULE.bazel, including external repositories |
+| `--host_jvm_args=-Dtrufflestar.workspace=true` | All resolved Starlark programs, including external repositories, REPO.bazel and cquery formatters |
 | `--host_jvm_args=-Dtrufflestar.bzl=true` | Loaded .bzl modules and their functions, including analysis and repository callbacks |
 | `--host_jvm_args=-Dtrufflestar.package=//examples/catalog` | One exact BUILD package using the GraalPython-derived parser |
 
