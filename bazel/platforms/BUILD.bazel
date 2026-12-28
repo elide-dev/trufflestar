@@ -5,7 +5,7 @@ constraint_value(
     constraint_setting = ":executor",
 )
 
-# Default compute supplies the action image. Toolchains are declared inputs.
+# The self-hosted OCI executor supplies the action image. Toolchains are declared inputs.
 platform(
     name = "rbe_linux_amd64",
     constraint_values = [
@@ -19,6 +19,7 @@ platform(
         "EstimatedMemory": "6GB",
         "OSFamily": "Linux",
         "network": "off",
+        "workload-isolation-type": "oci",
     },
     visibility = ["//visibility:public"],
 )
