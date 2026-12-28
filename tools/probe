@@ -4,5 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bazel build --config=host //:parser_probe
 go_dir=$(go -C tools/oracle list -f '{{.Module.Dir}}' go.starlark.net/syntax)
-mx_dir="$(bazel info output_base)/external/+http_archive+rules_mx"
+# The Go oracle walks the entire archive. Bazel's external directory may
+# contain only the files it has read from the remote repository cache.
+vendor_dir=$(mktemp -d)
+trap 'rm -rf -- "$vendor_dir"' EXIT
+bazel vendor --repo=@rules_mx --vendor_dir="$vendor_dir" >&2
+mx_dir="$vendor_dir/+http_archive+rules_mx"
 go -C tools/oracle run ./corpus "$go_dir" "$mx_dir" | bazel-bin/parser_probe "$@"
