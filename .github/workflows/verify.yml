@@ -58,6 +58,9 @@ jobs:
           if [[ -n "$BUILDBUDDY_API_KEY" ]]; then
             printf 'common --remote_header=x-buildbuddy-api-key=%s\ncommon --config=remote\ncommon --config=ci\n' \
               "$BUILDBUDDY_API_KEY" > user.bazelrc
+            # Refresh the extracted JDK before tests without executing build actions.
+            env -u BUILDBUDDY_API_KEY bazel build --nobuild --remote_upload_local_results \
+              @@rules_java++toolchains+remotejdk25_linux//:BUILD.bazel
           else
             printf 'common --config=local\n' > user.bazelrc
           fi
