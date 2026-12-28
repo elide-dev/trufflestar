@@ -11,7 +11,7 @@ The [ledger](../LEDGER.md) is the work queue. The planner prints commands and le
 
 ## BuildBuddy
 
-The [remote configuration](../.bazelrc) targets Linux x86-64 on BuildBuddy's default compute. Both the main and [consumer](../integration/consumer/.bazelrc) workspaces use the same settings. The cache namespace `elide-dev/trufflestar/v1` is shared across branches and worktrees. Every checkout has its own Bazel output base. Avoid adding per-branch stamps or a second disk cache. The remote profile allows up to 32 concurrent actions per client and never retries failed actions locally.
+The [remote configuration](../.bazelrc) targets Linux x86-64 on BuildBuddy's self-hosted `bb-native-standard` pool. Both the main and [consumer](../integration/consumer/.bazelrc) workspaces use the same settings. The cache namespace `elide-dev/trufflestar/v1` is shared across branches and worktrees. Every checkout has its own Bazel output base. Avoid adding per-branch stamps or a second disk cache. The remote profile allows up to 32 concurrent actions per client and never retries failed actions locally.
 
 The [Bazelisk launcher](bazel) selects `--config=remote` when it finds a `common --remote_header=x-buildbuddy-api-key=…` line in `~/.bazelrc`. An ignored `user.bazelrc` in the checkout takes precedence. Unconfigured checkouts stay local. To select a profile explicitly, put `common --config=local` or `common --config=remote` in `user.bazelrc`. Direct Bazel invocations skip the Bazelisk launcher and need explicit selection for remote execution.
 

@@ -34,10 +34,14 @@ common:buildbuddy --remote_download_outputs=minimal
 common:buildbuddy --noremote_upload_local_results
 common:buildbuddy --remote_timeout=180s
 
-# Let BuildBuddy route requests to default compute. Keep both the target and
-# execution platform stable for Java compilation and tests on every client.
+# Keep the target and execution platform stable for Java compilation and tests on every client.
 common:remote --config=buildbuddy
-common:remote --remote_executor=grpcs://remote.buildbuddy.io
+# Request the action pool explicitly, independent of the BuildBuddy organization default.
+common:remote --remote_executor=grpcs://rbe.elide.dev
+# Apply after the RBE profile to bypass the gateway while keeping self-hosted execution.
+common:bb-direct --remote_executor=grpcs://remote.buildbuddy.io
+common:remote --remote_exec_header=x-buildbuddy-platform.use-self-hosted-executors=true
+common:remote --remote_exec_header=x-buildbuddy-platform.Pool=bb-native-standard
 common:remote --platforms=@trufflestar//bazel/platforms:rbe_linux_amd64
 common:remote --host_platform=@trufflestar//bazel/platforms:rbe_linux_amd64
 common:remote --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
