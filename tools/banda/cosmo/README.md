@@ -49,6 +49,21 @@ An unbundled target fails without downloading anything or running stock Bazel.
 The Linux selection requires glibc. For musl, use the separate x86-64 musl
 binary directly.
 
+## Preview 10 launch results
+
+[All three runners](https://github.com/elide-dev/trufflestar/actions/runs/52749763553)
+ran the published bundle directly from Bash and verified that installation
+produced the exact native release bytes. The first three columns show median
+repeat query times on a warm server across six rounds. The last column
+shows the median installation time. Direct invocation extracts the native
+payload on every command.
+
+| Runner and samples | Native download | Direct APE | Installed copy | Installation |
+| --- | ---: | ---: | ---: | ---: |
+| [Apple silicon](results/preview-10/darwin-arm64.json) | 33.2 ms | 436.9 ms | 35.0 ms | 438.7 ms |
+| [Linux x86-64](results/preview-10/linux-x86_64.json) | 13.7 ms | 330.5 ms | 13.3 ms | 315.7 ms |
+| [Linux ARM64](results/preview-10/linux-arm64.json) | 13.1 ms | 301.6 ms | 12.5 ms | 285.9 ms |
+
 ## Preview 9 launch results
 
 [The same Preview 9 file](https://github.com/elide-dev/trufflestar/actions/runs/52672513072)
