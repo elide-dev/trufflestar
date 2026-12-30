@@ -15,6 +15,7 @@ Download the file into a fresh directory and run the following there.
 (
   set -eu
   echo 'eb58ca4a828a37b5637914eedaafb7d5db79735c679e400001bf2274747a5f1e  banda.com' | shasum -a 256 -c -
+  chmod +x ./banda.com
   /bin/sh ./banda.com --banda-install "$PWD/banda"
   ./banda --version
 )
@@ -148,7 +149,7 @@ of the six targets. Preview 9 includes three of those six payloads.
 Use an executable, root-owned sticky `/tmp` for the Unix bootstrap. It uses
 `/bin/sh`, `/usr/bin/uname`, `/usr/bin/mktemp`, and `dd`, `chmod`, `rm` and
 `rmdir` in `/bin`. Preserve the bundle's execute bit when transferring it.
-Explicit shell invocation also works without an APE kernel handler.
+The loader needs execute permission even when launched through `/bin/sh`.
 
 ```sh
 chmod +x dist/cosmo-preview-9/banda.com
