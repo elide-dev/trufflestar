@@ -78,7 +78,7 @@ In the JSON, `native` is the candidate and `baseline-1` or `baseline` is Preview
 
 Run from the TruffleStar root on an otherwise idle machine. Install Bazelisk as `bazel` with upstream Bazel 9.4.0, Go 1.25+, Python 3.12+, Xcode on macOS or the host C/C++ toolchain on Linux. Keep a separate copy of the [published Preview 6 binary](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.6) at `dist/preview6`. Check its digest before running it. The stock launcher and Banda must resolve to different files.
 
-Follow the [source archive instructions](../../../README.md#build-banda-from-source) and set `ELIDE_TOOLCHAIN` to the extracted Elide LLVM 2026.12.5 prefix. Use the matching platform. This run used the Apple silicon Clang 23.1.8 and LLD binaries with Xcode's SDK. The builder applies code PGO, advanced obfuscation and constant blinding. The optional heap profiling pass was off.
+Follow the [source archive instructions](../../../docs/how-it-works.md#build-banda-from-source) and set `ELIDE_TOOLCHAIN` to the extracted Elide LLVM 2026.12.5 prefix. Use the matching platform. This run used the Apple silicon Clang 23.1.8 and LLD binaries with Xcode's SDK. The builder applies code PGO, advanced obfuscation and constant blinding. The optional heap profiling pass was off.
 
 ```sh
 integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \

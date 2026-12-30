@@ -13,15 +13,14 @@ compiles the Java server ahead of time with Native Image. The
 [release build](../integration/native/README.md#optimized-build) profiles an
 instrumented server through builds, queries and edits, then uses that profile
 to compile the final executable. The server starts without HotSpot and retains
-Shenandoah garbage collection, virtual threads and a Graal compiler for Starlark.
+Shenandoah garbage collection and virtual threads.
 Individual build actions can still require a JDK.
 
 **When a workspace loads**, Bazel parses and resolves Starlark. After Bazel
 binds a function’s arguments, a [small change to `StarlarkFunction`](../integration/bazel/resolved.patch)
 hands the frame and resolved body to [TruffleStar](../integration/bazel/TruffleEvaluator.java).
 TruffleStar executes every Starlark body in Preview 9 using Bazel’s own values
-and host APIs. Truffle initially interprets the nodes and compiles hot functions
-to machine code. Skyframe can reuse a loaded package without running its macros again.
+and host APIs. Skyframe can reuse a loaded package without running its macros again.
 When an edit changes a resolved function, its new identity selects a
 [new call target](../integration/bazel/README.md#workspace-execution).
 

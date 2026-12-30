@@ -68,7 +68,7 @@ The [expression nodes](TruffleEvaluator.java) count logical steps before executi
 
 For a self-extracting Bazel with a Native Image server, follow the [native guide](../native/README.md). The commands here build the C++ client with a JVM server and a reduced Elide JDK.
 
-Use the [pinned archive and checksum](../../README.md#try-it-inside-bazel). The build script expects the trusted source tarball with a single root directory. It stages the adapter, applies the integration patches, runs the adapter smoke test, builds `//src:bazel` and verifies the resulting executable in an isolated workspace. The destination must be a new file.
+Use the [pinned archive and checksum](../../docs/how-it-works.md#build-banda-from-source). The build script expects the trusted source tarball with a single root directory. It stages the adapter, applies the integration patches, runs the adapter smoke test, builds `//src:bazel` and verifies the resulting executable in an isolated workspace. The destination must be a new file.
 
 ```sh
 tools/check-consumer --bazel-archive /tmp/bazel-9.4.0.tar.gz --output-bazel dist/bazel-trufflestar
