@@ -1,22 +1,29 @@
 # Experimental Banda Cosmo bundle
 
-For everyday use, [install Banda with Rhun](https://github.com/elide-dev/banda#rhun).
-The published 5.7 MiB Cosmopolitan installer downloads just the native executable
-and notices for your host. The [GitHub Action](https://github.com/elide-dev/banda#github-actions)
-uses that same installer. Both pay the installation cost only once.
+[Download `banda.com`](https://github.com/elide-dev/banda/releases/download/cosmo-v9.4.0-trufflestar.9/banda.com) · [Checksums and notices](https://github.com/elide-dev/banda/releases/tag/cosmo-v9.4.0-trufflestar.9) · [Three-host CI run](https://github.com/elide-dev/trufflestar/actions/runs/52672513072)
 
-Build one local `banda.com` with the native Banda client and server for each
-available platform. The Cosmopolitan [Actually Portable Executable](https://justine.lol/ape.html)
-launcher selects an embedded executable offline. The payloads come unchanged
-from [Banda Preview 9](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.9).
-They retain that release's Native Image options, runtime libraries and platform
-requirements. This experiment produces no new PGO profiles. The offline
-bundle is available as a CI artifact only.
+One 267 MiB file installs [Banda Preview 9](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.9)
+on Apple silicon and glibc Linux on x86-64 and ARM64. The Cosmopolitan
+[Actually Portable Executable](https://justine.lol/ape.html) selects and
+verifies an embedded native binary for the host. Each binary contains its
+own C++ client and Native Image server. Installation works offline. Builds
+still need their external inputs and toolchains.
 
-**Use the bundle as an offline installer.** The Cosmopolitan code selects,
-verifies and extracts a native application. Only the launcher is portable.
-Bazel’s C++ client and Native Image server still need a build for each
-supported OS and CPU. The native download remains the smaller option.
+Download the file into a fresh directory and run the following there.
+
+```sh
+(
+  set -eu
+  echo 'eb58ca4a828a37b5637914eedaafb7d5db79735c679e400001bf2274747a5f1e  banda.com' | shasum -a 256 -c -
+  /bin/sh ./banda.com --banda-install "$PWD/banda"
+  ./banda --version
+)
+```
+
+Expect `bazel 9.4.0-trufflestar.9`. Run the installed copy for subsequent
+commands to avoid extracting the same payload again. For one online host,
+the [5.7 MiB Rhun installer](https://github.com/elide-dev/banda#rhun)
+downloads only that host’s binary and notices.
 
 | Host | ARM64 | x86-64 |
 | --- | --- | --- |
@@ -36,6 +43,23 @@ The Linux selection requires glibc. For musl, use the separate x86-64 musl
 binary directly.
 
 ## Launch results
+
+[The same Preview 9 file](https://github.com/elide-dev/trufflestar/actions/runs/52672513072)
+ran on all three hosted runners. Each verified the installed bytes against
+the original native release and ran a Bazel query with no JDK available.
+Times below are median repeat queries across six rounds on a warm server.
+Installation was timed once per host.
+
+| Runner and samples | Native download | Direct APE | Installed copy | One-time install |
+| --- | ---: | ---: | ---: | ---: |
+| [Apple silicon](results/preview-9/darwin-arm64.json) | 18.9 ms | 293.4 ms | 19.2 ms | 287 ms |
+| [Linux x86-64](results/preview-9/linux-x86_64.json) | 11.4 ms | 266.0 ms | 10.6 ms | 251 ms |
+| [Linux ARM64](results/preview-9/linux-arm64.json) | 8.3 ms | 345.7 ms | 7.7 ms | 335 ms |
+
+The native download and installed copy are byte-identical. Direct APE
+invocation repeats extraction on every query.
+
+### Earlier Preview 7 results
 
 [Six paired rounds on each hosted runner](https://github.com/elide-dev/trufflestar/actions/runs/52147429780)
 used the same Preview 7 bundle on December 27, 2026. Each row gives median

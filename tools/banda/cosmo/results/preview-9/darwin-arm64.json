@@ -1,0 +1,453 @@
+{
+  "tag": "v9.4.0-trufflestar.9",
+  "host": "darwin-arm64",
+  "cpu": "Apple M1 (Virtual)",
+  "kernel": "25.6.0",
+  "sha256": {
+    "native": "c04e0542add67845a43c54aba72648570b5eed053dcdcd0f41f0c0ee04766eb2",
+    "cosmo": "eb58ca4a828a37b5637914eedaafb7d5db79735c679e400001bf2274747a5f1e"
+  },
+  "target": "//:sample",
+  "timer": "monotonic_ns",
+  "launcher": "/bin/sh",
+  "cold": "fresh install and output base",
+  "rss_scope": "server only",
+  "rounds": 6,
+  "trials": [
+    {
+      "round": 1,
+      "lane": "native",
+      "phases": {
+        "version": {
+          "elapsed_ns": 11204750
+        },
+        "cold": {
+          "elapsed_ns": 904150459,
+          "server_pid": 1583,
+          "samples": 4,
+          "server_peak_rss": 93569024
+        },
+        "hot": {
+          "elapsed_ns": 19062583,
+          "server_pid": 1583,
+          "samples": 1,
+          "server_peak_rss": 118800384
+        }
+      }
+    },
+    {
+      "round": 1,
+      "lane": "cosmo",
+      "phases": {
+        "version": {
+          "elapsed_ns": 327244583
+        },
+        "cold": {
+          "elapsed_ns": 1184017208,
+          "server_pid": 1680,
+          "samples": 4,
+          "server_peak_rss": 93339648
+        },
+        "hot": {
+          "elapsed_ns": 308488000,
+          "server_pid": 1680,
+          "samples": 10,
+          "server_peak_rss": 119308288
+        }
+      }
+    },
+    {
+      "round": 1,
+      "lane": "installed",
+      "phases": {
+        "install": {
+          "elapsed_ns": 287824875
+        },
+        "version": {
+          "elapsed_ns": 10030458
+        },
+        "cold": {
+          "elapsed_ns": 920602208,
+          "server_pid": 1713,
+          "samples": 5,
+          "server_peak_rss": 110346240
+        },
+        "hot": {
+          "elapsed_ns": 19142250,
+          "server_pid": 1713,
+          "samples": 1,
+          "server_peak_rss": 119111680
+        }
+      }
+    },
+    {
+      "round": 2,
+      "lane": "cosmo",
+      "phases": {
+        "version": {
+          "elapsed_ns": 283422625
+        },
+        "cold": {
+          "elapsed_ns": 1145931125,
+          "server_pid": 1810,
+          "samples": 5,
+          "server_peak_rss": 93290496
+        },
+        "hot": {
+          "elapsed_ns": 293020583,
+          "server_pid": 1810,
+          "samples": 8,
+          "server_peak_rss": 121733120
+        }
+      }
+    },
+    {
+      "round": 2,
+      "lane": "installed",
+      "phases": {
+        "install": {
+          "elapsed_ns": 297632209
+        },
+        "version": {
+          "elapsed_ns": 10481209
+        },
+        "cold": {
+          "elapsed_ns": 885949250,
+          "server_pid": 1835,
+          "samples": 4,
+          "server_peak_rss": 93290496
+        },
+        "hot": {
+          "elapsed_ns": 19272875,
+          "server_pid": 1835,
+          "samples": 1,
+          "server_peak_rss": 118784000
+        }
+      }
+    },
+    {
+      "round": 2,
+      "lane": "native",
+      "phases": {
+        "version": {
+          "elapsed_ns": 7431458
+        },
+        "cold": {
+          "elapsed_ns": 858653167,
+          "server_pid": 1845,
+          "samples": 3,
+          "server_peak_rss": 93290496
+        },
+        "hot": {
+          "elapsed_ns": 18782875,
+          "server_pid": 1845,
+          "samples": 1,
+          "server_peak_rss": 119078912
+        }
+      }
+    },
+    {
+      "round": 3,
+      "lane": "installed",
+      "phases": {
+        "install": {
+          "elapsed_ns": 286401667
+        },
+        "version": {
+          "elapsed_ns": 10236000
+        },
+        "cold": {
+          "elapsed_ns": 902220375,
+          "server_pid": 1860,
+          "samples": 4,
+          "server_peak_rss": 98271232
+        },
+        "hot": {
+          "elapsed_ns": 55229291,
+          "server_pid": 1860,
+          "samples": 3,
+          "server_peak_rss": 118915072
+        }
+      }
+    },
+    {
+      "round": 3,
+      "lane": "native",
+      "phases": {
+        "version": {
+          "elapsed_ns": 9507416
+        },
+        "cold": {
+          "elapsed_ns": 926662583,
+          "server_pid": 1868,
+          "samples": 5,
+          "server_peak_rss": 119275520
+        },
+        "hot": {
+          "elapsed_ns": 21405250,
+          "server_pid": 1868,
+          "samples": 1,
+          "server_peak_rss": 119291904
+        }
+      }
+    },
+    {
+      "round": 3,
+      "lane": "cosmo",
+      "phases": {
+        "version": {
+          "elapsed_ns": 279170208
+        },
+        "cold": {
+          "elapsed_ns": 1189337458,
+          "server_pid": 1891,
+          "samples": 5,
+          "server_peak_rss": 107642880
+        },
+        "hot": {
+          "elapsed_ns": 284435167,
+          "server_pid": 1891,
+          "samples": 9,
+          "server_peak_rss": 120750080
+        }
+      }
+    },
+    {
+      "round": 4,
+      "lane": "installed",
+      "phases": {
+        "install": {
+          "elapsed_ns": 285259833
+        },
+        "version": {
+          "elapsed_ns": 10363834
+        },
+        "cold": {
+          "elapsed_ns": 930159166,
+          "server_pid": 1918,
+          "samples": 4,
+          "server_peak_rss": 112197632
+        },
+        "hot": {
+          "elapsed_ns": 20040875,
+          "server_pid": 1918,
+          "samples": 1,
+          "server_peak_rss": 119242752
+        }
+      }
+    },
+    {
+      "round": 4,
+      "lane": "cosmo",
+      "phases": {
+        "version": {
+          "elapsed_ns": 276907000
+        },
+        "cold": {
+          "elapsed_ns": 1140564792,
+          "server_pid": 1940,
+          "samples": 5,
+          "server_peak_rss": 118882304
+        },
+        "hot": {
+          "elapsed_ns": 330909083,
+          "server_pid": 1940,
+          "samples": 11,
+          "server_peak_rss": 122093568
+        }
+      }
+    },
+    {
+      "round": 4,
+      "lane": "native",
+      "phases": {
+        "version": {
+          "elapsed_ns": 9681833
+        },
+        "cold": {
+          "elapsed_ns": 906182125,
+          "server_pid": 1958,
+          "samples": 4,
+          "server_peak_rss": 118407168
+        },
+        "hot": {
+          "elapsed_ns": 17688542,
+          "server_pid": 1958,
+          "samples": 2,
+          "server_peak_rss": 119242752
+        }
+      }
+    },
+    {
+      "round": 5,
+      "lane": "cosmo",
+      "phases": {
+        "version": {
+          "elapsed_ns": 280359750
+        },
+        "cold": {
+          "elapsed_ns": 1141316333,
+          "server_pid": 2038,
+          "samples": 3,
+          "server_peak_rss": 93585408
+        },
+        "hot": {
+          "elapsed_ns": 285151791,
+          "server_pid": 2038,
+          "samples": 9,
+          "server_peak_rss": 120717312
+        }
+      }
+    },
+    {
+      "round": 5,
+      "lane": "native",
+      "phases": {
+        "version": {
+          "elapsed_ns": 10062958
+        },
+        "cold": {
+          "elapsed_ns": 866004375,
+          "server_pid": 2056,
+          "samples": 3,
+          "server_peak_rss": 93274112
+        },
+        "hot": {
+          "elapsed_ns": 18625958,
+          "server_pid": 2056,
+          "samples": 1,
+          "server_peak_rss": 120307712
+        }
+      }
+    },
+    {
+      "round": 5,
+      "lane": "installed",
+      "phases": {
+        "install": {
+          "elapsed_ns": 291455541
+        },
+        "version": {
+          "elapsed_ns": 10383292
+        },
+        "cold": {
+          "elapsed_ns": 877472625,
+          "server_pid": 2075,
+          "samples": 4,
+          "server_peak_rss": 97615872
+        },
+        "hot": {
+          "elapsed_ns": 19160750,
+          "server_pid": 2075,
+          "samples": 1,
+          "server_peak_rss": 118800384
+        }
+      }
+    },
+    {
+      "round": 6,
+      "lane": "native",
+      "phases": {
+        "version": {
+          "elapsed_ns": 6917625
+        },
+        "cold": {
+          "elapsed_ns": 882206708,
+          "server_pid": 2084,
+          "samples": 5,
+          "server_peak_rss": 108871680
+        },
+        "hot": {
+          "elapsed_ns": 19529667,
+          "server_pid": 2084,
+          "samples": 1,
+          "server_peak_rss": 118947840
+        }
+      }
+    },
+    {
+      "round": 6,
+      "lane": "installed",
+      "phases": {
+        "install": {
+          "elapsed_ns": 284289541
+        },
+        "version": {
+          "elapsed_ns": 10383000
+        },
+        "cold": {
+          "elapsed_ns": 868574459,
+          "server_pid": 2103,
+          "samples": 3,
+          "server_peak_rss": 106446848
+        },
+        "hot": {
+          "elapsed_ns": 18868834,
+          "server_pid": 2103,
+          "samples": 1,
+          "server_peak_rss": 118751232
+        }
+      }
+    },
+    {
+      "round": 6,
+      "lane": "cosmo",
+      "phases": {
+        "version": {
+          "elapsed_ns": 293872333
+        },
+        "cold": {
+          "elapsed_ns": 1185392792,
+          "server_pid": 2132,
+          "samples": 7,
+          "server_peak_rss": 118816768
+        },
+        "hot": {
+          "elapsed_ns": 293725625,
+          "server_pid": 2132,
+          "samples": 8,
+          "server_peak_rss": 118833152
+        }
+      }
+    }
+  ],
+  "install_ms": 287.113271,
+  "summary": {
+    "version": {
+      "native_ms": 9.5946245,
+      "cosmo_ms": 281.8911875,
+      "installed_ms": 10.373417,
+      "paired_delta_ms": 273.1439795,
+      "installed_paired_delta_ms": 0.7052925,
+      "cosmo_over_native": 29.284647795834303,
+      "installed_over_native": 1.073537270170397,
+      "native_server_peak_rss": null,
+      "cosmo_server_peak_rss": null,
+      "installed_server_peak_rss": null
+    },
+    "cold": {
+      "native_ms": 893.1785835,
+      "cosmo_ms": 1164.9741665,
+      "installed_ms": 894.0848125,
+      "paired_delta_ms": 277.5893535,
+      "installed_paired_delta_ms": 13.9599995,
+      "cosmo_over_native": 1.313723089589947,
+      "installed_over_native": 1.015719262471357,
+      "native_server_peak_rss": 101220352.0,
+      "cosmo_server_peak_rss": 100614144.0,
+      "installed_server_peak_rss": 102359040.0
+    },
+    "hot": {
+      "native_ms": 18.922729,
+      "cosmo_ms": 293.373104,
+      "installed_ms": 19.2168125,
+      "paired_delta_ms": 274.216833,
+      "installed_paired_delta_ms": 0.512396,
+      "cosmo_over_native": 15.454893761612588,
+      "installed_over_native": 1.0273998903346502,
+      "native_server_peak_rss": 119160832.0,
+      "cosmo_server_peak_rss": 120733696.0,
+      "installed_server_peak_rss": 118857728.0
+    }
+  }
+}

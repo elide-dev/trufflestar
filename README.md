@@ -4,16 +4,18 @@
 
 **TruffleStar is an open-source Starlark runtime for GraalVM Truffle.** It executes Starlark as Truffle nodes and compiles hot functions to machine code. It runs every BUILD file, macro and rule in [Banda](https://github.com/elide-dev/banda), a native distribution of Bazel. Step through a macro in VS Code, embed the evaluator in Java or run it across a Bazel workspace.
 
+[How Bazel runs natively](docs/native-bazel.md) · [Try Preview 9 with Bazelisk](https://github.com/elide-dev/banda#bazelisk) · [Compare stock and native compilers](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-9/ci) · [Offline Cosmo installer](tools/banda/cosmo)
+
 **TruffleStar is open source and supported by the [Elide](https://elide.dev) team.** [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) · [Contribute](CONTRIBUTING.md) · [Preview 9 release notes](CHANGELOG.md) · [Experimental features and limits](#limits)
 
-| Small C++ build · Apple M5 Max · eight trials | Banda Preview 9 with TruffleStar | Stock Bazel 9.4.0 |
+| Apple M5 Max · C++ sample and TruffleCEL probe | Banda Preview 9 with TruffleStar | Stock Bazel 9.4.0 |
 | --- | ---: | ---: |
 | Hot RSS, the server’s memory after a GC | **162 MiB** | 387 MiB |
 | First build on a fresh server | **4,490 ms** | 5,721 ms |
 | Unchanged build | **21.9 ms** | 65.4 ms |
 | BUILD file edit, held-out TruffleCEL probe | **19.5 ms** | 45.5 ms |
 
-The standalone native CLI evaluates the [catalog example](examples/catalog/BUILD.bazel) in about **11 ms** from process start. The JVM launcher takes 187 ms. See [Performance](#performance) for Linux, ten open-source projects and how each number was measured.
+The standalone native CLI evaluates the [catalog example](examples/catalog/BUILD.bazel) in about **11 ms** from process start. The JVM launcher takes 187 ms. See [Performance](#performance) for Linux, ten upstream targets and how each number was measured.
 
 | In this repository | What it is |
 | --- | --- |
@@ -85,7 +87,8 @@ TruffleStar is measured two ways. Inside Banda it is compared with stock Bazel 9
 | Hot RSS, C++ sample | Linux x86-64 · Preview 9 glibc | 357 MiB | **155 MiB** |
 | Hot RSS, C++ sample | Apple M5 Max · Preview 9 | 387 MiB | **162 MiB** |
 | Hot RSS, TruffleCEL probe | Apple M5 Max · Preview 9 | 517 MiB | **139 MiB** |
-| Hot RSS, [ten projects](https://github.com/elide-dev/banda#ten-open-source-projects) | Linux x86-64 · Preview 7 with the 5,000 threshold | 526 MiB | **198 MiB** |
+| Hot RSS, [ten upstream targets](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-9/ci) | Linux x86-64 · Preview 9 glibc | 521.5 MiB | **197.5 MiB** |
+| Peak RSS, same ten targets | Linux x86-64 · Preview 9 glibc | **524.6 MiB** | 710.2 MiB |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elide-dev/banda/main/benchmarks/preview-9/edits-dark.svg">
@@ -94,7 +97,9 @@ TruffleStar is measured two ways. Inside Banda it is compared with stock Bazel 9
 
 The C++ sample also appears in PGO training. On a local Apple M5 Max, the median BUILD edit in the held-out TruffleCEL probe took **19.46 ms with Preview 9**, 19.40 ms with Preview 8 and 45.54 ms with stock Bazel across 30 cycles. The [reports and samples](https://github.com/elide-dev/banda/blob/71fa1a5f71c316b3de8bbb81034e3bc94f7f493b/benchmarks/preview-9/fixtures.md) include every trial, instruction counts and a separate stock control for static musl.
 
-Only the Bazel server contributes to RSS. Both servers receive the same collection request. The harness checks the GC count, waits 12 seconds and samples the same PID. [Run the upstream comparisons](tools/upstream) on ten targets across C, C++, Java and Kotlin. Banda finished first on all ten in every phase on the [dedicated Linux runner](https://github.com/elide-dev/banda/blob/71fa1a5f71c316b3de8bbb81034e3bc94f7f493b/benchmarks/preview-7/ci/linux-amd64-retained.md), with matching class and object bytes, and its hot RSS was lower on all ten. Neither server runs with a heap cap. Banda’s uncapped peak was higher than stock on seven of the ten, which is why the comparison forces a collection on both sides.
+The [upstream suite](tools/upstream) compares ten C, C++, Java and Kotlin library targets on a dedicated Linux host. With the same compilers, Preview 9 produced matching class or object bytes and had the faster paired median for each first build, source edit and unchanged build. The [78 trials](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-9/ci) include a separate configuration with native Elide compilers for six targets.
+
+RSS covers the Bazel server only. The last two rows report the median of the ten target medians. Peak RSS was higher on seven targets with Banda. Hot RSS was lower on all ten. To measure hot RSS the harness requests a collection on both servers after the timed builds, checks that the collection count increased and samples the same process after 12 idle seconds.
 
 ### Standalone evaluator
 
@@ -120,7 +125,7 @@ Between `f0201e9` and `322b847`, median elapsed time in the [standalone profilin
 
 - The small fixtures cannot separate the JIT from the rest of Banda. On the C++ sample the same binary with guest compilation disabled measured within a millisecond of the default on an unchanged build. Most of the gain there comes from the ahead-of-time server and client.
 - An unchanged build can skip Starlark entirely. Skyframe reuses a package whose inputs did not change.
-- Preview 9 has published measurements for macOS only. The Linux rows use earlier previews, as labeled.
+- These library timings measure local builds. [Remote execution and cache checks](docs/native-bazel.md#checking-behavior-and-performance) validate behavior separately.
 - The standalone timings measure process launches. They do not predict throughput in a long-running Java host.
 
 ## How TruffleStar runs Starlark
@@ -167,17 +172,17 @@ The evaluator is one of six components. Each one replaces a specific cost in the
 | [Myna 0.30.0](https://github.com/elide-dev/myna/tree/v0.30.0) | Binds TruffleData’s native JSON decoder through Truffle cells on Apple silicon and glibc Linux. Static musl uses Bazel’s decoder. |
 | [Bemo 0.7.0](https://github.com/elide-dev/bemo/tree/v0.7.0) | Handles local daemon sockets on Apple silicon and glibc Linux x86-64. Bazel still manages remote cache and execution connections. |
 
-See the [build pins](MODULE.bazel), [compiler checks](integration/native/elide_llvm.py) and [transport and serialization guide](integration/native/README.md#daemon-transport-and-serialization). The Banda README walks through the [whole stack layer by layer](https://github.com/elide-dev/banda#why-banda-is-fast). The [platform matrix](integration/native/platforms/README.md) tracks all six host combinations and [CPU requirements](integration/native/platforms/README.md#cpu-targets). The optional [Bazel 7 through 10 RC checks](integration/native/platforms/README.md#bazel-version-qualification) are disabled by default. The experimental [Banda Cosmo bundle](tools/banda/cosmo) carries the three available Preview 9 executables offline. The standalone CLI is for development and measurement.
+See the [build pins](MODULE.bazel), [compiler checks](integration/native/elide_llvm.py) and [transport and serialization guide](integration/native/README.md#daemon-transport-and-serialization). The Banda README walks through the [whole stack layer by layer](https://github.com/elide-dev/banda#why-banda-is-fast). The [platform matrix](integration/native/platforms/README.md) tracks all six host combinations and [CPU requirements](integration/native/platforms/README.md#cpu-targets). The optional [Bazel 7 through 10 RC checks](integration/native/platforms/README.md#bazel-version-qualification) are disabled by default. The experimental [Banda Cosmo bundle](tools/banda/cosmo) carries three Preview 9 executables for offline installation on Apple silicon and glibc Linux. The standalone CLI is for development and measurement.
 
 ### Why build on Bazel
 
-TruffleStar replaces one component of Bazel and Banda changes how the result is compiled. Everything else is upstream Bazel 9.4.0 at a pinned commit, so your BUILD files, rules, flags, caches and remote services keep working.
+Skyframe already knows which work an edit invalidates. Bazel’s executor already knows how to run the remaining actions locally or remotely. We wanted to keep that code and see how much of the cost of running it we could remove. [Banda](https://github.com/elide-dev/banda) compiles the existing Java server ahead of time, then TruffleStar compiles hot Starlark functions as the build runs.
 
 - **Bazel stays the reference.** The [entry patch](integration/bazel/resolved.patch) is 30 lines. It calls TruffleStar from `StarlarkFunction` after Bazel has parsed, resolved and bound the call. All the patches against Bazel 9.4.0 total about 1,500 lines across 20 files.
-- **Every check is a diff against stock.** The [workspace check](integration/bazel/check-workspace) compares query output, lockfiles, transitions, aspects, actions and error stacks with Bazel’s interpreter classes removed from the server JAR. The [upstream suite](tools/upstream) requires matching class and object bytes on ten open-source projects.
+- **We compare behavior with stock Bazel.** The [workspace check](integration/bazel/check-workspace) compares query output, lockfiles, transitions, aspects, actions and error stacks with Bazel’s interpreter classes removed from the server JAR. The [upstream suite](tools/upstream) checks matching class and object bytes on ten targets with the same compilers.
 - **New Bazel releases are a rebase.** The same overlay has been adapted to [Bazel 7.7.3, 8.9.0 and 10.0.0rc5](integration/native/platforms/README.md#bazel-version-qualification) and built natively.
 
-Read the longer version in [It’s just Bazel](https://github.com/elide-dev/banda#just-bazel).
+See [where Rust fits and what could carry over from Skymetal](docs/native-bazel.md#relation-to-upstream-work) and [how to try it on a project](https://github.com/elide-dev/banda#bazelisk).
 
 ## Examples and samples
 
