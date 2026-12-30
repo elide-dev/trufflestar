@@ -1,21 +1,53 @@
 # ![TruffleStar · Starlark on GraalVM Truffle](docs/trufflestar.svg)
 
-[**Quick start**](#quick-start) · [Performance](#performance) · [How it works](#how-trufflestar-runs-starlark) · [Examples](#examples-and-samples) · [VS Code and LSP](#use-trufflestar-in-an-editor) · [Banda](#try-it-inside-bazel) · [MCP](#connect-an-mcp-client) · [Embedding](#embed-the-engine) · [Language support](#limits)
+**TruffleStar runs Starlark on GraalVM Truffle.** It interprets Starlark and JIT-compiles hot functions to machine code. In [Banda](https://github.com/elide-dev/banda), a native build of Bazel 9.4.0, [Bazel parses and resolves the program](integration/bazel#which-evaluator-runs) and TruffleStar runs each function on Bazel’s own values.
 
-**TruffleStar is an open-source Starlark runtime for GraalVM Truffle.** It executes Starlark as Truffle nodes and compiles hot functions to machine code. It runs every BUILD file, macro and rule in [Banda](https://github.com/elide-dev/banda), a native distribution of Bazel. Step through a macro in VS Code, embed the evaluator in Java or run it across a Bazel workspace.
+The [standalone CLI](#run-standalone) and [VS Code file debugger](#use-trufflestar-in-an-editor) use a separate parser with [partial language support](#limits).
 
-[How Bazel runs natively](docs/native-bazel.md) · [Try Preview 9 with Bazelisk](https://github.com/elide-dev/banda#bazelisk) · [Compare stock and native compilers](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-9/ci) · [Offline Cosmo installer](tools/banda/cosmo)
+## Run it in Bazel
+
+On Apple silicon or Linux, install [Banda Preview 9](#try-it-inside-bazel) or [try it once with Bazelisk](#bazelisk).
+
+**Install with [Rhun](https://github.com/elide-dev/banda#rhun)** to get `~/.local/bin/bazel`. The [script](https://github.com/elide-dev/banda/blob/main/install.sh) verifies the installer and can update your shell profile.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/elide-dev/banda/main/install.sh | bash
+~/.local/bin/bazel --version
+```
+
+Expect `bazel 9.4.0-trufflestar.9`. The server needs no JVM. Build actions can still require a JDK.
+
+<a id="bazelisk"></a>
+
+**Or trace a macro with [Bazelisk](https://github.com/bazelbuild/bazelisk)** in a trusted Bazel 9.4.0 workspace. Use `bazel` if that’s your launcher and replace `//:all` with a package such as `//app:all` if needed. On Linux this selects glibc.
+
+```sh
+USE_BAZEL_VERSION=9.4.0 \
+BAZELISK_HOME="$HOME/.cache/bazelisk-banda/trufflestar.9" \
+BAZELISK_FORMAT_URL="https://github.com/elide-dev/banda/releases/download/\
+v%v-trufflestar.9/bazel-%v-trufflestar-native-%o-%m" \
+bazelisk --batch --output_user_root="$HOME/.cache/banda-try" \
+  --host_jvm_args=-Dtrufflestar.trace=true query //:all
+```
+
+Look for `TruffleStar` followed by the source path and function name, such as `hello.bzl%hello`. The query runs once in a separate output directory and leaves your usual server running. [Compare with stock Bazel](integration/bazel/check-workspace) or [watch a hot function compile](tools/check-jit).
+
+[Quick start](#quick-start) · [Examples](#examples-and-samples) · [How Bazel runs natively](docs/native-bazel.md) · [Pin for a workspace](#try-it-inside-bazel) · [Embed in Java](#embed-the-engine) · [MCP](#connect-an-mcp-client) · [Offline Cosmo installer](tools/banda/cosmo)
 
 **TruffleStar is open source and supported by the [Elide](https://elide.dev) team.** [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) · [Contribute](CONTRIBUTING.md) · [Preview 9 release notes](CHANGELOG.md) · [Experimental features and limits](#limits)
 
-| Apple M5 Max · C++ sample and TruffleCEL probe | Banda Preview 9 with TruffleStar | Stock Bazel 9.4.0 |
-| --- | ---: | ---: |
-| Hot RSS, the server’s memory after a GC | **162 MiB** | 387 MiB |
-| First build on a fresh server | **4,490 ms** | 5,721 ms |
-| Unchanged build | **21.9 ms** | 65.4 ms |
-| BUILD file edit, held-out TruffleCEL probe | **19.5 ms** | 45.5 ms |
+### How fast is an edit?
 
-The standalone native CLI evaluates the [catalog example](examples/catalog/BUILD.bazel) in about **11 ms** from process start. The JVM launcher takes 187 ms. See [Performance](#performance) for Linux, ten upstream targets and how each number was measured.
+In a TruffleCEL checkout we changed a value in a BUILD file, then a string in a rule it loads. The [rule](tools/heldout/ts_probe.bzl) writes a file so we can check the result after each rebuild.
+
+| Median rebuild, Apple M5 Max | Bazel 9.4.0 | Banda, JIT disabled | Banda, default |
+| --- | ---: | ---: | ---: |
+| BUILD edit | 45.54 ms | 19.61 ms | 19.46 ms |
+| Loaded `.bzl` edit | 45.71 ms | 19.57 ms | 19.46 ms |
+
+We timed the whole command over [30 cycles on one warm server per configuration](https://github.com/elide-dev/banda/blob/main/benchmarks/preview-9/fixtures.md#local-macos-comparison). The two Banda columns use the same Preview 9 binary. [Disabling the Starlark JIT](https://github.com/elide-dev/banda/blob/main/benchmarks/preview-9/macos-arm64-edits.json) barely changed these short builds. We [set the first compilation threshold to 5,000](integration/native/README.md#daemon-memory) because many macros run only briefly while Bazel loads a package.
+
+For the [standalone CLI](#standalone-evaluator), the [catalog example](examples/catalog/BUILD.bazel) took **11.2 ms** from process start with a profile-guided native image, compared with 187.2 ms on the JVM. [More benchmarks and limits](#performance)
 
 | In this repository | What it is |
 | --- | --- |
@@ -29,7 +61,7 @@ The standalone native CLI evaluates the [catalog example](examples/catalog/BUILD
 
 | What you want to do | Where to start | You need |
 | --- | --- | --- |
-| Build and test a Bazel workspace | [Install Banda Preview 9](#try-it-inside-bazel) with one command | Apple silicon or Linux. No JVM for the server. |
+| Build and test a Bazel workspace | [Install or try Banda Preview 9](#run-it-in-bazel) | Apple silicon or Linux. No JVM for the server. |
 | Edit Starlark and debug macros | [Install the VS Code extension](#use-trufflestar-in-an-editor) | VS Code 1.102+ and Java 25+ |
 | Run Starlark from a terminal | [Run the standalone CLI](#run-standalone) | [Bazelisk](https://github.com/bazelbuild/bazelisk) |
 | Run Starlark in your own application | [Embed the Java library](#embed-the-engine) | A Bazel module with a Java target |
@@ -54,12 +86,7 @@ filegroup(name = "index", srcs = ["docs/README.md"])
 
 Change the `skip` option in the BUILD file and run the last command again to see how the targets change.
 
-To run the same package inside a real Bazel server, install [Banda](https://github.com/elide-dev/banda#install-preview-9) on Apple silicon or Linux.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/elide-dev/banda/main/install.sh | bash
-~/.local/bin/bazel query //examples/catalog:all
-```
+With [Banda installed via Rhun](#run-it-in-bazel), run the same package through Bazel with `~/.local/bin/bazel query //examples/catalog:all`.
 
 To run the tests locally, use `bazel --nohome_rc test --config=local //...`. See the [compatibility ledger](LEDGER.md), [verification guide](tools/VERIFY.md) and [CodSpeed guide](tools/codspeed).
 
@@ -243,13 +270,9 @@ The [LSP 3.17](https://microsoft.github.io/language-server-protocol/specificatio
 | Linux ARM64 | Armv8.2-A with crypto, CRC and dot product, glibc 2.17 or later |
 | Bazel version | A workspace that builds with Bazel 9.4.0 |
 
-Install it with one command. The [script](https://github.com/elide-dev/banda/blob/main/install.sh) downloads the signed installer, checks it, selects the build for your host and links `~/.local/bin/bazel`.
+Use [Rhun or a one-off Bazelisk invocation](#run-it-in-bazel) to try Banda first.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/elide-dev/banda/main/install.sh | bash
-```
-
-To pin Banda for a project with **Bazelisk** instead, keep `.bazelversion` at `9.4.0` and set these keys in the workspace’s `.bazeliskrc`. Remove any conflicting `BAZELISK_BASE_URL`. The separate cache keeps stock Bazel and earlier previews apart.
+To pin Banda for a project with **Bazelisk**, keep `.bazelversion` at `9.4.0` and set these keys in the workspace’s `.bazeliskrc`. Remove any conflicting `BAZELISK_BASE_URL`. The separate cache keeps stock Bazel and earlier previews apart.
 
 ```ini
 BAZELISK_HOME=~/.cache/bazelisk-banda/trufflestar.9
