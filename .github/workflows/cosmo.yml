@@ -1,8 +1,12 @@
-name: Compare Banda Preview 9 and Cosmo
+name: Compare Banda Preview 10 and Cosmo
 
 on:
   workflow_dispatch:
     inputs:
+      published:
+        description: Check the exact published file instead of rebuilding the launcher
+        type: boolean
+        default: false
       macos:
         description: With upstream enabled, also measure on the shared Apple silicon pool
         type: boolean
@@ -16,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  TAG: v9.4.0-trufflestar.9
+  TAG: v9.4.0-trufflestar.10
 
 jobs:
   bundle:
@@ -31,16 +35,25 @@ jobs:
           persist-credentials: false
       - name: Verify release inputs and package one bundle
         id: package
+        env:
+          PUBLISHED: ${{ inputs.published }}
         shell: bash
         run: |
           export PATH="/opt/homebrew/bin:$PATH"
           work="$RUNNER_TEMP/package"
           python3 -m unittest discover -s tools/banda/cosmo
-          python3 tools/banda/cosmo/prepare.py "$work" --tag "$TAG"
-          python3 tools/banda/cosmo/build.py --tag "$TAG" \
-            --payloads "$work/payloads" --checksums "$work/SHA256SUMS" \
-            --cosmocc "$work/elide-toolchain/libexec/cosmocc/bin/cosmocc" \
-            --output "$work/banda.com"
+          if [[ "$PUBLISHED" == true ]]; then
+            mkdir -p "$work"
+            curl -fsSL --retry 3 -o "$work/banda.com" \
+              "https://github.com/elide-dev/banda/releases/download/cosmo-$TAG/banda.com"
+            echo "b01a28f7b0113ca0f54a4844c94bb3b447d996a2f429cc8014436dd0a0a2a216  $work/banda.com" | shasum -a 256 -c -
+          else
+            python3 tools/banda/cosmo/prepare.py "$work" --tag "$TAG"
+            python3 tools/banda/cosmo/build.py --tag "$TAG" \
+              --payloads "$work/payloads" --checksums "$work/SHA256SUMS" \
+              --cosmocc "$work/elide-toolchain/libexec/cosmocc/bin/cosmocc" \
+              --output "$work/banda.com"
+          fi
           sha=$(shasum -a 256 "$work/banda.com" | cut -d ' ' -f 1)
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
           echo "Banda $TAG bundle SHA-256 $sha" >> "$GITHUB_STEP_SUMMARY"

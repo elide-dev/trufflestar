@@ -409,7 +409,7 @@ def heap_samples(file):
     data = json.loads(file.read_text())
     if (
         data["stock"]["version"] != "bazel 9.4.0"
-        or data["banda"]["version"] != "bazel 9.4.0-trufflestar.9"
+        or data["banda"]["version"] != "bazel 9.4.0-trufflestar.10"
         or data["heap"] != "-Xmx512m"
         or data["cycles"] != 30
         or len(data["trials"]) != 3
@@ -456,7 +456,7 @@ def hot_rss(theme, lanes, w=W):
     cv = Canvas(theme, w)
     runs = len(lanes["banda"])
     key = [
-        ("Banda Preview 9", lambda x, y: cv.rect(x, y - 10.5, 11, 11, "improved", 2)),
+        ("Banda Preview 10", lambda x, y: cv.rect(x, y - 10.5, 11, 11, "improved", 2)),
         ("Bazel 9.4.0", lambda x, y: cv.rect(x, y - 10.5, 11, 11, "rest", 2)),
     ]
     y = header(
@@ -530,7 +530,7 @@ STAGES = ("Parse and resolve", "Run as Truffle nodes", "Values and host APIs")
 MODES = (
     (
         "Inside Bazel",
-        "Banda Preview 9",
+        "Banda Preview 10",
         (
             (False, "Bazel", "Parser, resolver, binder"),
             (True, "TruffleStar", "Every function body"),

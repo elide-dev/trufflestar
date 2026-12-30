@@ -1,8 +1,8 @@
 # Experimental Banda Cosmo bundle
 
-[Download `banda.com`](https://github.com/elide-dev/banda/releases/download/cosmo-v9.4.0-trufflestar.9/banda.com) · [Checksums and notices](https://github.com/elide-dev/banda/releases/tag/cosmo-v9.4.0-trufflestar.9) · [Three-host CI run](https://github.com/elide-dev/trufflestar/actions/runs/52672513072)
+[Download `banda.com`](https://github.com/elide-dev/banda/releases/download/cosmo-v9.4.0-trufflestar.10/banda.com) · [Checksums and notices](https://github.com/elide-dev/banda/releases/tag/cosmo-v9.4.0-trufflestar.10)
 
-One 267 MiB file installs [Banda Preview 9](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.9)
+One 227 MiB file installs [Banda Preview 10](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.10)
 on Apple silicon and glibc Linux on x86-64 and ARM64. The Cosmopolitan
 [Actually Portable Executable](https://justine.lol/ape.html) selects and
 verifies an embedded native binary for the host. Each binary contains its
@@ -15,7 +15,7 @@ Download the file into a fresh directory and run the following there.
 (
   set -eu
   chmod u+rx ./banda.com
-  echo 'eb58ca4a828a37b5637914eedaafb7d5db79735c679e400001bf2274747a5f1e  banda.com' | shasum -a 256 -c -
+  echo 'b01a28f7b0113ca0f54a4844c94bb3b447d996a2f429cc8014436dd0a0a2a216  banda.com' | shasum -a 256 -c -
   /bin/sh ./banda.com --banda-install "$PWD/banda"
   ./banda --version
 )
@@ -27,7 +27,7 @@ macOS. For a file you own, `chmod u+rx ./banda.com` restores read and
 execute access. Adding execute permission alone leaves an unreadable file
 unreadable.
 
-Expect `bazel 9.4.0-trufflestar.9`. Run the installed copy for subsequent
+Expect `bazel 9.4.0-trufflestar.10`. Run the installed copy for subsequent
 commands to avoid extracting the same payload again. For one online host,
 the [5.7 MiB Rhun installer](https://github.com/elide-dev/banda#rhun)
 downloads only that host’s binary and notices.
@@ -38,7 +38,7 @@ downloads only that host’s binary and notices.
 | Linux with glibc | Embedded | Embedded |
 | Windows | Missing native payload | Missing native payload |
 
-The Preview 9 Apple silicon client and server both declare macOS 11.0 in
+The Preview 10 Apple silicon client and server both declare macOS 11.0 in
 their Mach-O `LC_BUILD_VERSION` records. Each bundle also contains a
 separately compiled Apple silicon loader. Test it on the oldest OS you
 deploy to.
@@ -49,7 +49,7 @@ An unbundled target fails without downloading anything or running stock Bazel.
 The Linux selection requires glibc. For musl, use the separate x86-64 musl
 binary directly.
 
-## Launch results
+## Preview 9 launch results
 
 [The same Preview 9 file](https://github.com/elide-dev/trufflestar/actions/runs/52672513072)
 ran on all three hosted runners. Each verified the installed bytes against
@@ -133,8 +133,8 @@ loader at packaging time. Allow about 3 GiB of scratch space.
 
 ```sh
 set -eu
-tag=v9.4.0-trufflestar.9
-work="$PWD/dist/cosmo-preview-9"
+tag=v9.4.0-trufflestar.10
+work="$PWD/dist/cosmo-preview-10"
 python3 tools/banda/cosmo/prepare.py "$work" --tag "$tag"
 python3 tools/banda/cosmo/build.py --tag "$tag" \
   --payloads "$work/payloads" --checksums "$work/SHA256SUMS" \
@@ -148,7 +148,7 @@ With a trusted Banda checkout at `banda/`, omit `--checksums` to use
 SHA-256, checks the client and server OS and CPU, confirms the build label and
 embeds `BAZEL-LICENSES.txt`. A missing file named by a supported target's
 checksum fails the build. Add `--require-all` to reject a manifest missing any
-of the six targets. Preview 9 includes three of those six payloads.
+of the six targets. Preview 10 includes three of those six payloads.
 
 ## Run and install
 
@@ -158,15 +158,15 @@ Use an executable, root-owned sticky `/tmp` for the Unix bootstrap. It uses
 The loader needs execute permission even when launched through `/bin/sh`.
 
 ```sh
-chmod u+rx dist/cosmo-preview-9/banda.com
-/bin/sh dist/cosmo-preview-9/banda.com --version
+chmod u+rx dist/cosmo-preview-10/banda.com
+/bin/sh dist/cosmo-preview-10/banda.com --version
 mkdir -p "$HOME/.local/bin"
-/bin/sh dist/cosmo-preview-9/banda.com --banda-install "$HOME/.local/bin/bazel"
+/bin/sh dist/cosmo-preview-10/banda.com --banda-install "$HOME/.local/bin/bazel"
 "$HOME/.local/bin/bazel" --version
 ```
 
-The three-platform bundle is about 267 MiB. Direct invocation extracts about
-90 MiB each time into a private directory and removes the copy after the
+The three-platform bundle is about 227 MiB. Direct invocation extracts about
+75 MiB each time into a private directory and removes the copy after the
 client exits. Forced termination can leave a directory behind. No executable
 cache is shared or reused. For everyday builds, use `--banda-install PATH` once
 to avoid repeated extraction. Choose a trusted existing parent directory on
@@ -184,7 +184,7 @@ another machine. The loader and its embedded digests travel together.
 
 ```sh
 python3 -m unittest discover -s tools/banda/cosmo
-python3 tools/banda/cosmo/check.py --tag v9.4.0-trufflestar.9 dist/cosmo-preview-9/banda.com
+python3 tools/banda/cosmo/check.py --tag v9.4.0-trufflestar.10 dist/cosmo-preview-10/banda.com
 ```
 
 The offline tests cover mismatched client and server targets, server filenames,

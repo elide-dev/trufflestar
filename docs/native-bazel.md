@@ -1,6 +1,6 @@
 # How Banda runs Bazel natively
 
-[Banda Preview 9](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.9)
+[Banda Preview 10](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.10)
 builds a native server from [Bazel 9.4.0](https://github.com/bazelbuild/bazel/tree/ae695b6c4615882b8eb53c87ee9f324028f11776).
 The C++ client starts the server once and reuses it across commands. Skyframe
 still tracks dependencies and invalidates work. Bazel still resolves modules,
@@ -8,18 +8,18 @@ configures targets, schedules actions and talks to remote services.
 
 ## What gets compiled when
 
-**At distribution build time**, [Elide’s GraalVM fork](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17)
+**At distribution build time**, [Elide’s GraalVM fork](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.20)
 compiles the Java server ahead of time with Native Image. The
 [release build](../integration/native/README.md#optimized-build) profiles an
 instrumented server through builds, queries and edits, then uses that profile
 to compile the final executable. The server starts without HotSpot and retains
-Shenandoah garbage collection and virtual threads.
+Shenandoah garbage collection in `adaptive-svm` mode and virtual threads.
 Individual build actions can still require a JDK.
 
 **When a workspace loads**, Bazel parses and resolves Starlark. After Bazel
 binds a function’s arguments, a [small change to `StarlarkFunction`](../integration/bazel/resolved.patch)
 hands the frame and resolved body to [TruffleStar](../integration/bazel/TruffleEvaluator.java).
-TruffleStar executes every Starlark body in Preview 9 using Bazel’s own values
+TruffleStar executes every Starlark body in Preview 10 using Bazel’s own values
 and host APIs. Skyframe can reuse a loaded package without running its macros again.
 When an edit changes a resolved function, its new identity selects a
 [new call target](../integration/bazel/README.md#workspace-execution).
@@ -61,12 +61,11 @@ machine code separately.
   results. A separate [loopback test](../integration/native/remote)
   compares action digests, cache hits and failure behavior with stock Bazel.
 
-The [Preview 9 results](https://github.com/elide-dev/banda/tree/main/benchmarks/preview-9/ci)
+The [Preview 10 results](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.10/benchmarks/preview-10/ci)
 and [benchmark harness](../tools/upstream) separate fresh builds, edits and
 unchanged rebuilds. Peak RSS is the highest sampled server memory during
 the builds. Hot RSS measures what remains resident after a confirmed
-collection and 12 idle seconds. Across ten local targets, hot RSS fell on all
-ten and peak RSS rose on seven. The [third configuration](https://github.com/elide-dev/banda#adding-native-compilers)
+collection and 12 idle seconds. On Linux x86-64, both median hot and peak server RSS fell on all ten targets. The [third configuration](https://github.com/elide-dev/banda#adding-native-compilers)
 also changes the compiler workers. These measurements do not establish
 performance on a large, remote-cache-heavy graph.
 

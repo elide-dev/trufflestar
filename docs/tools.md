@@ -4,7 +4,7 @@
 
 ## VS Code
 
-Download [TruffleStar 0.1.1 for VS Code](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.9/trufflestar-0.1.1.vsix) and run `code --install-extension trufflestar-0.1.1.vsix` from the download directory. Use VS Code 1.102+ and Java 25+ on the extension host. The [extension](../editors/vscode) bundles the language server and standalone debugger. Both work without Bazel.
+Download [TruffleStar 0.1.2 for VS Code](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.10/trufflestar-0.1.2.vsix) and run `code --install-extension trufflestar-0.1.2.vsix` from the download directory. Use VS Code 1.102+ and Java 25+ on the extension host. The [extension](../editors/vscode) bundles the language server and standalone debugger. Both work without Bazel.
 
 1. Open the TruffleStar checkout as a trusted folder. Set a breakpoint on `if not docs:` in [catalog.bzl](../examples/macros/catalog.bzl).
 2. Switch to [examples/catalog/BUILD.bazel](../examples/catalog/BUILD.bazel) and choose **TruffleStar: Debug Current File**. Inspect `paths` and `docs`, then step back to the BUILD caller.
@@ -52,6 +52,6 @@ With Node.js 22+ and the [Bazel plugin](../integration/native/tern#set-up-once) 
 Add the [Banda setup step](https://github.com/elide-dev/banda#github-actions) before your first Bazel command.
 
 ```yaml
-- uses: elide-dev/banda@71fa1a5f71c316b3de8bbb81034e3bc94f7f493b # v9.4.0-trufflestar.9
+- uses: elide-dev/banda@d496349ffd237c1342e1f093e51076784ef6f82d # v9.4.0-trufflestar.10
 - run: bazel --version
 ```

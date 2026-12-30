@@ -6,8 +6,8 @@ A cross-compiled client alone cannot qualify a host. Run the packaged executable
 
 | Host | AMD64 | ARM64 |
 | --- | --- | --- |
-| macOS | No native SDK in the pinned Elide release | Preview 9 tested on Apple silicon with macOS 26 |
-| Linux | Preview 9 glibc and static musl, Haswell floor | Preview 9 glibc |
+| macOS | No native SDK in the pinned Elide release | Preview 10 tested on Apple silicon with macOS 26 |
+| Linux | Preview 10 glibc and static musl, Haswell floor | Preview 10 glibc |
 | Windows | Experimental MSVC build path, pending native verification | No native SDK in the pinned Elide release |
 
 These are distribution targets for Banda. TruffleStar's standalone CLI is a development tool. [Elide .20 SDKs](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.20) determine which Native Image builds can run on each host. The [Cosmo experiment](../../../tools/banda/cosmo) packages the three available macOS and Linux glibc applications. It does not change a Linux server into a Darwin or Windows executable. A six-host bundle requires each native payload and a successful test on each host. The builder rejects an incomplete manifest with `--require-all`.
@@ -50,7 +50,7 @@ Each native job verifies the chosen source and stock binary and applies the [ver
 
 ### Native builds verified on December 27, 2026
 
-These manual runs passed the optimized EE build with fresh PGO and ThinLTO, [package checks](../check), daemon reuse, persistent worker and Tier 2 compilation tests. The [Linux jobs](../../../.github/workflows/build-linux.yml) also matched stock Bazel on `rules_python` queries and documentation extraction. The downloaded artifacts matched their checksums. **Only Bazel 9.4.0 ships in Preview 9.** The candidates below are unpublished seven-day CI artifacts.
+These manual runs passed the optimized EE build with fresh PGO and ThinLTO, [package checks](../check), daemon reuse, persistent worker and Tier 2 compilation tests. The [Linux jobs](../../../.github/workflows/build-linux.yml) also matched stock Bazel on `rules_python` queries and documentation extraction. The downloaded artifacts matched their checksums. **Only Bazel 9.4.0 ships in Preview 10.** The candidates below are unpublished seven-day CI artifacts.
 
 | Bazel source | Host | TruffleStar | Workflow run | `bazel-native` SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -94,7 +94,7 @@ For release qualification, exercise the same x86-64 binary on a Haswell-class ho
 
 ## macOS ARM64
 
-The Preview 9 ARM64 client and server both declare macOS 11.0 in `LC_BUILD_VERSION`. We tested the package on macOS 26. The published Preview 6 server declares macOS 26 as its minimum. For the [Preview 8 candidate on Elide .17](../results/instructions/stock17.json), the launcher, embedded server, profiler library and helper tools all declare macOS 11.0 for ARM64 in `LC_BUILD_VERSION`. The package tests ran on macOS 26.6.2. Run the same tests on older systems before claiming support there. A deployment target alone cannot establish that every required API is available.
+The Preview 10 ARM64 client and server both declare macOS 11.0 in `LC_BUILD_VERSION`. We tested the package on macOS 26. The published Preview 6 server declares macOS 26 as its minimum. For the [Preview 8 candidate on Elide .17](../results/instructions/stock17.json), the launcher, embedded server, profiler library and helper tools all declare macOS 11.0 for ARM64 in `LC_BUILD_VERSION`. The package tests ran on macOS 26.6.2. Run the same tests on older systems before claiming support there. A deployment target alone cannot establish that every required API is available.
 
 To inspect a package, run `otool -arch arm64 -l` on the launcher, then extract its ZIP payload and inspect `bazel-server` and the helpers separately. Check both architectures of any universal helper before including it in another distribution.
 

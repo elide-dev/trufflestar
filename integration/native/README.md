@@ -4,7 +4,7 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 [TruffleStar](../bazel/README.md#which-evaluator-runs) runs every resolved Starlark program with Bazel’s parser and binder. The builder removes the stock evaluator from the Native Image input and checks the release symbols before stripping. [Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel) predates that change. The [release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
-Banda normally runs as `bazel`. The Bazel 9.4.0 Preview 9 client reports `bazel 9.4.0-trufflestar.9` and supports [`bazel mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
+Banda normally runs as `bazel`. The Bazel 9.4.0 Preview 10 client reports `bazel 9.4.0-trufflestar.10` and supports [`bazel mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
 
 In [Tern](tern) with the Bazel plugin, ordinary commands such as `bazel build //...` open a dashboard automatically. Use `TERN_TSP=0` for plain output. The [VS Code extension](../../editors/vscode) can install the verified plugin, select a Banda executable and enable MCP per folder.
 
