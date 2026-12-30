@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools==4.69.1", "brotli==1.2.1"]
 # ///
-"""Draw the README graphics: the banner, the hot RSS chart and the stage diagram.
+"""Draw the README graphics: the hot RSS chart and the stage diagram.
 
 Run `uv run docs/charts/charts.py` from a checkout with the `banda` submodule, which
 supplies the fonts and the Elide mark. `--check` fails if a committed file is stale.
@@ -12,7 +12,7 @@ docs/design-guidance.md). The surroundings are a muted green-grey, data at rest 
 grey-blue and green marks a result that improved, with an arrow as a second cue.
 Geist sets the headline number, Google Sans Flex sets values, Inter sets text,
 Instrument Sans sets titles and JetBrains Mono sets identifiers. The night blue,
-cream and gold in the diagram come from the masthead in docs/trufflestar.svg.
+cream and gold in the diagram echo the masthead in docs/trufflestar-masthead.png.
 """
 
 import argparse
@@ -33,7 +33,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 FONTS = ROOT / "banda/benchmarks/fonts"
 MARK = ROOT / "banda/benchmarks/brand/elide-mark.svg"
-MASTHEAD = ROOT / "docs/trufflestar.svg"
 ROLES = {
     "display": (
         "Instrument Sans",
@@ -622,40 +621,13 @@ def stages(theme, w=W):
     return cv.document(footer(cv, y, note), "Where TruffleStar runs")
 
 
-# --- Banner ----------------------------------------------------------------------------
-
-
-def banner(top=36, height=470):
-    """The masthead artwork as a shorter strip without lettering, for the README."""
-    svg = re.sub(r"<style>.*?</style>\n?", "", MASTHEAD.read_text(), flags=re.S)
-    edits = (
-        (r"<text .*</text>\n?", ""),
-        (r'<rect width="1600" height="680" fill="url\(#shade\)"/>\n?', ""),
-        (r'<desc id="desc">[^<]*</desc>',
-         '<desc id="desc">A bushlark sings from a bamboo post above rice terraces at dusk, '
-         "under a bright four-pointed star.</desc>"),
-        (r'width="1600" height="680" viewBox="0 0 1600 680"',
-         f'width="1600" height="{height}" viewBox="0 {top} 1600 {height}"'),
-        (r'(<clipPath id="card"><rect) width="1600" height="680"',
-         rf'\1 y="{top}" width="1600" height="{height}"'),
-        (r'<rect x="18" y="18" width="1564" height="644"',
-         f'<rect x="18" y="{top + 18}" width="1564" height="{height - 36}"'),
-    )
-    for pattern, replacement in edits:
-        svg, count = re.subn(pattern, replacement, svg)
-        if count != 1:
-            raise ValueError(f"Unexpected masthead artwork at {pattern}")
-    ElementTree.fromstring(svg)
-    return svg
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="fail if a file is stale")
     args = parser.parse_args()
     os.environ["SOURCE_DATE_EPOCH"] = EPOCH
     lanes = heap_samples(HERE / "heap-512.json")
-    files = {"../trufflestar-banner.svg": banner()}
+    files = {}
     for suffix, w in (("", W), ("-narrow", NARROW)):
         for theme in ("light", "dark"):
             files[f"hot-rss{suffix}-{theme}.svg"] = hot_rss(theme, lanes, w)

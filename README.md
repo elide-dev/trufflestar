@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/trufflestar-banner.svg" width="100%" alt="A bushlark sings from a bamboo post above rice terraces at dusk, under a bright four-pointed star">
+  <img src="docs/trufflestar-masthead.png" width="100%" alt="TruffleStar, Starlark on Truffle: a lark drawn as a constellation flies over a volcanic island and a moonlit bay">
 </p>
 
 <h1 align="center">TruffleStar</h1>
