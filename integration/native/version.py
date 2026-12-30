@@ -14,7 +14,7 @@ if BOOTSTRAP not in PINS or VERSION not in PINS:
     raise SystemExit(
         f"Missing Bazel pins for bootstrap {BOOTSTRAP} or target {VERSION}"
     )
-REVISION = 9
+REVISION = 10
 LABEL = f"{VERSION}-trufflestar.{REVISION}"
 
 

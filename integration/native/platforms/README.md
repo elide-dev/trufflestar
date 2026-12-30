@@ -10,7 +10,7 @@ A cross-compiled client alone cannot qualify a host. Run the packaged executable
 | Linux | Preview 9 glibc and static musl, Haswell floor | Preview 9 glibc |
 | Windows | Experimental MSVC build path, pending native verification | No native SDK in the pinned Elide release |
 
-These are distribution targets for Banda. TruffleStar's standalone CLI is a development tool. [Elide .17 SDKs](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.17) determine which Native Image builds can run on each host. The [Cosmo experiment](../../../tools/banda/cosmo) packages the three available macOS and Linux glibc applications. It does not change a Linux server into a Darwin or Windows executable. A six-host bundle requires each native payload and a successful test on each host. The builder rejects an incomplete manifest with `--require-all`.
+These are distribution targets for Banda. TruffleStar's standalone CLI is a development tool. [Elide .20 SDKs](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.20) determine which Native Image builds can run on each host. The [Cosmo experiment](../../../tools/banda/cosmo) packages the three available macOS and Linux glibc applications. It does not change a Linux server into a Darwin or Windows executable. A six-host bundle requires each native payload and a successful test on each host. The builder rejects an incomplete manifest with `--require-all`.
 
 ## Bazel version qualification
 
@@ -134,6 +134,6 @@ Run [windows.yml](../../../.github/workflows/windows.yml) manually on a branch c
 python integration/native/build-bazel --windows-amd64 --ee --no-obfuscate --pgo --bazel-archive C:\ts\bazel.tar.gz --output dist/banda.exe
 ```
 
-The port selects Serial GC because the [Elide Shenandoah feature](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.17/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/gc/shenandoah/ShenandoahFeature.java#L294-L296) supports macOS and Linux. Windows still requests continuations, lazy deoptimization and Truffle runtime compilation. The [Windows tests](../test_windows.py) cover inputs and packaging without running a Windows application.
+The port selects Serial GC because the [Elide Shenandoah feature](https://github.com/elide-dev/graal/blob/gvm-elide-25.7.0-elide.20/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/gc/shenandoah/ShenandoahFeature.java#L294-L296) supports macOS and Linux. Windows still requests continuations, lazy deoptimization and Truffle runtime compilation. The [Windows tests](../test_windows.py) cover inputs and packaging without running a Windows application.
 
 Keep Windows out of the release manifest until the packaged client and server pass on Windows itself. Exercise extraction on NTFS, UTF-16 paths with spaces, concurrent first launch, daemon reuse, edits, shutdown and cleanup. Compare stock and native queries, runfiles, sandbox and persistent worker behavior. A WSL run exercises the Linux payload.

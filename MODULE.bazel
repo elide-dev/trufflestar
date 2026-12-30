@@ -47,14 +47,14 @@ mx_suite = use_extension("//:mx.bzl", "mx_suite")
 mx_suite.archive(
     name = "graalpython",
     patches = ["//:pegparser.patch"],
-    # GraalPy 25.7.0-elide.17 parser sources.
-    sha256 = "3c2b5a5b0e77db713e131a2ac8255c1045f2adb8c5ad2d573277ce1f85612be9",
-    strip_prefix = "graalpython-23ef5824c8fed29d91145a3caf0f7aa77905685d",
-    urls = ["https://codeload.github.com/elide-dev/graalpython/tar.gz/23ef5824c8fed29d91145a3caf0f7aa77905685d"],
+    # GraalPy 25.7.0-elide.20 parser sources.
+    sha256 = "feeb30bff901f633d995915fef5f1fb08a7914f690f4f111c1bc93cb0a828aca",
+    strip_prefix = "graalpython-4c7e0b320a6ab9b3714f6df0838b398c11581afc",
+    urls = ["https://codeload.github.com/elide-dev/graalpython/tar.gz/4c7e0b320a6ab9b3714f6df0838b398c11581afc"],
 )
 use_repo(mx_suite, "graalpython")
 
-ELIDE_VERSION = "25.7.0-elide.17"
+ELIDE_VERSION = "25.7.0-elide.20"
 
 ELIDE_REPO = "https://maven.elide.dev/gvm-elide/" + ELIDE_VERSION
 
@@ -108,21 +108,21 @@ ELIDE_CE = ELIDE_REPO + "/dist/graalvm-ce-" + ELIDE_VERSION + "-"
 http_file(
     name = "graal_macos_aarch64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "ece4ec48ffdfad5efec364fe1f67bea5645d1df4d07300080e7e9ee44c6efa69",
+    sha256 = "e711cf69bcd52ba3bc186e41a4939fcc8f8da5e542fc015dbb90720bc51167a1",
     urls = [ELIDE_CE + "macos-aarch64.tar.gz"],
 )
 
 http_file(
     name = "graal_linux_amd64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "545602059154fc9c099e8afcfb2ec1e73361eb01a8e89cd15be94c5cfb058f48",
+    sha256 = "7807b1c4f1e6b535acc09fe236518de0e8d9c47cd1fe4807b71c8797534a9ffd",
     urls = [ELIDE_CE + "linux-amd64.tar.gz"],
 )
 
 http_file(
     name = "graal_linux_aarch64",
     downloaded_file_path = "graalvm-ce.tar.gz",
-    sha256 = "3456d708a753e515b4a343abc524a09dced52a57e798d9a52338d993def0228d",
+    sha256 = "2599738be5755f4b47790f8b361c73e5eb72376cbfefb53df34e88646d6ce777",
     urls = [ELIDE_CE + "linux-aarch64.tar.gz"],
 )
 
@@ -132,20 +132,20 @@ ELIDE_EE = ELIDE_REPO + "/dist/graalvm-ee-" + ELIDE_VERSION + "-"
 http_file(
     name = "graal_ee_macos_aarch64",
     downloaded_file_path = "graalvm-ee.tar.gz",
-    sha256 = "8da0adbb5ed84f5589015a1aeac8fdd0dface9e9b0e0e5b8d747978d40854abf",
+    sha256 = "ac7de25dd87f4143ebc4ca7a5cda2f63d49f8e9be8f48957b6a161c7398629b7",
     urls = [ELIDE_EE + "macos-aarch64.tar.gz"],
 )
 
 http_file(
     name = "graal_ee_linux_amd64",
     downloaded_file_path = "graalvm-ee.tar.gz",
-    sha256 = "a66bd05e733d47ca43bf3522f54e747b0ef82dc1d1a25abf3df30be790dced26",
+    sha256 = "a12f42d5ee7d4055b75a302f452cd174ebf1823192c02d8f0bf80c334526b633",
     urls = [ELIDE_EE + "linux-amd64.tar.gz"],
 )
 
 http_file(
     name = "graal_ee_linux_aarch64",
     downloaded_file_path = "graalvm-ee.tar.gz",
-    sha256 = "d5ff29201673f1c3a09cceacc2854e2db161c7867216011f8cc42a95efdb27ed",
+    sha256 = "ac501909ea16e34c159a31416f7709e015180e91dfb06a7e654995a3b37e12d7",
     urls = [ELIDE_EE + "linux-aarch64.tar.gz"],
 )

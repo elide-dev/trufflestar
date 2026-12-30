@@ -81,6 +81,9 @@ class ProfilingTest(unittest.TestCase):
                         ["--gc=G1" if g1 else "--gc=shenandoah"],
                     )
                     self.assertEqual("-H:+VMContinuations" in args, not g1)
+                    self.assertEqual(
+                        "-H:ShenandoahGCMode=adaptive-svm" in args, not g1
+                    )
                     self.assertEqual("-R:TLABSize=32768" in args, not g1)
                     self.assertEqual(
                         "-H:+VMContinuationsWithRuntimeCompilation" in args, not g1
@@ -95,6 +98,7 @@ class ProfilingTest(unittest.TestCase):
         options = BUILD["image_options"]
         with patch.dict(options.__globals__, WINDOWS=True):
             self.assertIn("--gc=serial", options())
+            self.assertFalse(any("ShenandoahGCMode" in arg for arg in options()))
             self.assertFalse(any("TLABSize" in arg for arg in options()))
 
     def test_g1_hosts(self):

@@ -1,5 +1,11 @@
 # Release notes
 
+## Bazel 9.4.0 Preview 10
+
+- Updated GraalVM, Truffle and the GraalPy parser to [Elide 25.7.0-elide.20](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.20). The VS Code extension 0.1.2 uses the same libraries.
+- Enabled Shenandoah’s `adaptive-svm` mode for macOS and Linux in training and release images.
+- Updated the Cosmo install instructions to grant the owner read and execute access. CI now checks a direct Bash launch on each bundled platform.
+
 ## Bazel 9.4.0 Preview 9
 
 [Install Banda](https://github.com/elide-dev/banda#install-preview-9) · [Download the VS Code extension](https://github.com/elide-dev/trufflestar/releases/download/v9.4.0-trufflestar.9/trufflestar-0.1.1.vsix) · [Compare the evaluators](integration/bazel#which-evaluator-runs)

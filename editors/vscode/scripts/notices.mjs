@@ -18,8 +18,8 @@ function section(title, ...lines) {
 
 // Keep these versions tied to the deploy JAR. A new external dependency
 // requires a notice review, even when it arrives transitively.
-const version = "25.7.0-elide.17";
-const graal = "https://github.com/elide-dev/graal/blob/b4ee476548b8d06924d8df1b076aad7cf531bdbd";
+const version = "25.7.0-elide.20";
+const graal = "https://github.com/elide-dev/graal/blob/0ecd9f442ef9c556739d44678f9a8ae5432fe423";
 const upl = [
   "polyglot:polyglot", "regex:regex", "sdk:collections", "sdk:nativeimage", "sdk:word",
   "shadowed:xz", "truffle:truffle-api", "truffle:truffle-compiler",
@@ -63,7 +63,7 @@ section("XZ for Java 1.12 (org.graalvm.shadowed:xz)",
 
 // Use the source archive Bazel fetched to build libpegparser.jar. Only the
 // parser ships. Tokenizer.java carries a separate PSF license.
-const parser = "23ef5824c8fed29d91145a3caf0f7aa77905685d";
+const parser = "4c7e0b320a6ab9b3714f6df0838b398c11581afc";
 assert(read(join(root, "MODULE.bazel")).includes("graalpython-" + parser),
   "Review the GraalPy parser notices for the new revision");
 const source = join(realpathSync(join(root, "bazel-out")), "../../../external/+mx_suite+graalpython");

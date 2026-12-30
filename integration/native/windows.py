@@ -6,10 +6,10 @@ from pathlib import Path
 import subprocess
 from zipfile import ZipFile
 
-ELIDE = "25.7.0-elide.17"
+ELIDE = "25.7.0-elide.20"
 SHA256 = {
-    "ce": "4dbcd4ad77c5800cf1bfb07e77632e56047ee34fc028a89c3192ea68f683deda",
-    "ee": "6e021fd2a085f1e89f322267fb1d310c5c9d61293efd7759f446bcc612514dd0",
+    "ce": "7959e52c4eb382ffb0b8d118821b02c185ec5cfa1463dc6f2b57a24df27ca54b",
+    "ee": "d0d92ea235554ca2c7fce6097395d523da28e073c611577ceadf9cebbe4b495a",
 }
 
 

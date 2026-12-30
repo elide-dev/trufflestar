@@ -14,12 +14,18 @@ Download the file into a fresh directory and run the following there.
 ```sh
 (
   set -eu
+  chmod u+rx ./banda.com
   echo 'eb58ca4a828a37b5637914eedaafb7d5db79735c679e400001bf2274747a5f1e  banda.com' | shasum -a 256 -c -
-  chmod +x ./banda.com
   /bin/sh ./banda.com --banda-install "$PWD/banda"
   ./banda --version
 )
 ```
+
+Both Bash and APE need to read the bundle. If Bash reports `Permission denied`
+and APE reports `open failed w/ errno 13`, check `ls -le@ ./banda.com` on
+macOS. For a file you own, `chmod u+rx ./banda.com` restores read and
+execute access. Adding execute permission alone leaves an unreadable file
+unreadable.
 
 Expect `bazel 9.4.0-trufflestar.9`. Run the installed copy for subsequent
 commands to avoid extracting the same payload again. For one online host,
@@ -152,7 +158,7 @@ Use an executable, root-owned sticky `/tmp` for the Unix bootstrap. It uses
 The loader needs execute permission even when launched through `/bin/sh`.
 
 ```sh
-chmod +x dist/cosmo-preview-9/banda.com
+chmod u+rx dist/cosmo-preview-9/banda.com
 /bin/sh dist/cosmo-preview-9/banda.com --version
 mkdir -p "$HOME/.local/bin"
 /bin/sh dist/cosmo-preview-9/banda.com --banda-install "$HOME/.local/bin/bazel"

@@ -85,7 +85,8 @@ jobs:
           work="$RUNNER_TEMP/control"
           bundle="$RUNNER_TEMP/bundle/banda.com"
           printf '%s  %s\n' "$SHA" "$bundle" | shasum -a 256 -c -
-          chmod +x "$bundle"
+          chmod u+rx "$bundle"
+          test "$("$bundle" --version)" = "bazel ${TAG#v}"
           python3 tools/banda/cosmo/prepare.py "$work" --tag "$TAG" --target "$TARGET"
           python3 tools/banda/cosmo/check.py --tag "$TAG" "$bundle"
           python3 tools/banda/cosmo/bench.py --native "$work/bazel" --cosmo "$bundle" \

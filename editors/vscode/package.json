@@ -2,7 +2,7 @@
   "name": "trufflestar",
   "displayName": "TruffleStar",
   "description": "Edit and debug Starlark, run Banda builds and tests, and use Bazel tools over MCP.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "elide",
   "license": "(Apache-2.0 OR MIT)",
   "repository": {
