@@ -81,10 +81,15 @@ class ProfilingTest(unittest.TestCase):
                         ["--gc=G1" if g1 else "--gc=shenandoah"],
                     )
                     self.assertEqual("-H:+VMContinuations" in args, not g1)
-                    self.assertEqual(
-                        "-H:ShenandoahGCMode=adaptive-svm" in args, not g1
-                    )
+                    self.assertEqual("-H:ShenandoahGCMode=adaptive-svm" in args, not g1)
                     self.assertEqual("-R:TLABSize=32768" in args, not g1)
+                    self.assertEqual("-R:MaxHeapSize=512m" in args, not g1)
+                    self.assertEqual(
+                        "-R:ShenandoahGCHeuristics=compact" in args, not g1
+                    )
+                    self.assertFalse(
+                        any("ShenandoahActiveHeapTarget" in arg for arg in args)
+                    )
                     self.assertEqual(
                         "-H:+VMContinuationsWithRuntimeCompilation" in args, not g1
                     )
@@ -94,12 +99,37 @@ class ProfilingTest(unittest.TestCase):
                     self.assertFalse({"-ea", "-esa"}.intersection(args))
                     self.assertIn("-H:-SupportCompileInIsolates", args)
 
-    def test_serial_keeps_default_tlab(self):
+    def test_serial_keeps_default_heap_and_tlab(self):
         options = BUILD["image_options"]
         with patch.dict(options.__globals__, WINDOWS=True):
             self.assertIn("--gc=serial", options())
             self.assertFalse(any("ShenandoahGCMode" in arg for arg in options()))
-            self.assertFalse(any("TLABSize" in arg for arg in options()))
+            for name in ("TLABSize", "MaxHeapSize", "ShenandoahGCHeuristics"):
+                self.assertFalse(any(name in arg for arg in options()))
+
+    def test_quick_image(self):
+        for quick in (False, True):
+            flags = BUILD["image_options"](quick=quick, obfuscate=True)
+            self.assertEqual("-Ob" in flags, quick)
+            self.assertEqual("-O2" in flags, not quick)
+            self.assertEqual("--enable-monitoring=heapdump,jcmd" in flags, quick)
+            self.assertEqual("-H:+BlindConstants" in flags, not quick)
+
+    def test_reuse_matching_launcher_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for label in ("other", BUILD["LABEL"]):
+                package = work / "package"
+                package.write_bytes(b"launcher")
+                with ZipFile(package, "a") as archive:
+                    archive.writestr("bazel-server", b"old server")
+                    archive.writestr("build-label.txt", label)
+                if label == "other":
+                    with self.assertRaisesRegex(SystemExit, "Expected a Banda"):
+                        BUILD["reuse_client"](package, work)
+                else:
+                    client = BUILD["reuse_client"](package, work)
+                    self.assertEqual(client.read_bytes(), b"launcher")
 
     def test_g1_hosts(self):
         for host, cpu, libc, supported in (

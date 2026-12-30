@@ -230,7 +230,13 @@ def train(work, jdk, *, bazel):
 
 
 def image_options(
-    *, instrument=False, profile=None, obfuscate=False, profiling=False, g1=False
+    *,
+    instrument=False,
+    profile=None,
+    obfuscate=False,
+    profiling=False,
+    g1=False,
+    quick=False,
 ):
     if g1:
         # Elide .17 requires platform-bound virtual threads with G1 and the JIT.
@@ -243,10 +249,16 @@ def image_options(
             "-H:+VMContinuationsWithRuntimeCompilation",
         ]
         if not WINDOWS:
-            flags.append("-H:ShenandoahGCMode=adaptive-svm")
-            # Bazel creates many short-lived workers. Seed Shenandoah with a
-            # 32 KiB TLAB, retaining adaptive resizing and the normal heap limit.
-            flags.append("-R:TLABSize=32768")
+            # Share the low-RSS defaults across batch and persistent runs.
+            # Short-lived Bazel workers start with small, resizable TLABs.
+            flags.extend(
+                [
+                    "-H:ShenandoahGCMode=adaptive-svm",
+                    "-R:ShenandoahGCHeuristics=compact",
+                    "-R:MaxHeapSize=512m",
+                    "-R:TLABSize=32768",
+                ]
+            )
     # Keep Java and system assertions off in the executable and PGO trainer.
     # Tests run in separate JVMs before image generation.
     flags.extend(["-da", "-dsa", "-H:+LazyDeoptimization"])
@@ -256,7 +268,9 @@ def image_options(
         flags.append("-H:-OutlineHeapBlobs")
     flags.extend(cpu.image_flags())
     # GraalVM promotes --pgo to level 3 and warns on a conflicting -O2.
-    if not profile:
+    if quick:
+        flags.extend(["-Ob", "--enable-monitoring=heapdump,jcmd"])
+    elif not profile:
         flags.append("-O2")
     if instrument:
         flags.append("--pgo-instrument")
@@ -266,7 +280,7 @@ def image_options(
         flags.extend(
             ["-H:-DeleteLocalSymbols", "-H:-StripDebugInfo", "-H:+PreserveFramePointer"]
         )
-    elif obfuscate and not instrument:
+    elif obfuscate and not instrument and not quick:
         # Never package the symbol map. Reflection registrations protect names
         # used by the Bazel registry and the native libraries.
         flags.extend(["-H:AdvancedObfuscation=export-mapping", "-H:+BlindConstants"])
@@ -624,6 +638,24 @@ def train_daemon(work, binary, *, heap=False):
     return profile
 
 
+def reuse_client(package_path, work):
+    # Banda packages are a native launcher followed by a ZIP. Copy just
+    # the launcher so package() can write a new server and installation key.
+    with ZipFile(package_path) as archive:
+        if archive.read("build-label.txt") != LABEL.encode():
+            raise SystemExit(f"Expected a Banda {LABEL} client")
+        server = archive.getinfo("bazel-server")
+        if not server.header_offset or server.header_offset != min(
+            entry.header_offset for entry in archive.infolist()
+        ):
+            raise SystemExit("Expected a Banda client before the server archive")
+        with package_path.open("rb") as src:
+            client = work / "blaze"
+            client.write_bytes(src.read(server.header_offset))
+    client.chmod(0o755)
+    return client
+
+
 def package(client, image, install, output, *, helpers=None):
     # Write the same self-extracting archive layout as Bazel's package_zip.
     # zipfile includes the client prefix in the central directory offsets.
@@ -840,7 +872,31 @@ def main():
         action="store_true",
         help="strip binaries and export symbols, SBOM and Native Image build report (EE)",
     )
+    parser.add_argument(
+        "--quick",
+        action="store_true",
+        help="local Unix diagnostic image with -Ob, heap dumps and jcmd, without obfuscation",
+    )
+    parser.add_argument(
+        "--reuse-client",
+        type=Path,
+        help="reuse the launcher from a matching local Banda package with --quick",
+    )
     args = parser.parse_args()
+    if args.quick and (
+        WINDOWS
+        or args.pgo
+        or args.profile_heap
+        or args.release_files
+        or args.static_musl
+    ):
+        parser.error(
+            "--quick requires a non-release Unix build without musl or profile training"
+        )
+    if args.reuse_client and (not args.quick or args.optimize_client or args.profiling):
+        parser.error(
+            "--reuse-client requires --quick without --optimize-client or --profiling"
+        )
     if args.check_patches or os.environ.get("BANDA_QUALIFY_BAZEL"):
         verify_file(
             args.bazel_archive,
@@ -969,18 +1025,21 @@ def main():
             static_jni=static_jni,
             bemo=bool(target),
         )
-        client = compile_client(
-            work,
-            fork,
-            LABEL,
-            bazel=bazel,
-            optimize=args.optimize_client,
-            toolchain=toolchain,
-            static_musl=args.static_musl,
-            keep_symbols=args.release_files,
-            profiling=args.profiling,
-            no_pie=args.no_pie,
-        )
+        if args.reuse_client:
+            client = reuse_client(args.reuse_client, work)
+        else:
+            client = compile_client(
+                work,
+                fork,
+                LABEL,
+                bazel=bazel,
+                optimize=args.optimize_client,
+                toolchain=toolchain,
+                static_musl=args.static_musl,
+                keep_symbols=args.release_files,
+                profiling=args.profiling,
+                no_pie=args.no_pie,
+            )
         if args.profiling:
             check_profile_symbols(client, "blaze")
         helpers = musl_helpers(fork) if args.static_musl else None
@@ -1019,6 +1078,7 @@ def main():
         flags = (
             image_options(
                 profile=profile,
+                quick=args.quick,
                 obfuscate=ee and not args.no_obfuscate,
                 profiling=args.profiling,
                 g1=args.experimental_g1,
@@ -1055,16 +1115,19 @@ def main():
         package(client, image, install, binary, helpers=helpers)
         if args.no_pie:
             verify_fixed_address(binary)
-        run(
-            sys.executable,
-            HERE / "check",
-            binary,
-            *(["--static-musl"] if args.static_musl else []),
-            *(["--static-jni"] if static_jni else []),
-            *(["--experimental-g1"] if args.experimental_g1 else []),
-            *(["--bemo-preview"] if args.bemo_source else []),
-            *(["--release"] if args.release_files else []),
-        )
+        if args.quick:
+            run(sys.executable, HERE / "check-daemon", binary)
+        else:
+            run(
+                sys.executable,
+                HERE / "check",
+                binary,
+                *(["--static-musl"] if args.static_musl else []),
+                *(["--static-jni"] if static_jni else []),
+                *(["--experimental-g1"] if args.experimental_g1 else []),
+                *(["--bemo-preview"] if args.bemo_source else []),
+                *(["--release"] if args.release_files else []),
+            )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:
             staged = Path(staging) / binary.name

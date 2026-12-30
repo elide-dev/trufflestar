@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/elide-dev/trufflestar/releases/tag/v9.4.0-trufflestar.10"><img src="https://img.shields.io/badge/release-Preview%2010-2ea44f" alt="Release Preview 10"></a>
+  <a href="https://github.com/elide-dev/trufflestar/releases/tag/v9.4.0-trufflestar.11"><img src="https://img.shields.io/badge/release-Preview%2011-2ea44f" alt="Release Preview 11"></a>
   <a href="https://github.com/elide-dev/trufflestar/actions/workflows/verify.yml"><img src="https://github.com/elide-dev/trufflestar/actions/workflows/verify.yml/badge.svg?branch=main" alt="Compatibility checks"></a>
   <a href="https://github.com/bazelbuild/bazel/releases/tag/9.4.0"><img src="https://img.shields.io/badge/Bazel-9.4.0-43a047?logo=bazel&logoColor=white" alt="Bazel 9.4.0"></a>
   <a href="docs/tools.md#vs-code"><img src="https://img.shields.io/badge/VS%20Code-0.1.2-007acc" alt="VS Code extension 0.1.2"></a>
@@ -32,14 +32,14 @@
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/elide-dev/banda/main/install.sh | bash
-~/.local/bin/bazel --version   # bazel 9.4.0-trufflestar.10
+~/.local/bin/bazel --version   # bazel 9.4.0-trufflestar.11
 ```
 
 <a id="bazelisk"></a>Or pin it for a whole project. Keep `.bazelversion` at `9.4.0` and add two keys to `.bazeliskrc`.
 
 ```ini
-BAZELISK_HOME=~/.cache/bazelisk-banda/trufflestar.10
-BAZELISK_FORMAT_URL=https://github.com/elide-dev/banda/releases/download/v%v-trufflestar.10/bazel-%v-trufflestar-native-%o-%m
+BAZELISK_HOME=~/.cache/bazelisk-banda/trufflestar.11
+BAZELISK_FORMAT_URL=https://github.com/elide-dev/banda/releases/download/v%v-trufflestar.11/bazel-%v-trufflestar-native-%o-%m
 ```
 
 Then watch TruffleStar run your macros. The trace names each file and function, such as `hello.bzl%hello`, and the startup flag starts a new server.
@@ -51,12 +51,12 @@ bazel --host_jvm_args=-Dtrufflestar.trace=true query //:all
 <a id="run-standalone"></a>**On its own.** With [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`, evaluate the [catalog example](examples/catalog/BUILD.bazel). It follows two `load()` calls and a `glob`, then prints four filegroups.
 
 ```sh
-git clone --depth 1 --branch v9.4.0-trufflestar.10 https://github.com/elide-dev/trufflestar.git
+git clone --depth 1 --branch v9.4.0-trufflestar.11 https://github.com/elide-dev/trufflestar.git
 cd trufflestar
 bazel --nohome_rc run --config=local //:trufflestar -- --package . examples/catalog
 ```
 
-More ways to run it are in the [standalone guide](docs/standalone.md) and Banda’s [install options](https://github.com/elide-dev/banda#install-preview-10).
+More ways to run it are in the [standalone guide](docs/standalone.md) and Banda’s [install options](https://github.com/elide-dev/banda#install-preview-11).
 
 ## <a id="performance"></a><a id="compare-builds"></a>📊 Results
 
@@ -64,17 +64,17 @@ More ways to run it are in the [standalone guide](docs/standalone.md) and Banda�
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/charts/hot-rss-narrow-dark.svg">
   <source media="(max-width: 600px)" srcset="docs/charts/hot-rss-narrow-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/charts/hot-rss-dark.svg">
-  <img src="docs/charts/hot-rss-light.svg" width="960" alt="With both Bazel servers limited to a 512 MiB heap, median hot RSS for the whole server was 123.0 MiB with Banda Preview 10 and 431.7 MiB with Bazel 9.4.0, 71.5% lower, across three paired runs of the TruffleCEL edit loop on macOS ARM64.">
+  <img src="docs/charts/hot-rss-light.svg" width="960" alt="With both Bazel servers limited to a 512 MiB heap, median hot RSS for the whole server was 124.3 MiB with Banda compact and 456.5 MiB with Bazel 9.4.0, 72.8% lower, across three paired runs of the TruffleCEL edit loop on macOS ARM64.">
 </picture>
 
-Both servers ran with `--host_jvm_args=-Xmx512m`. The chart shows resident memory for the whole Bazel server, where TruffleStar is one of several changes in Banda. It does not measure the evaluator alone. [Samples](docs/charts/heap-512.json) · [Method](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.10/benchmarks/preview-10/heap-512)
+We tested the Preview 11 settings on optimized Preview 10 binaries with compact Shenandoah enabled for Banda. Both servers ran with `--host_jvm_args=-Xmx512m`. The chart shows resident memory for the whole Bazel server, where TruffleStar is one of several changes in Banda. It does not measure the evaluator alone. [Samples](docs/charts/heap-512.json) · [Method](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.11/benchmarks/preview-11)
 
-<a id="how-fast-is-an-edit"></a><a id="standalone-evaluator"></a>Separate runs on an Apple M5 Max, with no heap limit.
+<a id="how-fast-is-an-edit"></a><a id="standalone-evaluator"></a>Separate runs on an Apple M5 Max, with stock Bazel defaults and Banda capped at 512 MiB.
 
 | Measurement | Result | Compared with |
 | --- | --- | --- |
-| [Rebuild after a BUILD edit](https://github.com/elide-dev/banda/blob/main/benchmarks/preview-10/macos-arm64-edits.md), whole `bazel` command | **19.31 ms** with Banda | 48.20 ms with Bazel 9.4.0 |
-| Rebuild after an edit to a loaded `.bzl` file | **19.10 ms** with Banda | 48.26 ms with Bazel 9.4.0 |
+| [Rebuild after a BUILD edit](https://github.com/elide-dev/banda/blob/main/benchmarks/preview-11/mac/edits.json), whole `bazel` command | **18.42 ms** with Banda | 44.65 ms with Bazel 9.4.0 |
+| Rebuild after an edit to a loaded `.bzl` file | **18.41 ms** with Banda | 45.31 ms with Bazel 9.4.0 |
 | [Standalone CLI launch](integration/native/results/release.md#standalone-cli) on the catalog example | **11.2 ms** as a profile-guided native image | 187.2 ms on the JVM |
 | [Standalone profiling driver](integration/native/results/instructions/launcher.md#standalone-trufflestar) on list comprehensions | **37.6% less time** at `322b847` | Revision `f0201e9` |
 

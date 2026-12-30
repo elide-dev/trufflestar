@@ -14,6 +14,21 @@ import time
 from version import VERSION
 
 
+def check_heap_flags(log, maximum=512, heuristics="compact"):
+    expected = {
+        "MaxHeapSize": maximum * 1024 * 1024,
+        "ShenandoahGCHeuristics": heuristics,
+        "ShenandoahActiveHeapTarget": 0,
+        "ShenandoahUncommit": "true",
+        "ShenandoahUncommitDelay": 1000,
+        "TLABSize": 32768,
+        "ResizeTLAB": "true",
+    }
+    for name, value in expected.items():
+        if not re.search(rf"\b{name}\s+=\s+{value}\b", log):
+            raise SystemExit(f"Expected {name} = {value}")
+
+
 def check(binary, work, *, g1=False):
     workspace = work / "workspace"
     package = workspace / "sample"
@@ -116,15 +131,24 @@ def check(binary, work, *, g1=False):
         gc_log = (output / "server/jvm.out").read_text()
         if f"Using {collector}" not in gc_log:
             raise SystemExit(f"Expected the native daemon to use {collector}")
-        if collector == "Shenandoah" and not (
-            re.search(r"\bTLABSize\s+=\s+32768\b", gc_log)
-            and re.search(r"\bResizeTLAB\s+=\s+true\b", gc_log)
-        ):
-            raise SystemExit("Expected a 32 KiB initial TLAB with adaptive resizing")
+        if collector == "Shenandoah":
+            check_heap_flags(gc_log)
     finally:
         run("shutdown")
     if (output / "server/server.pid.txt").exists():
         raise SystemExit(f"Server {pid} failed to shut down")
+    if collector == "Shenandoah":
+        startup.extend(
+            [
+                "--host_jvm_args=-Xmx1g",
+                "--host_jvm_args=-XX:ShenandoahGCHeuristics=adaptive",
+            ]
+        )
+        try:
+            run("info", "server_pid")
+            check_heap_flags((output / "server/jvm.out").read_text(), 1024, "adaptive")
+        finally:
+            run("shutdown")
     log = trace.read_text()
     compiled = [
         line
@@ -139,6 +163,26 @@ def check(binary, work, *, g1=False):
         or "opt deopt" in log
     ):
         raise SystemExit(f"Expected one compilation per BUILD revision\n{log}")
+    if collector == "Shenandoah":
+        # Test batch separately so a batch invocation cannot stop the daemon
+        # or append compilation events to its trace.
+        startup = [
+            binary,
+            "--batch",
+            "--ignore_all_rc_files",
+            f"--output_base={work / 'batch'}",
+            "--host_jvm_args=-XX:+PrintFlagsFinal",
+        ]
+        result = run("info", "max-heap-size")
+        check_heap_flags(result.stdout + result.stderr)
+        startup.extend(
+            [
+                "--host_jvm_args=-Xmx768m",
+                "--host_jvm_args=-XX:ShenandoahGCHeuristics=adaptive",
+            ]
+        )
+        result = run("info", "max-heap-size")
+        check_heap_flags(result.stdout + result.stderr, 768, "adaptive")
     execution = "async" if asynchronous else "regular"
     print(
         f"Native server {pid} used {collector}, reloaded a module, rebuilt with {execution} execution and shut down"

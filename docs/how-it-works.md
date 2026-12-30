@@ -23,19 +23,19 @@ The [standalone frontend](../src/main/java/dev/trufflestar/Frontend.java) reuses
 
 ## How Banda runs Starlark
 
-**TruffleStar is the only Starlark evaluator in Banda Preview 10.** The [native server and JVM overlay](../integration/bazel#which-evaluator-runs) run BUILD files, extensions, repository rules, module files, analysis callbacks and `cquery` formatters on TruffleStar. Bazel supplies the parser, resolver, argument binder and host APIs. Skyframe owns caching and invalidation.
+**TruffleStar is the only Starlark evaluator in Banda Preview 11.** The [native server and JVM overlay](../integration/bazel#which-evaluator-runs) run BUILD files, extensions, repository rules, module files, analysis callbacks and `cquery` formatters on TruffleStar. Bazel supplies the parser, resolver, argument binder and host APIs. Skyframe owns caching and invalidation.
 
 To see which functions run, put `--host_jvm_args=-Dtrufflestar.trace=true` before the command. A cache hit can skip evaluation. To compare against Bazel’s interpreter, run an upstream Bazel binary in a separate output base or use the [workspace check](../integration/bazel/check-workspace).
 
 The optional `--host_jvm_args=-Dtrufflestar.package=//examples/catalog` switches one BUILD file to TruffleStar’s standalone PEG frontend. Its loaded modules and all other packages continue through [TruffleStar’s resolved nodes](../integration/bazel/TruffleEvaluator.java). The [constrained context](../integration/bazel/sandbox.md) applies only to that BUILD file.
 
-[Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel#which-evaluator-runs) still includes an evaluator switch. Preview 10 ignores the old `trufflestar.workspace` and `trufflestar.bzl` properties.
+[Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel#which-evaluator-runs) still includes an evaluator switch. Preview 11 ignores the old `trufflestar.workspace` and `trufflestar.bzl` properties.
 
 ## What ships in Banda
 
 The evaluator is one of six components. Each one replaces a specific cost in the Bazel server and leaves the rest of Bazel alone.
 
-| Component | Role in Preview 10 |
+| Component | Role in Preview 11 |
 | --- | --- |
 | [TruffleStar](../integration/bazel#which-evaluator-runs) | Executes resolved Starlark statements and expressions directly |
 | [Elide’s GraalVM fork 25.7.0-elide.20](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.20) | Builds the profile-guided Native Image server with Shenandoah and virtual threads |
@@ -44,7 +44,7 @@ The evaluator is one of six components. Each one replaces a specific cost in the
 | [Myna 0.30.0](https://github.com/elide-dev/myna/tree/v0.30.0) | Binds TruffleData’s native JSON decoder through Truffle cells on Apple silicon and glibc Linux. Static musl uses Bazel’s decoder. |
 | [Bemo 0.7.0](https://github.com/elide-dev/bemo/tree/v0.7.0) | Handles local daemon sockets on Apple silicon and glibc Linux x86-64. Bazel still manages remote cache and execution connections. |
 
-See the [build pins](../MODULE.bazel), [compiler checks](../integration/native/elide_llvm.py) and [transport and serialization guide](../integration/native/README.md#daemon-transport-and-serialization). The [platform matrix](../integration/native/platforms/README.md) tracks all six host combinations and [CPU requirements](../integration/native/platforms/README.md#cpu-targets). The experimental [Banda Cosmo bundle](../tools/banda/cosmo) carries three Preview 10 executables for offline installation on Apple silicon and glibc Linux.
+See the [build pins](../MODULE.bazel), [compiler checks](../integration/native/elide_llvm.py) and [transport and serialization guide](../integration/native/README.md#daemon-transport-and-serialization). The [platform matrix](../integration/native/platforms/README.md) tracks all six host combinations and [CPU requirements](../integration/native/platforms/README.md#cpu-targets). The experimental [Banda Cosmo bundle](../tools/banda/cosmo) carries three Preview 11 executables for offline installation on Apple silicon and glibc Linux.
 
 ## Why build on Bazel
 

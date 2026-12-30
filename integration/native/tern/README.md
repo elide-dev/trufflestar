@@ -1,6 +1,6 @@
 # Use Banda in Tern
 
-Run your usual `bazel` command in an interactive Tern pane. The [Bazel dashboard](https://github.com/sgammon/bazel-tern) appears automatically. These examples assume `bazel --version` reports `bazel 9.4.0-trufflestar.10` in the workspace. A direct installation, a symlink and Bazelisk selecting Banda all work. If you installed it as `banda`, use that name instead.
+Run your usual `bazel` command in an interactive Tern pane. The [Bazel dashboard](https://github.com/sgammon/bazel-tern) appears automatically. These examples assume `bazel --version` reports `bazel 9.4.0-trufflestar.11` in the workspace. A direct installation, a symlink and Bazelisk selecting Banda all work. If you installed it as `banda`, use that name instead.
 
 ```sh
 bazel build //...

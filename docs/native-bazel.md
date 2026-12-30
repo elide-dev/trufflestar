@@ -1,6 +1,6 @@
 # How Banda runs Bazel natively
 
-[Banda Preview 10](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.10)
+[Banda Preview 11](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.11)
 builds a native server from [Bazel 9.4.0](https://github.com/bazelbuild/bazel/tree/ae695b6c4615882b8eb53c87ee9f324028f11776).
 The C++ client starts the server once and reuses it across commands. Skyframe
 still tracks dependencies and invalidates work. Bazel still resolves modules,
@@ -19,7 +19,7 @@ Individual build actions can still require a JDK.
 **When a workspace loads**, Bazel parses and resolves Starlark. After Bazel
 binds a function’s arguments, a [small change to `StarlarkFunction`](../integration/bazel/resolved.patch)
 hands the frame and resolved body to [TruffleStar](../integration/bazel/TruffleEvaluator.java).
-TruffleStar executes every Starlark body in Preview 10 using Bazel’s own values
+TruffleStar executes every Starlark body in Preview 11 using Bazel’s own values
 and host APIs. Skyframe can reuse a loaded package without running its macros again.
 When an edit changes a resolved function, its new identity selects a
 [new call target](../integration/bazel/README.md#workspace-execution).
@@ -61,7 +61,7 @@ machine code separately.
   results. A separate [loopback test](../integration/native/remote)
   compares action digests, cache hits and failure behavior with stock Bazel.
 
-The [Preview 10 results](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.10/benchmarks/preview-10/ci)
+The [Preview 11 tuning results](https://github.com/elide-dev/banda/tree/v9.4.0-trufflestar.11/benchmarks/preview-11)
 and [benchmark harness](../tools/upstream) separate fresh builds, edits and
 unchanged rebuilds. Peak RSS is the highest sampled server memory during
 the builds. Hot RSS measures what remains resident after a confirmed

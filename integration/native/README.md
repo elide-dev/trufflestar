@@ -4,7 +4,7 @@ This build produces one executable for the host. Bazel's C++ client extracts an 
 
 [TruffleStar](../bazel/README.md#which-evaluator-runs) runs every resolved Starlark program with Bazel’s parser and binder. The builder removes the stock evaluator from the Native Image input and checks the release symbols before stripping. [Published Preview 8](https://github.com/elide-dev/trufflestar/tree/v9.4.0-trufflestar.8/integration/bazel) predates that change. The [release revision](version.py) is independent of the pinned upstream Bazel version. The native checks require Tier 2 machine code for a hot .bzl function and an exact-package BUILD root. The latter uses immediate compilation. Workspace functions use normal hotness thresholds.
 
-Banda normally runs as `bazel`. The Bazel 9.4.0 Preview 10 client reports `bazel 9.4.0-trufflestar.10` and supports [`bazel mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
+Banda normally runs as `bazel`. The Bazel 9.4.0 Preview 11 client reports `bazel 9.4.0-trufflestar.11` and supports [`bazel mcp`](mcp) in a trusted workspace. It keeps one connection open for repeated queries, builds and tests over stdio. The regular CLI can use the same server between tool calls.
 
 In [Tern](tern) with the Bazel plugin, ordinary commands such as `bazel build //...` open a dashboard automatically. Use `TERN_TSP=0` for plain output. The [VS Code extension](../../editors/vscode) can install the verified plugin, select a Banda executable and enable MCP per folder.
 
@@ -40,9 +40,22 @@ pkg=--host_jvm_args=-Dtrufflestar.package=//examples/catalog
 
 The script writes the destination only after verification. Keep the startup options the same to reuse the server. Changing the selected package or switching installations can restart it. Use a separate `--output_base` to run multiple servers in one workspace. Set `--max_idle_secs` to control idle shutdown or use `--batch` for one command.
 
+For a local Unix server iteration, `--quick` uses `-Ob`, skips obfuscation, enables heap dumps and jcmd, and runs the daemon smoke test. Optionally reuse a trusted same-version Banda client for this host. Omit `--reuse-client` after changing launcher code or patches. Use the normal build for release verification and performance measurements.
+
+```sh
+integration/native/build-bazel --bazel-archive /tmp/bazel-9.4.0.tar.gz \
+  --quick --reuse-client dist/bazel-native --output dist/banda-dev
+dist/banda-dev build //examples/catalog:all
+pid=$(dist/banda-dev info server_pid)
+jcmd "$pid" GC.heap_dump "$PWD/dist/live.hprof"
+dist/banda-dev shutdown
+```
+
+Heap dumps can contain workspace contents and credentials. Keep them local. The default dump requests a collection. Use `GC.heap_dump -all` with a different output path to include unreachable objects before collection. Collect diagnostics separately from timed commands.
+
 Skyframe can reuse an unchanged package without executing its BUILD file. When a dependency changes, TruffleStar can evaluate the same compiled BUILD root again. The [code cache](../../src/main/java/dev/trufflestar/StarlarkEngine.java) retains up to 128 exact-package entries and shares a Truffle engine. Each evaluation enters a new context and receives the current Bazel host, loaded symbols and package builder. A changed file gets a new source. The set of predeclared names is part of the key. Workspace mode separately caches up to 512 resolved call targets and passes the live Bazel frame to each call.
 
-Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, macOS resume handling with `SIGCONT`, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown. On Shenandoah it also checks that the packaged server starts with a 32 KiB thread-local allocation buffer (TLAB) and keeps adaptive resizing enabled.
+Run `integration/native/check-daemon dist/bazel-native` to check PID reuse, macOS resume handling with `SIGCONT`, an unchanged rebuild, a loaded module edit, a BUILD edit and shutdown. On Shenandoah it also checks that the packaged server starts with a 32 KiB thread-local allocation buffer (TLAB) and keeps adaptive resizing enabled. It checks heap caps and heuristics with and without overrides in both batch and daemon mode.
 
 ### Incremental builds
 
@@ -78,7 +91,16 @@ The [ten-target comparison](results/upstream/candidate-m5.md) measures a fresh P
 
 Keep Bazel’s idle tasks enabled for interactive use. The [paired idle test](results/memory/README.md#memory-after-an-idle-period) records the RSS, physical footprint and instruction cost after a 12-second pause and the first module edit after it.
 
-Bazel starts many short-lived workers during incremental builds. A large initial allocation buffer per thread can drive up heap commitment even when little live data survives collection. The Shenandoah image sets `-R:TLABSize=32768` in both training and production builds. Heap sizing, the collector's adaptive heuristics and Bazel's idle collection policy stay at their defaults. This setting also applies to batch commands. Windows Serial and experimental G1 keep their own buffer defaults.
+Bazel starts many short-lived workers during incremental builds. A large initial allocation buffer per thread can drive up heap commitment even when little live data survives collection. The Shenandoah image sets `-R:TLABSize=32768` in both training and production builds. Windows Serial and experimental G1 keep their own buffer and heap defaults.
+
+**Batch commands and persistent daemons both use compact Shenandoah heuristics with a 512 MiB heap cap.** The same runtime defaults apply during PGO training. The image uses `adaptive-svm` mode with no explicit active heap target. Shenandoah can return empty regions after one second of low allocation. Bazel keeps its ten-second idle collection delay when retaining build state. RSS includes native allocations and mapped code, so it can exceed the heap cap.
+
+Startup flags override each setting independently. For larger workspaces, pass `--host_jvm_args=-Xmx2g` before the command. To favor throughput at the cost of higher active RSS, try `--host_jvm_args=-XX:ShenandoahGCHeuristics=adaptive`. A nonzero `ShenandoahActiveHeapTarget` requires adaptive heuristics. To persist both overrides, put the following in a Banda-specific rc file.
+
+```text
+startup --host_jvm_args=-Xmx2g
+startup --host_jvm_args=-XX:ShenandoahGCHeuristics=adaptive
+```
 
 Inspect the running daemon without requesting a collection. Use a separate output base to try a different initial buffer.
 
@@ -88,7 +110,7 @@ dist/bazel-native --output_base="$PWD/dist/tlab64" --host_jvm_args=-XX:TLABSize=
 dist/bazel-native --output_base="$PWD/dist/tlab64" --host_jvm_args=-XX:TLABSize=64k shutdown
 ```
 
-For startup diagnostics use `--host_jvm_args=-XX:+PrintFlagsFinal` and inspect `server/jvm.out` under the output base for `TLABSize` and `ResizeTLAB`. Use `--host_jvm_args=-XX:+PrintGC` for collection logs. Avoid setting `-XX:VerboseGCLevel` on Elide .16. The Shenandoah runtime aborted when processing the string value `trace` on macOS ARM64.
+For startup diagnostics use `--host_jvm_args=-XX:+PrintFlagsFinal` and inspect `server/jvm.out` under the output base for `MaxHeapSize`, `ShenandoahGCHeuristics`, `TLABSize` and `ResizeTLAB`. Use `--host_jvm_args=-XX:+PrintGC` for collection logs. Avoid setting `-XX:VerboseGCLevel` on Elide .16. The Shenandoah runtime aborted when processing the string value `trace` on macOS ARM64.
 
 On macOS, run `integration/native/check-memory-pressure dist/bazel-native` to reproduce [Banda #3](https://github.com/elide-dev/banda/issues/3). The check uses Clang to give the test server a private notification name. It sends warning and normal events through Bazel's Darwin JNI callback and checks that the same server builds a new target. Preview 6 registers `SystemMemoryPressureMonitor.memoryPressureCallback(int)` explicitly because the Native Image training run can finish without a pressure event.
 

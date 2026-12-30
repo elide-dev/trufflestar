@@ -456,14 +456,14 @@ def hot_rss(theme, lanes, w=W):
     cv = Canvas(theme, w)
     runs = len(lanes["banda"])
     key = [
-        ("Banda Preview 10", lambda x, y: cv.rect(x, y - 10.5, 11, 11, "improved", 2)),
+        ("Banda compact", lambda x, y: cv.rect(x, y - 10.5, 11, 11, "improved", 2)),
         ("Bazel 9.4.0", lambda x, y: cv.rect(x, y - 10.5, 11, 11, "rest", 2)),
     ]
     y = header(
         cv,
         "Bazel server memory, 512 MiB heap limit",
         f"Whole server process · TruffleCEL edit loop · macOS ARM64 · {runs} paired runs "
-        "of 30 cycles · Lower is better",
+        "of 30 cycles · Preview 10 with Preview 11 settings · Lower is better",
         key,
     )
     before, after = (median(lanes[k]) for k in ("stock", "banda"))

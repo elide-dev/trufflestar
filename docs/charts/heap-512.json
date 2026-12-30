@@ -10,14 +10,78 @@
       "stock": {
         "max_heap": "536MB",
         "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
-        "rss_before_gc": 470302720,
-        "rss_after_gc": 471580672,
-        "rss_after_idle": 471367680,
-        "idle_ns": 12008977666,
-        "info_elapsed_ns": 57161125,
+        "rss_before_gc": 475774976,
+        "rss_after_gc": 477167616,
+        "rss_after_idle": 476905472,
+        "idle_ns": 12007149500,
+        "info_elapsed_ns": 59339583,
+        "gc_count_before": 36,
+        "gc_count_after": 37,
+        "used_heap_before_gc": "93MB",
+        "used_heap_after_gc": "34MB",
+        "committed_heap_before_gc": "108MB",
+        "committed_heap_after_gc": "108MB"
+      },
+      "banda": {
+        "max_heap": "536MB",
+        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
+        "rss_before_gc": 177012736,
+        "rss_after_gc": 130433024,
+        "rss_after_idle": 129581056,
+        "idle_ns": 12008343333,
+        "info_elapsed_ns": 21481459,
+        "gc_count_before": 54,
+        "gc_count_after": 56,
+        "used_heap_before_gc": "47MB",
+        "used_heap_after_gc": "36MB",
+        "committed_heap_before_gc": "132MB",
+        "committed_heap_after_gc": "38MB"
+      }
+    },
+    {
+      "banda": {
+        "max_heap": "536MB",
+        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
+        "rss_before_gc": 175570944,
+        "rss_after_gc": 131350528,
+        "rss_after_idle": 130318336,
+        "idle_ns": 12009094166,
+        "info_elapsed_ns": 20495750,
+        "gc_count_before": 54,
+        "gc_count_after": 56,
+        "used_heap_before_gc": "44MB",
+        "used_heap_after_gc": "35MB",
+        "committed_heap_before_gc": "84MB",
+        "committed_heap_after_gc": "39MB"
+      },
+      "stock": {
+        "max_heap": "536MB",
+        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
+        "rss_before_gc": 477331456,
+        "rss_after_gc": 478953472,
+        "rss_after_idle": 478691328,
+        "idle_ns": 12003725708,
+        "info_elapsed_ns": 51380709,
         "gc_count_before": 37,
         "gc_count_after": 38,
-        "used_heap_before_gc": "49MB",
+        "used_heap_before_gc": "57MB",
+        "used_heap_after_gc": "34MB",
+        "committed_heap_before_gc": "108MB",
+        "committed_heap_after_gc": "108MB"
+      }
+    },
+    {
+      "stock": {
+        "max_heap": "536MB",
+        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
+        "rss_before_gc": 486440960,
+        "rss_after_gc": 487702528,
+        "rss_after_idle": 487718912,
+        "idle_ns": 12005908208,
+        "info_elapsed_ns": 55697042,
+        "gc_count_before": 36,
+        "gc_count_after": 37,
+        "used_heap_before_gc": "36MB",
         "used_heap_after_gc": "34MB",
         "committed_heap_before_gc": "103MB",
         "committed_heap_after_gc": "103MB"
@@ -25,81 +89,17 @@
       "banda": {
         "max_heap": "536MB",
         "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
-        "rss_before_gc": 338739200,
-        "rss_after_gc": 132366336,
-        "rss_after_idle": 128352256,
-        "idle_ns": 12010561917,
-        "info_elapsed_ns": 22688250,
-        "gc_count_before": 10,
-        "gc_count_after": 12,
-        "used_heap_before_gc": "54MB",
+        "rss_before_gc": 175800320,
+        "rss_after_gc": 130039808,
+        "rss_after_idle": 130351104,
+        "idle_ns": 12008799250,
+        "info_elapsed_ns": 22679292,
+        "gc_count_before": 54,
+        "gc_count_after": 56,
+        "used_heap_before_gc": "45MB",
         "used_heap_after_gc": "36MB",
-        "committed_heap_before_gc": "246MB",
-        "committed_heap_after_gc": "41MB"
-      }
-    },
-    {
-      "banda": {
-        "max_heap": "536MB",
-        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
-        "rss_before_gc": 338165760,
-        "rss_after_gc": 131186688,
-        "rss_after_idle": 129269760,
-        "idle_ns": 12012098250,
-        "info_elapsed_ns": 26141333,
-        "gc_count_before": 10,
-        "gc_count_after": 12,
-        "used_heap_before_gc": "56MB",
-        "used_heap_after_gc": "36MB",
-        "committed_heap_before_gc": "244MB",
-        "committed_heap_after_gc": "40MB"
-      },
-      "stock": {
-        "max_heap": "536MB",
-        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
-        "rss_before_gc": 450314240,
-        "rss_after_gc": 451608576,
-        "rss_after_idle": 451248128,
-        "idle_ns": 12000738291,
-        "info_elapsed_ns": 56737000,
-        "gc_count_before": 37,
-        "gc_count_after": 38,
-        "used_heap_before_gc": "67MB",
-        "used_heap_after_gc": "34MB",
-        "committed_heap_before_gc": "103MB",
-        "committed_heap_after_gc": "103MB"
-      }
-    },
-    {
-      "stock": {
-        "max_heap": "536MB",
-        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
-        "rss_before_gc": 451461120,
-        "rss_after_gc": 452837376,
-        "rss_after_idle": 452673536,
-        "idle_ns": 12010570209,
-        "info_elapsed_ns": 57029000,
-        "gc_count_before": 35,
-        "gc_count_after": 36,
-        "used_heap_before_gc": "41MB",
-        "used_heap_after_gc": "34MB",
-        "committed_heap_before_gc": "104MB",
-        "committed_heap_after_gc": "104MB"
-      },
-      "banda": {
-        "max_heap": "536MB",
-        "outputs_sha256": "925b536ea33644236b289e4dcc88c1e152c4eda4633219ec159972b69e807078",
-        "rss_before_gc": 337887232,
-        "rss_after_gc": 132546560,
-        "rss_after_idle": 129024000,
-        "idle_ns": 12009651458,
-        "info_elapsed_ns": 23663542,
-        "gc_count_before": 10,
-        "gc_count_after": 12,
-        "used_heap_before_gc": "212MB",
-        "used_heap_after_gc": "36MB",
-        "committed_heap_before_gc": "244MB",
-        "committed_heap_after_gc": "41MB"
+        "committed_heap_before_gc": "133MB",
+        "committed_heap_after_gc": "38MB"
       }
     }
   ],
@@ -112,7 +112,7 @@
     "sha256": "9f321f51105b4fa05af992320e97f7afa2a3c0ec4804329b9bc307fb779b21d7"
   },
   "median_hot_mib": {
-    "stock": 431.703125,
-    "banda": 123.046875
+    "stock": 456.515625,
+    "banda": 124.28125
   }
 }

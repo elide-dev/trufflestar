@@ -1,5 +1,10 @@
 # Release notes
 
+## Bazel 9.4.0 Preview 11
+
+- Native macOS and Linux builds default to a 512 MiB heap and compact Shenandoah heuristics in both batch and daemon mode. Override them independently with `--host_jvm_args=-Xmx2g` and `--host_jvm_args=-XX:ShenandoahGCHeuristics=adaptive` before the command.
+- Added a quick native development build and an option to reuse a matching client.
+
 ## Bazel 9.4.0 Preview 10
 
 - Updated GraalVM, Truffle and the GraalPy parser to [Elide 25.7.0-elide.20](https://github.com/elide-dev/graal/releases/tag/gvm-elide-25.7.0-elide.20). The VS Code extension 0.1.2 uses the same libraries.
