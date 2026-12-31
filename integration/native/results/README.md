@@ -1,6 +1,8 @@
 # Native Bazel build measurements
 
-Start with the [Preview 8 release results](https://github.com/elide-dev/banda/tree/97f8d110c4d88e981ca3c0cb7d75881baa22a33a/benchmarks/preview-8/fixtures.md) for the verified downloads, peak and post-GC server memory, instruction counts and comparisons with Preview 7.
+Start with the [Preview 11 release measurements](preview-11) for the final Linux and Mac binaries.
+
+See the [Preview 8 release results](https://github.com/elide-dev/banda/tree/97f8d110c4d88e981ca3c0cb7d75881baa22a33a/benchmarks/preview-8/fixtures.md) for the verified downloads, peak and post-GC server memory, instruction counts and comparisons with Preview 7.
 
 The [upstream project pilot](upstream) compares cold, incremental and unchanged builds across six Java and Kotlin targets. The [reproduction guide](../../../tools/upstream) covers macOS ARM64 and Linux AMD64, compiler routing and the CI comparison with the previous run.
 
