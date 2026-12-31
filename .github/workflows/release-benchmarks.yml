@@ -21,11 +21,11 @@ on:
       tag:
         description: Published TruffleStar tag with a reviewed checksum pin on main
         type: string
-        default: v9.4.0-trufflestar.10
+        default: v9.4.0-trufflestar.11
       baseline:
         description: Earlier release built on the same Bazel version
         type: string
-        default: v9.4.0-trufflestar.9
+        default: v9.4.0-trufflestar.10
 
 permissions:
   contents: read

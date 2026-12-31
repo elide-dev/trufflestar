@@ -92,7 +92,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--tag", default="v" + LABEL)
-    parser.add_argument("--baseline", default="v9.4.0-trufflestar.9")
+    parser.add_argument("--baseline", default="v9.4.0-trufflestar.10")
     args = parser.parse_args()
     if args.tag == args.baseline:
         parser.error("Select distinct Banda releases")

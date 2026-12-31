@@ -11,6 +11,7 @@ from release_matrix import download, host_name  # noqa: E402
 
 TARGETS = ("darwin-arm64", "linux-arm64", "linux-x86_64")
 MANIFESTS = {
+    "v9.4.0-trufflestar.11": "7f7f1f70f57eae314e1eddb34b02f95c5aa82397f6a1da59e5ecc3197ecf9707",
     "v9.4.0-trufflestar.10": "f544d26702380a4a85f91e36841b64c0ed211d8bbe720509609d7053d927b4e3",
     "v9.4.0-trufflestar.7": "369e38152468b7e65d4591ce5315d0f7fe15b8077a418d8250b0cd33122af211",
     "v9.4.0-trufflestar.8": "9090b615d32ab6698152c7692b95769ef20499ed4146134a44c638d6ce7dd7b4",

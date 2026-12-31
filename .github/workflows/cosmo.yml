@@ -1,4 +1,4 @@
-name: Compare Banda Preview 10 and Cosmo
+name: Compare Banda Preview 11 and Cosmo
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  TAG: v9.4.0-trufflestar.10
+  TAG: v9.4.0-trufflestar.11
 
 jobs:
   bundle:
@@ -46,7 +46,7 @@ jobs:
             mkdir -p "$work"
             curl -fsSL --retry 3 -o "$work/banda.com" \
               "https://github.com/elide-dev/banda/releases/download/cosmo-$TAG/banda.com"
-            echo "b01a28f7b0113ca0f54a4844c94bb3b447d996a2f429cc8014436dd0a0a2a216  $work/banda.com" | shasum -a 256 -c -
+            echo "e5547a27e0352702f24d64c9220bda0699db1dc59499ee5086d03b9c419512cc  $work/banda.com" | shasum -a 256 -c -
           else
             python3 tools/banda/cosmo/prepare.py "$work" --tag "$TAG"
             python3 tools/banda/cosmo/build.py --tag "$TAG" \
